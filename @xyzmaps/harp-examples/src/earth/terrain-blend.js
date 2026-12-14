@@ -1,4 +1,4 @@
-const { samplePosition } = require("./terrain-sample");
+const { samplePosition } = require("@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample");
 
 // Keep the crossover monotone in surveyed height. A small local vertical
 // disagreement settles over tens of meters; a larger one receives a broader

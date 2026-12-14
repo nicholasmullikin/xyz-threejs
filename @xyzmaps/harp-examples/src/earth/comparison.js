@@ -26,7 +26,7 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
     const apiKey = new URLSearchParams(location.search).get("google_maps_key");
     if (apiKey) option("live", "Google terrain · live");
     option("reference", "Google terrain · Santa Barbara screenshot");
-    const { sources } = require("./open-imagery");
+    const { imagerySources: sources } = require("@xyzmaps/harp-earth");
     const params = new URLSearchParams(location.search);
     const selected = sources[params.get("imagery")] ? params.get("imagery") : "";
     const caption = element("label", panel, "", "Imagery");

@@ -236,6 +236,10 @@ class DataSourceCache {
         return this.m_tileCache.get(DataSourceCache.getKey(mortonCode, offset, dataSource));
     }
 
+    peek(mortonCode: number, offset: number, dataSource: DataSource): Tile | undefined {
+        return this.m_tileCache.peek(DataSourceCache.getKey(mortonCode, offset, dataSource));
+    }
+
     /**
      * Add new tile to the cache.
      *
@@ -371,6 +375,12 @@ export interface DataSourceTileList {
      * list but that are used as fallbacks b/c they are still in the cache.
      */
     renderedTiles: Map<number, Tile>;
+}
+
+/** Read-only view of the requested and rendered tiles for one source in the current frame. */
+export interface DataSourceTileSelection {
+    readonly visibleTiles: readonly Tile[];
+    readonly renderedTiles: ReadonlyMap<number, Tile>;
 }
 
 interface VisibleKeys {
@@ -663,7 +673,7 @@ export class VisibleTileSet {
             // Remove all tiles that are still being loaded, but are no longer visible. They have to
             // be reloaded when they become visible again. Hopefully, they are still in the browser
             // cache by then.
-            if (!tile.isVisible && !tile.allGeometryLoaded) {
+            if (!tile.isVisible && !tile.allGeometryLoaded && !tile.hasGeometry) {
                 // The internal TileLoader is cancelled automatically when the Tile is disposed.
                 this.disposeTile(tile);
             }
@@ -679,6 +689,7 @@ export class VisibleTileSet {
             // values with zero levels for both elevations.
             const tiles = renderListEntry.renderedTiles;
             tiles.forEach(tile => {
+                this.queueDeferredRefresh(tile);
                 tile.update(renderListEntry.zoomLevel);
                 minElevation = MathUtils.min2(minElevation, tile.geoBox.minAltitude);
                 maxElevation = MathUtils.max2(maxElevation, tile.geoBox.maxAltitude);
@@ -742,6 +753,11 @@ export class VisibleTileSet {
         assert(dataSource.cacheable);
         const cacheOnly = true;
         return this.getTileImpl(dataSource, tileKey, offset, cacheOnly, frameNumber);
+    }
+
+    /** Read a cache entry without changing its request frame or eviction priority. */
+    peekCachedTile(dataSource: DataSource, key: TileKey, offset: number): Tile | undefined {
+        return this.m_dataSourceCache.peek(key.mortonCode(), offset, dataSource);
     }
 
     /**
@@ -892,17 +908,17 @@ export class VisibleTileSet {
      *      are processed. If `undefined`, tiles from all {@link DataSource}s are processed.
      * @param filter Optional tile filter
      */
-    markTilesDirty(dataSource?: DataSource, filter?: (tile: Tile) => boolean) {
+    markTilesDirty(dataSource?: DataSource, filter?: (tile: Tile) => boolean, retainCached = false) {
         if (dataSource === undefined) {
             this.dataSourceTileList.forEach(renderListEntry => {
-                this.markDataSourceTilesDirty(renderListEntry, filter);
+                this.markDataSourceTilesDirty(renderListEntry, filter, retainCached);
             });
         } else {
             const renderListEntry = this.dataSourceTileList.find(e => e.dataSource === dataSource);
             if (renderListEntry === undefined) {
                 return;
             }
-            this.markDataSourceTilesDirty(renderListEntry, filter);
+            this.markDataSourceTilesDirty(renderListEntry, filter, retainCached);
         }
     }
 
@@ -942,6 +958,7 @@ export class VisibleTileSet {
      */
     disposeTile(tile: Tile): void {
         // TODO: Consider using evict here!
+        this.m_deferredRefreshes.delete(tile);
         this.m_dataSourceCache.delete(tile);
         tile.dispose();
     }
@@ -1339,6 +1356,7 @@ export class VisibleTileSet {
 
         if (tile !== undefined && tile.offset === offset) {
             touchTile(tile);
+            if (!cacheOnly) this.queueDeferredRefresh(tile);
             return tile;
         }
 
@@ -1357,15 +1375,47 @@ export class VisibleTileSet {
         return tile;
     }
 
-    private addToTaskQueue(tile: Tile) {
+    private readonly m_deferredRefreshes = new WeakMap<
+        Tile,
+        "pending" | "queued" | "loading" | "loading-dirty"
+    >();
+
+    private invalidateRetainedTile(tile: Tile) {
+        const state = this.m_deferredRefreshes.get(tile);
+        if (state === "loading") this.m_deferredRefreshes.set(tile, "loading-dirty");
+        else if (state === undefined) this.m_deferredRefreshes.set(tile, "pending");
+    }
+
+    private queueDeferredRefresh(tile: Tile) {
+        if (this.m_deferredRefreshes.get(tile) !== "pending") return;
+        this.m_deferredRefreshes.set(tile, "queued");
+        this.addToTaskQueue(tile, true);
+    }
+
+    private addToTaskQueue(tile: Tile, deferred = false) {
         this.m_taskQueue.add({
-            execute: tile.load.bind(tile),
+            execute: () => {
+                if (!deferred) return tile.load();
+                this.m_deferredRefreshes.set(tile, "loading");
+                tile.tileLoader?.cancel();
+                return tile.load().finally(() => {
+                    const state = this.m_deferredRefreshes.get(tile);
+                    if (state === "loading-dirty") {
+                        this.m_deferredRefreshes.set(tile, "pending");
+                        if (!tile.disposed && tile.isVisible) this.queueDeferredRefresh(tile);
+                    } else if (state === "loading") {
+                        this.m_deferredRefreshes.delete(tile);
+                    }
+                });
+            },
             group: TileTaskGroups.FETCH_AND_DECODE,
             getPriority: () => {
                 return tile?.tileLoader?.priority ?? 0;
             },
             isExpired: () => {
-                return !tile?.isVisible;
+                if (tile.isVisible) return false;
+                if (deferred && !tile.disposed) this.m_deferredRefreshes.set(tile, "pending");
+                return true;
             },
             estimatedProcessTime: () => {
                 return 1;
@@ -1375,7 +1425,8 @@ export class VisibleTileSet {
 
     private markDataSourceTilesDirty(
         renderListEntry: DataSourceTileList,
-        filter?: (tile: Tile) => boolean
+        filter?: (tile: Tile) => boolean,
+        retainCached = false
     ) {
         const dataSourceCache = this.m_dataSourceCache;
         const retainedTiles: Set<TileCacheId> = new Set();
@@ -1384,6 +1435,11 @@ export class VisibleTileSet {
             const tileKey = DataSourceCache.getKeyForTile(tile);
             if (!retainedTiles.has(tileKey)) {
                 retainedTiles.add(tileKey);
+                if (retainCached && tile.hasGeometry) {
+                    this.invalidateRetainedTile(tile);
+                    this.queueDeferredRefresh(tile);
+                    return;
+                }
                 // We need to cancel the loader first because if we don't then the call to
                 // tileLoader.loadAndDecode() inside Tile::load will return the existing promise (if
                 // the tile is still loading) and not re-request the tile data from the provider as
@@ -1406,8 +1462,12 @@ export class VisibleTileSet {
 
         dataSourceCache.forEach((tile, key) => {
             if ((filter === undefined || filter(tile)) && !retainedTiles.has(key)) {
-                dataSourceCache.deleteByKey(key);
-                tile.dispose();
+                if (retainCached && tile.hasGeometry) {
+                    this.invalidateRetainedTile(tile);
+                } else {
+                    dataSourceCache.deleteByKey(key);
+                    tile.dispose();
+                }
             }
         }, renderListEntry.dataSource);
     }

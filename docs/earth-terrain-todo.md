@@ -1,0 +1,15 @@
+# Earth and terrain refactor checklist
+
+The goal is to let a map use terrain from a single elevation dataset independently of the Earth simulator, and to let the full Earth viewer and blog background share a supported Earth package.
+
+- [x] **Expose tile queries through MapView.** Earth can inspect requested and rendered tiles, look up cached tiles, and read the per-source tile budget through the public API. Terrain readers share a geomorph accessor in the [Earth package](../@xyzmaps/harp-earth).
+- [x] **Test a provider change during a terrain transition.** With a fixed camera, replace coarse elevation with finer elevation at the same tile key. Zoom out halfway through the morph. Check that the next frame starts from the displayed shape, shared edges meet, and picking follows the visible surface. The deterministic fixture in the site's `scripts/test-harp-continuity.cjs` covers this handoff, including canceling and restarting the retreat. It complements the browser morph and retreat checks.
+- [x] **Extract geomorphing into `harp-terrain-datasource`.** Give the transition code the displayed surface and its ready replacement. Preserve the screen-space threshold, height and normal blending, edge stitching, and vertex budget. Survey-boundary feathering remains in the example. The full viewer now uses the [terrain package entry point](../@xyzmaps/harp-terrain-datasource/geomorph/index.d.ts), also exercised by the Garibaldi ridge fixture.
+- [x] **Define elevation queries and provider handoff.** Query the displayed mesh or the finest loaded finished terrain, with source identity and revision. Keep the last valid terrain through cancelled, failed, and superseded refreshes. The Earth diagnostics panel exposes both queries. The site fixtures cover the source cache, same-key handoff, and zoom reversal.
+- [x] **Create `@xyzmaps/harp-earth` and migrate its two consumers.** Have the full viewer and blog background use the package entry point. Keep demo controls, opening flights, and capture fixtures in the example. Keep imagery refinement independent of terrain refinement.
+- [x] **Verify reuse and performance.** Run a single-dataset terrain viewer without the Earth package. Compare the full viewer and background against pre-extraction captures and measurements for startup time, terrain frame time, retained mesh memory, and requests. Include overhead and grazing views at 1080p and 4K. See the [matched measurements and review results](earth-extraction-results.md).
+
+## Provider handoff review
+
+- [x] Keep one follow-up when a retained tile is invalidated during loading. A visible tile refreshes after the active load finishes. An offscreen tile waits until it returns. The site's `scripts/check-earth-terrain-retreat.cjs` exercises repeated invalidations and frame requests in both cases.
+- [x] Choose the highest native source level for finished elevation queries. Use provider preference only to break ties. The site's `scripts/test-earth-runtime.cjs` covers overlapping Mapbox and Mapterhorn tiles, including a cropped tile with a coarser native level. Rendering policy is unchanged.

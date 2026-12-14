@@ -1,5 +1,4 @@
-/** Worker services needed by the Earth renderer. Other examples keep decoder.bundle.js. */
-import { PNGTileDecoderService } from "../../decoder/png_decoder";
-import "./building-decoder";
+import { PNGTileDecoderService } from "@xyzmaps/harp-earth/decoder";
+import { blendParentHeights } from "./terrain-blend";
 
-PNGTileDecoderService.start();
+PNGTileDecoderService.start(blendParentHeights);

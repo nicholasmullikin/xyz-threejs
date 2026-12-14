@@ -1,38 +1,25 @@
 import * as THREE from "three";
-import { earthWorkerUrl } from "./worker-url";
-import { sphereProjection, GeoCoordinates } from "@xyzmaps/harp-geoutils";
-import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
+import { MapViewEventNames } from "@xyzmaps/harp-mapview";
 import { MapControls, MapControlsUI } from "@xyzmaps/harp-map-controls";
-import { cameraPose, terrainPackUrl } from "./share-view";
-import { EarthTerrainDataSource, loadWorldTerrain, supportsWorldTerrain } from "./terrain-data-source";
-import { create, clipPlanes, EarthRuntime } from "./runtime";
-import { create as createContinuity } from "./continuity";
-import { createTerrainTransitions } from "./terrain-transition";
+import {
+    attachEarth, cameraPose, createEarthMap, EarthMap, EarthTerrainDataSource, imagerySources,
+    loadWorldTerrain, softwarePixelRatio, softwareRasterizer, supportsWorldTerrain, terrainPackUrl
+} from "@xyzmaps/harp-earth";
+import { openingFlight } from "./opening-flight";
 
-export type EarthMap = MapView & { earth: EarthRuntime };
-function initializeMapView(id: string): MapView {
-    const canvas = document.getElementById(id) as HTMLCanvasElement;
-    const budget = require("./device-budgets").deviceBudgets(navigator);
-    return new MapView({
-        canvas,
-        projection: sphereProjection,
-        theme: "resources/earth-theme.json",
-        decoderUrl: earthWorkerUrl("earth-decoder"),
-        clipPlanesEvaluator: clipPlanes(),
-        logarithmicDepthBuffer: true,
-        preferWebGL2: true,
-        sharpenDynamicRendering: true,
-        useTerrainFootprintLod: true,
-        addBackgroundDatasource: false,
-        enablePolarDataSource: false,
-        tileCacheSize: budget.terrainMiB,
-        maxVisibleDataSourceTiles: budget.visibleTiles
-    });
-}
 export async function main(): Promise<EarthMap> {
     const params = new URLSearchParams(location.search);
     const pose = cameraPose(params.get("view"));
-    const map = initializeMapView("mapCanvas");
+    const backdrop = parent !== window && params.get("backdrop") === "1";
+    const map = createEarthMap(document.getElementById("mapCanvas") as HTMLCanvasElement, backdrop);
+    if (backdrop) {
+        const style = document.createElement("style");
+        style.textContent = "body > :not(#mapCanvas):not(#earth-start){display:none!important}";
+        document.head.appendChild(style);
+    }
+    const sun = params.get("sun");
+    const fixedSun = sun !== null && Number.isFinite(Number(sun)) && Number(sun) >= 0 && Number(sun) <= 24;
+    let flight = pose ? undefined : openingFlight(map, fixedSun);
     if (pose) map.lookAt(pose);
     const token = params.get("mapbox_token") || "";
     const pack = terrainPackUrl(params.get("terrain_pack"), location.href);
@@ -41,7 +28,7 @@ export async function main(): Promise<EarthMap> {
     const open = supportsWorldTerrain()
         ? await loadWorldTerrain().catch(() => undefined) : undefined;
     const terrain = new EarthTerrainDataSource(token, pack, open);
-    const imagery = require("./open-imagery").sources[params.get("imagery") ?? ""];
+    const imagery = imagerySources[params.get("imagery") ?? ""];
     if (imagery?.prepare) {
         try {
             await imagery.prepare();
@@ -53,16 +40,9 @@ export async function main(): Promise<EarthMap> {
             document.body.appendChild(notice);
         }
     }
-    const earth = create(THREE, map, terrain, token);
-    const earthMap = map as EarthMap;
-    earthMap.earth = earth;
-    const transition = createTerrainTransitions(THREE, map, map.visibleTileSet.getNumberOfVisibleTiles() <= 65 ? 80000 : 140000);
-    const reconcile = createContinuity(THREE, terrain, transition);
-    map.prepareRenderTiles = entries => {
-        reconcile(entries);
-        earth.update(entries);
-    };
-    map.setElevationProvider(earth.elevationProvider);
+    const earthMap = attachEarth(map, terrain, token, require("./controls").createControls, require("./terrain-reference"));
+    const earth = earthMap.earth;
+    if (flight && !fixedSun) earth.setSunHour(flight.initialHour);
     const diagnostics = require("./diagnostics").setupDiagnostics(THREE, map, earth, terrain);
     const controls = new MapControls(map, false);
     controls.maxTiltAngle = 89;
@@ -77,12 +57,12 @@ export async function main(): Promise<EarthMap> {
         button.title = navigationLabels[index];
     });
     map.canvas.parentElement!.appendChild(ui.domElement);
-    const { softwareRasterizer, softwarePixelRatio } = require("./device-budgets");
     let software = softwareRasterizer(map.renderer.getContext());
     const resize = () => {
         map.pixelRatio = software
             ? softwarePixelRatio(innerWidth, innerHeight, devicePixelRatio)
             : devicePixelRatio;
+        if (backdrop) map.pixelRatio = Math.min(map.pixelRatio, 1, Math.sqrt(1100000 / (innerWidth * innerHeight)));
         map.resize(innerWidth, innerHeight);
     };
     // Chromium can restore a failed hardware context with SwiftShader.
@@ -145,23 +125,36 @@ export async function main(): Promise<EarthMap> {
         removeEventListener("pagehide", pagehide);
         removeEventListener("pageshow", pageshow);
         map.removeEventListener(MapViewEventNames.AfterRender, renderHud);
-        map.prepareRenderTiles = undefined;
+        flight?.stop();
         diagnostics.dispose();
-        earth.dispose();
         controls.dispose();
         ui.domElement.remove();
         hud.remove();
     });
     await map.addDataSource(terrain);
-    map.lookAt(
-        pose ?? {
-            target: new GeoCoordinates(36.1, -112.15, 0),
-            distance: 90000,
-            tilt: 65,
-            heading: 28
-        }
-    );
+    if (pose) map.lookAt(pose);
+    if (!backdrop) flight?.play(earth.setSunHour);
     if (closeOpening) require("./opening-ground").revealGround(map, terrain, pose);
+    if (backdrop) {
+        require("./demo-backdrop").attachBackdrop(map, controls, () => {
+            if (pose) map.lookAt(pose);
+            else {
+                flight?.stop();
+                flight = openingFlight(map, fixedSun);
+                if (!fixedSun) earth.setSunHour(flight.initialHour);
+            }
+        }, (delta: number) => flight?.advance(delta, earth.setSunHour));
+    }
+    const surface = document.getElementById("earth-start");
+    if (surface) {
+        const reveal = () => {
+            if (map.canvas.style.opacity === "0") return;
+            surface.remove();
+            map.removeEventListener(MapViewEventNames.AfterRender, reveal);
+        };
+        map.addEventListener(MapViewEventNames.AfterRender, reveal);
+        map.update();
+    }
     // Test helpers instrument this source-owned marker; production exposes no global map.
     window.dispatchEvent(new CustomEvent("earth-ready", { detail: { map: earthMap, THREE } }));
     return earthMap;

@@ -37,7 +37,7 @@ function revealGround(map, terrain, pose) {
         const now = performance.now();
         if (now - lastCheck < 50) return;
         lastCheck = now;
-        const tiles = map.visibleTileSet.dataSourceTileList.find(e => e.dataSource === terrain)?.renderedTiles;
+        const tiles = map.getDataSourceTiles(terrain)?.renderedTiles;
         if (!tiles?.size) return;
         const ready = new Set();
         let refining = false;

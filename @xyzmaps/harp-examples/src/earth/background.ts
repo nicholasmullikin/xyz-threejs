@@ -4,12 +4,11 @@ import * as THREE from "three";
 import { GeoCoordinates, sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView, MapViewPowerPreference, MapViewUtils } from "@xyzmaps/harp-mapview";
 import { MapControls } from "@xyzmaps/harp-map-controls";
-import { clipPlanes } from "./math";
-const { create: createAtmosphere } = require("./atmosphere");
-const { create: createEnvironment } = require("./environment");
-const { createImagery } = require("./imagery");
+import {
+    clipPlanes, createAtmosphere, createEnvironment, createImagery,
+    createProfiler, createQualityController, solarUtc
+} from "@xyzmaps/harp-earth/orbital";
 const storageKey = "earth-background-orbit-v1";
-const { createProfiler, createQualityController } = require("./performance");
 
 function main() {
     let longitude = -30,
@@ -66,7 +65,7 @@ function main() {
     // Camera orbits an illuminated Earth; lighting stays fixed in world space.
     const today = new Date();
     const midnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-    sky.setTime(require("./ephemeris").solarUtc(midnight, 9.2));
+    sky.setTime(solarUtc(midnight, 9.2));
     const environment = createEnvironment(THREE, map, sky, {
         autonomousAnimation: false,
         orbitalCoverage: true,

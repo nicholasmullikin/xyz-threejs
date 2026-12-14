@@ -2,53 +2,14 @@
 const fs = require("node:fs"),
     path = require("node:path"),
     crypto = require("node:crypto"),
-    { execFileSync } = require("node:child_process"),
-    { createRequire } = require("node:module");
+    { execFileSync } = require("node:child_process");
 const root = path.resolve(__dirname, ".."),
-    examples = path.join(root, "@xyzmaps/harp-examples"),
-    req = createRequire(path.join(examples, "package.json")),
-    webpack = req("webpack");
+    earth = path.join(root, "@xyzmaps/harp-earth"),
+    examples = path.join(root, "@xyzmaps/harp-examples");
 const destination = path.resolve(process.argv[2] || path.join(root, "dist/earth"));
-const aliases = { three: path.dirname(path.dirname(req.resolve("three"))) };
-for (const name of fs.readdirSync(path.join(root, "@xyzmaps"))) {
-    const dir = path.join(root, "@xyzmaps", name);
-    if (fs.existsSync(path.join(dir, "index.ts"))) {
-        // Workspace packages may publish a separate browser entry. Resolve its
-        // source as well, even before any package JS has been built.
-        const browser = require(path.join(dir,"package.json")).browser;
-        const browserSource = typeof browser === "string" && path.join(dir, browser.replace(/\.js$/, ".ts"));
-        aliases["@xyzmaps/" + name] = browserSource && fs.existsSync(browserSource) ? browserSource : dir;
-    }
-}
-const common = {
-    mode: "production",
-    devtool: "source-map",
-    context: root,
-    resolve: {
-        extensions: [".ts", ".tsx", ".mjs", ".js"],
-        alias: aliases,
-        fallback: { fs: false }
-    },
-    module: {
-        rules: [
-            {
-                test: /\.tsx?$/,
-                use: {
-                    loader: req.resolve("ts-loader"),
-                    options: {
-                        transpileOnly: true,
-                        // Preserve ESM exports for webpack's package and worker tree shaking.
-                        compilerOptions: { module: "ESNext" },
-                        configFile: path.join(examples, "tsconfig.earth.json")
-                    }
-                }
-            }
-        ]
-    },
-    optimization: { minimize: true },
-    output: { path: destination },
-    stats: { all: false, errors: true, warnings: true, assets: true }
-};
+const { common: base, aliases, req } = require("./map-webpack.cjs");
+const webpack = req("webpack");
+const common = { ...base, output: { path: destination } };
 const configs = [
     {
         ...common,
@@ -93,49 +54,49 @@ const configs = [
         ...common,
         name: "earth-horizon",
         target: "webworker",
-        entry: path.join(examples, "src/earth/terrain-horizon-worker.js"),
+        entry: path.join(earth, "src/terrain-horizon-worker.js"),
         output: { ...common.output, filename: "earth-horizon.[contenthash:12].js" }
     },
     {
         ...common,
         name: "earth-noise",
         target: "webworker",
-        entry: path.join(examples, "src/earth/cloud-volume-worker.js"),
+        entry: path.join(earth, "src/cloud-volume-worker.js"),
         output: { ...common.output, filename: "earth-noise.[contenthash:12].js" }
     },
     {
         ...common,
         name: "earth-bc7",
         target: "webworker",
-        entry: path.join(examples, "src/earth/bc7-worker.js"),
+        entry: path.join(earth, "src/bc7-worker.js"),
         output: { ...common.output, filename: "earth-bc7.[contenthash:12].js" }
     },
     {
         ...common,
         name:"earth-lidar",
         target:"webworker",
-        entry:path.join(examples,"src/earth/lidar-worker.js"),
+        entry:path.join(earth,"src/lidar-worker.js"),
         output:{...common.output,filename:"earth-lidar.[contenthash:12].js"}
     },
     {
         ...common,
         name: "earth-canopy",
         target: "webworker",
-        entry: path.join(examples, "src/earth/canopy-worker.js"),
+        entry: path.join(earth, "src/canopy-worker.js"),
         output: { ...common.output, filename: "earth-canopy.[contenthash:12].js" }
     },
     {
         ...common,
         name: "earth-weather",
         target: "webworker",
-        entry: path.join(examples, "src/earth/forecast-worker.js"),
+        entry: path.join(earth, "src/forecast-worker.js"),
         output: { ...common.output, filename: "earth-weather.[contenthash:12].js" }
     },
     {
         ...common,
         name: "earth-road-worker",
         target: "webworker",
-        entry: path.join(examples, "src/earth/road-worker.mjs"),
+        entry: path.join(earth, "src/road-worker.mjs"),
         output: { ...common.output, filename: "earth-road-worker.[contenthash:12].js" }
     },
     {
@@ -254,16 +215,40 @@ webpack(configs, (error, stats) => {
             .filter(name => name.endsWith(".js"))
             .map(name => `<script defer src="${name}"></script>`)
             .join("");
-        fs.writeFileSync(
-            path.join(destination, filename),
-            html
-                .replace("<title>", workerMeta + versionedMeta + "<title>")
-                .replace(
-                    '<script defer src="rendering_globe-atmosphere_bundle.js"></script>',
-                    scripts
-                )
-                .replace("Interactive Earth", title)
-        );
+        let page = html.replace("<title>", workerMeta + versionedMeta + "<title>")
+            .replace("Interactive Earth", title);
+        const scriptTag = '<script defer src="rendering_globe-atmosphere_bundle.js"></script>';
+        if (entry === "rendering_globe-atmosphere_bundle") {
+            const surface = require(path.join(source, "resources/opening-surface.json")).background;
+            const { drawOpeningSphere } = require(path.join(source, "opening-sphere.js"));
+            const atlas = require(path.join(earth, "src/surface-preview.json"));
+            // Keep the entry scripts inert until the browser has painted the
+            // opening silhouette. Fetch both together, execute in source order.
+            page = page.replace(scriptTag, "")
+                .replace("</body>", `<div id="earth-start" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:${surface}"></div>
+<template id="earth-entries">${scripts}</template>
+<script>
+requestAnimationFrame(() => requestAnimationFrame(() => {
+    for (const entry of document.querySelector("#earth-entries").content.querySelectorAll("script")) {
+        const script = document.createElement("script");
+        script.async = false;
+        script.src = entry.src;
+        script.onerror = () => {
+            const surface = document.querySelector("#earth-start");
+            if (surface) surface.remove();
+            if (parent !== window && new URLSearchParams(location.search).get("backdrop") === "1")
+                parent.postMessage({type:"earth-background-failed"}, location.origin);
+            else document.body.append("Earth could not load. Reload to retry.");
+        };
+        document.head.appendChild(script);
+    }
+    (${drawOpeningSphere})(document.getElementById("earth-start"), ${JSON.stringify(atlas)});
+}));
+</script></body>`);
+        } else {
+            page = page.replace(scriptTag, scripts);
+        }
+        fs.writeFileSync(path.join(destination, filename), page);
     }
     const licenses = ["3d-tiles-renderer", "@mapbox/vector-tile", "@mapbox/point-geometry", "pbf", "earcut"]
         .map(name => {
@@ -290,8 +275,10 @@ webpack(configs, (error, stats) => {
     for (const file of [
         "yarn.lock",
         "scripts/build-earth.cjs",
+        "scripts/map-webpack.cjs",
         "scripts/build-cloud-noise.cjs",
         "scripts/build-bright-stars.py",
+        "scripts/build-lunar-surface.py",
         "scripts/build-forest-types.py",
         "scripts/build-lidar-index.py",
         "scripts/build-ocean-relief.py",
@@ -303,8 +290,9 @@ webpack(configs, (error, stats) => {
         "scripts/build-earth-environment.cjs",
         "scripts/build-atmosphere-lut.cjs",
         "scripts/multiple-scattering.cjs",
-        "@xyzmaps/harp-examples/src/earth/atmosphere-lut.js",
-        "@xyzmaps/harp-examples/src/earth/cloud-noise.js",
+        "@xyzmaps/harp-examples/src/earth/opening-sphere.js",
+        "@xyzmaps/harp-earth/src/atmosphere-lut.js",
+        "@xyzmaps/harp-earth/src/cloud-noise.js",
         "@xyzmaps/harp-examples/tsconfig.earth.json",
         "@xyzmaps/harp-examples/src/earth/earth-theme.json"
     ])

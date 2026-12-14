@@ -14,7 +14,7 @@ from PIL import Image
 from shapely.geometry import shape
 from shapely.geometry.polygon import orient
 
-OUT = Path(__file__).resolve().parents[1] / "@xyzmaps/harp-examples/src/earth"
+OUT = Path(__file__).resolve().parents[1] / "@xyzmaps/harp-earth/src"
 COUNTRIES = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson"
 JAPAN = "https://api.plateauview.mlit.go.jp/datacatalog/3dtiles/all-bldg-lod2-texture-latest/tileset.json"
 

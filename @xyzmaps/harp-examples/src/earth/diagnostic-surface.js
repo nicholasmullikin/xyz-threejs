@@ -1,7 +1,7 @@
 // Sample the same triangulation and shader displacement as picking. Use a fixed
 // geographic patch so a moving camera cannot masquerade as a changing surface.
-const { terrainTopology, samplePosition } = require("./terrain-sample");
-const { gridWidth } = require("./terrain-grid");
+const { getTerrainMorph, terrainTopology, samplePosition } = require("@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample");
+const { gridWidth } = require("@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid");
 const side = 17;
 function coordinates(item) {
     const k = item.tileKey || item;
@@ -47,7 +47,7 @@ function samplePatch(THREE, key, sorted, native = false) {
                     topology: terrainTopology(g),
                     diagonal: g.userData.attributeMetadata?.position?.terrainDiagonal,
                     matrix: tile.boundingBox.getRotationMatrix().setPosition(tile.center),
-                    morph: native ? undefined : g.userData.terrainTransition
+                    morph: native ? undefined : getTerrainMorph(g)
                 };
                 records.set(tile, record);
             }

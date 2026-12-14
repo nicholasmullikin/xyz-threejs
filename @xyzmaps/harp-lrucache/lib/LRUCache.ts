@@ -260,6 +260,11 @@ export class LRUCache<Key, Value> {
         return entry.value;
     }
 
+    /** Look up an entry without changing its eviction priority. */
+    peek(key: Key): Value | undefined {
+        return this.m_map.get(key)?.value;
+    }
+
     /**
      * Test if a key/value pair is in the cache.
      *

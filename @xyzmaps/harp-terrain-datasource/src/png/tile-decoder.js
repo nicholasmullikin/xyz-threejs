@@ -251,7 +251,11 @@ export class PNGTileDecoder {
               type: 'float',
               buffer: positionArray,
               itemCount: 3,
-              metadata: { minHeight, maxHeight }
+              metadata: {
+                minHeight,
+                maxHeight,
+                terrainSurface: this.options.widthSegments === this.options.heightSegments
+              }
             },
             {
               name: 'uv',

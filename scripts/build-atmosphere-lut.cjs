@@ -1,6 +1,6 @@
 const fs = require("node:fs"),
     path = require("node:path");
-const source = path.resolve(__dirname, "../@xyzmaps/harp-examples/src/earth");
+const source = path.resolve(__dirname, "../@xyzmaps/harp-earth/src");
 function build() {
     const { width, height, data } = require(path.join(source, "atmosphere-lut.js")).generate();
     const multiple = require("./multiple-scattering.cjs").generate({ width, height, data });

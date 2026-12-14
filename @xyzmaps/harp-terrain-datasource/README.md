@@ -43,6 +43,26 @@ yarn install
 
 to download and install all required packages and set up the yarn workspace.
 
+### Terrain transitions
+
+Import `createTerrainGeomorph` from `@xyzmaps/harp-terrain-datasource/geomorph/index.js`.
+Use one reconciler per spherical map and terrain source. Call it with the visible tile
+lists before drawing each frame and with an empty list when removing the source.
+
+```js
+const reconcile = createTerrainGeomorph(THREE, map, terrainSource, 80000)
+map.prepareRenderTiles = entries => reconcile(entries)
+```
+
+The last argument in this example limits the number of surface vertices undergoing
+interior blending at once. Edge stitching supports regular grids and compact grids
+with terrain topology metadata. Mark custom regular terrain meshes with
+`mesh.userData.terrainSurface = true`. Interior blending also requires a material that
+applies the signed `terrainSourceOffset` attribute using the `terrainSourceScale`
+uniform. A source retaining children during zoom-out can call `setTerrainRetreat`
+with the child mesh and a stable `{ parent, start }` target (start time in
+`performance.now()` milliseconds), then clear it by passing only the mesh.
+
 ### Example Application
 
 The [./example](./example) folder contains source code of [the demo application](https://heremaps.github.io/harp-terrain-datasource/) of harp.gl with Terrain Datasource. See [example's README](./example/README.md).
@@ -68,3 +88,21 @@ Copyright © 2017-2020 HERE Europe B.V.
 See the [LICENSE](./LICENSE) file in the root of this project for license details about using `harp-terrain-datasource`.
 
 For other use cases not listed in the license terms, please [contact us](https://developer.here.com/contact-us).
+
+### Single-dataset globe
+
+The [terrain-only example](../harp-examples/src/terrain-only/main.ts) uses the
+`raster` entry, a single NOAA ETOPO dataset, a tangent-space tile factory and the
+`geomorph` pass. Its [worker](../harp-examples/src/terrain-only/worker.ts) starts
+the raster decoder without any Earth services. The build checks both dependency
+graphs. From the workspace root run
+
+```sh
+node scripts/build-terrain-only.cjs
+python3 -m http.server 8142 --bind 127.0.0.1 --directory dist/terrain-only
+```
+
+Open http://127.0.0.1:8142/ or run `node scripts/check-earth-terrain-only.cjs`
+from the sibling site. The viewer uses the shared theme and ETOPO files from
+the example assets. It needs no token or network tile service. The smoke test
+checks elevations, data source identity and pixel contrast at two distances.

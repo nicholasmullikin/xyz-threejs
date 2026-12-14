@@ -3097,6 +3097,29 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@xyzmaps/harp-earth@workspace:@xyzmaps/harp-earth, @xyzmaps/harp-earth@workspace:^":
+  version: 0.0.0-use.local
+  resolution: "@xyzmaps/harp-earth@workspace:@xyzmaps/harp-earth"
+  dependencies:
+    3d-tiles-renderer: "npm:0.3.43"
+    "@mapbox/vector-tile": "npm:2.0.4"
+    "@types/three": "npm:^0.149.0"
+    "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
+    "@xyzmaps/harp-geoutils": "npm:^2.0.0"
+    "@xyzmaps/harp-mapview": "npm:^2.0.0"
+    "@xyzmaps/harp-mapview-decoder": "npm:^2.0.0"
+    "@xyzmaps/harp-terrain-datasource": "workspace:^"
+    earcut: "npm:3.0.2"
+    laz-perf: "npm:0.0.7"
+    lerc: "npm:3.0.0"
+    pbf: "npm:4.0.1"
+    pmtiles: "npm:4.5.0"
+    three: "npm:^0.149.0"
+  peerDependencies:
+    three: ^0.149.0
+  languageName: unknown
+  linkType: soft
+
 "@xyzmaps/harp-examples@workspace:@xyzmaps/harp-examples":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-examples@workspace:@xyzmaps/harp-examples"
@@ -3111,6 +3134,7 @@ __metadata:
     "@types/upng-js": "npm:^2.0.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-debug-datasource": "npm:^2.0.0"
+    "@xyzmaps/harp-earth": "workspace:^"
     "@xyzmaps/harp-features-datasource": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-lines": "npm:^2.0.0"
@@ -3120,7 +3144,7 @@ __metadata:
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
     "@xyzmaps/harp-mapview-decoder": "npm:^2.0.0"
     "@xyzmaps/harp-materials": "npm:^2.0.0"
-    "@xyzmaps/harp-terrain-datasource": ../harp-terrain-datasource
+    "@xyzmaps/harp-terrain-datasource": "workspace:^"
     "@xyzmaps/harp-text-canvas": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
     "@xyzmaps/harp-vectortile-datasource": "npm:^2.0.0"
@@ -3456,25 +3480,13 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@xyzmaps/harp-terrain-datasource@file:../harp-terrain-datasource::locator=%40xyzmaps%2Fharp-examples%40workspace%3A%40xyzmaps%2Fharp-examples":
-  version: 0.7.2
-  resolution: "@xyzmaps/harp-terrain-datasource@file:../harp-terrain-datasource#../harp-terrain-datasource::hash=b2994d&locator=%40xyzmaps%2Fharp-examples%40workspace%3A%40xyzmaps%2Fharp-examples"
-  dependencies:
-    "@xyzmaps/harp-mapview": "npm:^2.0.0"
-    "@xyzmaps/harp-mapview-decoder": "npm:^2.0.0"
-    gh-pages: "npm:^3.0.0"
-    upng-js: "npm:^2.1.0"
-  peerDependencies:
-    three: ^0.149.0
-  checksum: 10c0/ef8f56d9c80c4c513aaeabff137e51ab1979e7f5ca53d27fb3a71ff6fd25a59f9cefa08b70ac9be843ca192bbe4ee19cf6a62a00a9a4e1bc6d0996d968885e08
-  languageName: node
-  linkType: hard
-
-"@xyzmaps/harp-terrain-datasource@workspace:@xyzmaps/harp-terrain-datasource":
+"@xyzmaps/harp-terrain-datasource@workspace:@xyzmaps/harp-terrain-datasource, @xyzmaps/harp-terrain-datasource@workspace:^":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-terrain-datasource@workspace:@xyzmaps/harp-terrain-datasource"
   dependencies:
+    "@mapbox/martini": "npm:0.2.0"
     "@types/three": "npm:^0.149.0"
+    "@types/upng-js": "npm:^2.0.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"

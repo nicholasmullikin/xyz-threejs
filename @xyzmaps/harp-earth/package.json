@@ -1,0 +1,29 @@
+{
+    "name": "@xyzmaps/harp-earth",
+    "version": "2.0.0",
+    "private": true,
+    "license": "Apache-2.0",
+    "main": "index.ts",
+    "types": "index.ts",
+    "dependencies": {
+        "3d-tiles-renderer": "0.3.43",
+        "@mapbox/vector-tile": "2.0.4",
+        "@xyzmaps/harp-datasource-protocol": "^2.0.0",
+        "@xyzmaps/harp-geoutils": "^2.0.0",
+        "@xyzmaps/harp-mapview": "^2.0.0",
+        "@xyzmaps/harp-mapview-decoder": "^2.0.0",
+        "@xyzmaps/harp-terrain-datasource": "workspace:^",
+        "earcut": "3.0.2",
+        "laz-perf": "0.0.7",
+        "lerc": "3.0.0",
+        "pbf": "4.0.1",
+        "pmtiles": "4.5.0"
+    },
+    "peerDependencies": {
+        "three": "^0.149.0"
+    },
+    "devDependencies": {
+        "@types/three": "^0.149.0",
+        "three": "^0.149.0"
+    }
+}

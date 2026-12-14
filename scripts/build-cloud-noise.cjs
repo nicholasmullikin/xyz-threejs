@@ -2,7 +2,7 @@
 const fs = require("node:fs"),
     path = require("node:path"),
     zlib = require("node:zlib");
-const model = require("../@xyzmaps/harp-examples/src/earth/cloud-noise");
+const model = require("../@xyzmaps/harp-earth/src/cloud-noise");
 function crc(data) {
     let c = 0xffffffff;
     for (const b of data) {

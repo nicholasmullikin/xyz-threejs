@@ -30,7 +30,7 @@ def main():
         "palette": bytes(image.getpalette()[:3 * len(alphabet)]).hex(),
         "rows": rows,
     }
-    output = Path(__file__).resolve().parents[1] / "@xyzmaps/harp-examples/src/earth/surface-preview.json"
+    output = Path(__file__).resolve().parents[1] / "@xyzmaps/harp-earth/src/surface-preview.json"
     output.write_text(json.dumps(asset, indent=2) + "\n")
 
 

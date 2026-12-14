@@ -1,4 +1,4 @@
-const { providers, providerOf } = require("./terrain-providers");
+const { providers, providerOf } = require("@xyzmaps/harp-earth");
 // Draw an isolated diagnostic pass after the map frame. Proxy objects borrow
 // geometry and instance attributes without changing production materials.
 function diagnosticRender(THREE, map) {

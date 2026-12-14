@@ -1,4 +1,5 @@
 module.exports = {
+    url: "resources/earth/santa-barbara-google-terrain.png",
     latitude: 34.40539,
     longitude: -119.72397,
     width: 1621,

@@ -19,7 +19,7 @@ resource = Path(__file__).resolve().parents[1] / "@xyzmaps/harp-examples/src/ear
 parser.add_argument(
     "--destination", type=Path, default=resource / "resources/tree-crowns.webp"
 )
-parser.add_argument("--bounds", type=Path, default=resource / "canopy-bounds.json")
+parser.add_argument("--bounds", type=Path, default=resource.parents[2] / "harp-earth/src/canopy-bounds.json")
 args = parser.parse_args()
 root = args.cache
 models = ("tree_small_02", "jacaranda_tree", "pine_tree_01", "fir_tree_01")

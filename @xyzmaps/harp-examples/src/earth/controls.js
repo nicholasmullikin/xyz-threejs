@@ -1,4 +1,5 @@
 function createControls({
+    openMoon,
     map,
     setSunHour,
     environment,
@@ -164,6 +165,7 @@ function createControls({
             heading: 0
         });
     });
+    button(section(explore, "Sky"), "Moon close-up", () => { closePanel(true); openMoon(); });
     const cityViews = {
         "New York": [40.754, -73.985, 15],
         Boston: [42.357, -71.058, 15],
@@ -216,7 +218,7 @@ function createControls({
     slider.max = "24";
     slider.step = ".1";
     slider.setAttribute("aria-label", "Sun position over the day");
-    const { referenceLongitude } = require("./ephemeris");
+    const { referenceLongitude } = require("@xyzmaps/harp-earth");
     const localHour = hour =>
         (((hour + (map.target.longitude - referenceLongitude) / 15) % 24) + 24) % 24;
     const solarLabel = hour => {
@@ -310,7 +312,7 @@ function createControls({
         ],
         environment.setCloudQuality
     );
-    quality.value = "balanced";
+    quality.value = environment.cloudStats.quality;
     const cloudParam=new URLSearchParams(location.search).get("cloud");
     if(cloudParam==="off")setCloudEnabled(false);
     else if(cloudParam!==null && environment.cloudPresets.some(p=>String(p.id)===cloudParam)){
@@ -328,7 +330,8 @@ function createControls({
     toggle(layers, "Lights", "City lights after sunset", environment.setLights);
     toggle(layers, "Buildings", "3D buildings at street scale", buildings.setEnabled);
     toggle(layers,"Mapped street lights","OpenStreetMap lamp locations with simulated light after sunset",lamps.setEnabled,lamps.stats.supported)(new URLSearchParams(location.search).get("lamps")==="1");
-    toggle(layers, "Stylized night roads", "Illustrative highlights on mapped roads", roads.setEnabled, roads.stats.supported)(false);
+    toggle(layers, roads.stats.prototype ? "Regional city lights" : "Stylized night roads",
+        "Illustrative lights on mapped streets and buildings", roads.setEnabled, roads.stats.supported)(roads.stats.prototype);
     element("div", settings, "earth-help", "Cloud shapes and daylight are simulated.");
     const comparison = require("./comparison").createComparison({
         map,
@@ -425,7 +428,7 @@ function createControls({
         }
         if (new URLSearchParams(location.search).get("imagery") === "swissimage")
             add("© swisstopo", "https://www.swisstopo.admin.ch/en/faq-free-geodata");
-        const selected = require("./open-imagery").sources[new URLSearchParams(location.search).get("imagery")];
+        const selected = require("@xyzmaps/harp-earth").imagerySources[new URLSearchParams(location.search).get("imagery")];
         if (selected?.credit) add(selected.credit, selected.creditUrl);
         if (source.worldTerrain) add("© Mapterhorn", "https://mapterhorn.com/attribution/");
         if (source.terrainDetail) add("USGS 3DEP", "https://www.usgs.gov/3d-elevation-program");

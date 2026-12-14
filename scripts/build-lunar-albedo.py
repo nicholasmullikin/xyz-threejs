@@ -36,7 +36,7 @@ def build(raw):
 if __name__ == "__main__":
     dest = (
         Path(__file__).resolve().parents[1]
-        / "@xyzmaps/harp-examples/src/earth/lunar-albedo.json"
+        / "@xyzmaps/harp-earth/src/lunar-albedo.json"
     )
     dest.write_text(
         json.dumps(build(urlopen(URL).read()), separators=(",", ":")) + "\n"

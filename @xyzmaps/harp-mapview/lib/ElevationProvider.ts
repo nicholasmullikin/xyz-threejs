@@ -9,7 +9,22 @@ import * as THREE from "three";
 
 import { TileDisplacementMap } from "./DisplacementMap";
 
+export type ElevationQueryMode = "displayed" | "source";
+
+export interface ElevationSample {
+    /** Height in metres using the provider's existing elevation convention. */
+    height: number;
+    sourceId: string;
+    /** Identity of the accepted surface, stable throughout animation. */
+    sourceRevision: number;
+    /** Native source resolution level, which may differ from the rendered tile level. */
+    sourceLevel: number;
+}
+
 export interface ElevationProvider {
+    /** Sample already loaded terrain synchronously. Missing coverage returns undefined. */
+    queryElevation?(geoPoint: GeoCoordinates, mode: ElevationQueryMode): ElevationSample | undefined;
+
     /**
      * Get elevation for a given geo point.
      *

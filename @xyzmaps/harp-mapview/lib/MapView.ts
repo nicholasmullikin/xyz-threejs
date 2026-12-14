@@ -27,6 +27,7 @@ import {
     OrientedBox3,
     Projection,
     ProjectionType,
+    TileKey,
     TilingScheme,
     Vector3Like
 } from "@xyzmaps/harp-geoutils";
@@ -84,7 +85,7 @@ import { TextElementsRendererOptions } from "./text/TextElementsRendererOptions"
 import { Tile } from "./Tile";
 import { TileObjectRenderer } from "./TileObjectsRenderer";
 import { MapViewUtils } from "./Utils";
-import { DataSourceTileList, ResourceComputationType, VisibleTileSet, VisibleTileSetOptions } from "./VisibleTileSet";
+import { DataSourceTileSelection, DataSourceTileList, ResourceComputationType, VisibleTileSet, VisibleTileSetOptions } from "./VisibleTileSet";
 
 declare const process: any;
 
@@ -2829,6 +2830,26 @@ export class MapView extends EventDispatcher {
         }
     }
 
+    /** Configured visible tile budget per data source. */
+    get maxVisibleDataSourceTiles(): number {
+        return this.m_visibleTiles.getNumberOfVisibleTiles();
+    }
+
+    /** Look up an existing tile for the current frame without requesting a new one. */
+    getCachedTile(source: DataSource, key: TileKey, offset = 0): Tile | undefined {
+        return this.m_visibleTiles.getCachedTile(source, key, offset, this.frameNumber);
+    }
+
+    /** Read an already cached tile without requesting or retaining it. */
+    peekCachedTile(source: DataSource, key: TileKey, offset = 0): Tile | undefined {
+        return this.m_visibleTiles.peekCachedTile(source, key, offset);
+    }
+
+    /** Borrow the current frame's tile selection for a source, including drawable fallbacks. */
+    getDataSourceTiles(source: DataSource): DataSourceTileSelection | undefined {
+        return this.m_visibleTiles.dataSourceTileList.find(entry => entry.dataSource === source);
+    }
+
     /**
      * Apply visitor to all visible tiles.
      *
@@ -2843,8 +2864,8 @@ export class MapView extends EventDispatcher {
      *
      * @param visitor - Visitor function
      */
-    forEachCachedTile(visitor: (tile: Tile) => void) {
-        this.m_visibleTiles.forEachCachedTile(visitor);
+    forEachCachedTile(visitor: (tile: Tile) => void, source?: DataSource) {
+        this.m_visibleTiles.forEachCachedTile(visitor, source);
     }
 
     /**
@@ -2857,9 +2878,10 @@ export class MapView extends EventDispatcher {
      * @param dataSource - If passed, only the tiles from this {@link DataSource} instance
      * are processed. If `undefined`, tiles from all {@link DataSource}s are processed.
      * @param filter Optional tile filter
+     * @param retainCached - Refresh cached geometry when it next becomes visible.
      */
-    markTilesDirty(dataSource?: DataSource, filter?: (tile: Tile) => boolean) {
-        this.m_visibleTiles.markTilesDirty(dataSource, filter);
+    markTilesDirty(dataSource?: DataSource, filter?: (tile: Tile) => boolean, retainCached = false) {
+        this.m_visibleTiles.markTilesDirty(dataSource, filter, retainCached);
         this.update();
     }
 

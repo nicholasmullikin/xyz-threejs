@@ -102,6 +102,8 @@ class TerrainTile extends Tile {
   createTileObjects (material, decodedTileGeometry, objects) {
     const tileGeometry = new THREE.BufferGeometry()
     const tileMesh = new THREE.Mesh(tileGeometry, material)
+    const { metadata } = this.findVertexAttribute(decodedTileGeometry.vertexAttributes, 'position')
+    if (metadata && metadata.terrainSurface) tileMesh.userData.terrainSurface = true
 
     decodedTileGeometry.vertexAttributes.forEach((attr) => {
       const buffer =

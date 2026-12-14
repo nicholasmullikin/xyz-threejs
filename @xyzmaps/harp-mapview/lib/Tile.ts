@@ -271,6 +271,7 @@ export class Tile implements CachedResource {
 
     private m_tileLoader?: ITileLoader;
     private m_decodedTile?: DecodedTile;
+    private m_loadRevision = 0;
 
     // Used for {@link TextElement}s that are stored in the data, and that are placed explicitly,
     // fading in and out.
@@ -852,9 +853,8 @@ export class Tile implements CachedResource {
      */
     async load(): Promise<void> {
         const tileLoader = this.tileLoader;
-        if (tileLoader === undefined) {
-            return await Promise.resolve();
-        }
+        if (tileLoader === undefined || this.disposed) return;
+        const load = ++this.m_loadRevision;
 
         if (this.m_tileGeometryLoader) {
             const wasSettled = this.m_tileGeometryLoader.isSettled;
@@ -867,20 +867,32 @@ export class Tile implements CachedResource {
         return await tileLoader
             .loadAndDecode()
             .then(tileLoaderState => {
+                if (this.disposed || load !== this.m_loadRevision ||
+                    tileLoader.state !== TileLoaderState.Ready) return;
                 assert(tileLoaderState === TileLoaderState.Ready);
                 const decodedTile = tileLoader.decodedTile;
-                this.decodedTile = decodedTile;
+                this.decodedTile = this.acceptTileUpdate(decodedTile) ? decodedTile : undefined;
+                if (!this.decodedTile) return;
                 decodedTile?.dependencies?.forEach(mortonCode => {
                     this.dependencies.push(TileKey.fromMortonCode(mortonCode));
                 });
             })
             .catch(tileLoaderState => {
+                if (this.disposed || load !== this.m_loadRevision) return;
                 if (tileLoaderState === TileLoaderState.Failed) {
-                    this.dispose();
+                    if (!this.retainAfterLoadError()) this.dispose();
                 } else if (tileLoaderState !== TileLoaderState.Canceled) {
                     logger.error("Unknown error" + tileLoaderState);
                 }
             });
+    }
+
+    protected acceptTileUpdate(_decoded: DecodedTile | undefined): boolean {
+        return true;
+    }
+
+    protected retainAfterLoadError(): boolean {
+        return false;
     }
 
     /**

@@ -1,4 +1,5 @@
-const { providers, providerOf } = require("./terrain-providers");
+const { getTerrainMorph } = require("@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample");
+const { providers, providerOf } = require("@xyzmaps/harp-earth");
 const {
     coordinates,
     contains,
@@ -11,7 +12,7 @@ const {
     side
 } = require("./diagnostic-surface");
 const { diagnosticRender } = require("./diagnostic-render");
-const { sourceLevel: imageLevel } = require("./imagery-provider");
+const { imageLevel } = require("@xyzmaps/harp-earth");
 
 function setupDiagnostics(THREE, map, earth, source) {
     let selectionStop,
@@ -148,7 +149,7 @@ function setupDiagnostics(THREE, map, earth, source) {
         map.update();
     }
     function cut() {
-        const entry = map.visibleTileSet.dataSourceTileList.find(e => e.dataSource === source);
+        const entry = map.getDataSourceTiles(source);
         return Array.from(entry?.renderedTiles.values() || []);
     }
     function click(e) {
@@ -341,9 +342,9 @@ function setupDiagnostics(THREE, map, earth, source) {
         const wanted = atPin(desired),
             candidate = atPin(candidates),
             request = atPin(req);
-        const morph = owner?.objects[0]?.geometry.userData.terrainTransition;
+        const morph = getTerrainMorph(owner?.objects[0]?.geometry);
         const cached = [];
-        if (pin) map.visibleTileSet.forEachCachedTile(t => cached.push(t), source);
+        if (pin) map.forEachCachedTile(t => cached.push(t), source);
         const residents = indexTiles(cached, true);
         const state = owner && earth.diagnosticImagery.state(coordinates(owner));
         const img = [];
@@ -544,11 +545,17 @@ function setupDiagnostics(THREE, map, earth, source) {
             history.shift();
         if (time - lastInfo > 110 || !lastInfo) {
             const fmt = n => (n == null ? "—" : n.toFixed(2) + " px");
+            const formatElevation = mode => {
+                const sample = earth.elevationProvider.queryElevation(pin ?? map.target, mode);
+                return sample ? `${sample.height.toFixed(2)} m · ${sample.sourceId} z${sample.sourceLevel} #${sample.sourceRevision}` : "—";
+            };
             info.textContent = [
                 pin
                     ? "Pin " + pin.latitude.toFixed(5) + ", " + pin.longitude.toFixed(5)
                     : "No ground pinned",
                 "Terrain source " + (terrainSource || "—"),
+                "Displayed  " + formatElevation("displayed"),
+                "Source  " + formatElevation("source"),
                 "Candidate " + path(candidate) + "   target " + path(wanted),
                 "Planner request " + path(request) + "   drawn " + id,
                 "Elevation " +

@@ -61,6 +61,7 @@ export * from "./lib/geometry/TileDataAccessor";
 export * from "./lib/geometry/TileGeometry";
 export * from "./lib/Utils";
 export * from "./lib/VisibleTileSet";
+export type { TileKeyEntry } from "./lib/FrustumIntersection";
 export * from "./lib/WorkerBasedDecoder";
 export * from "./lib/WorkerBasedTiler";
 export * from "./lib/workers/WorkerLoader";

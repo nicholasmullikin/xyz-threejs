@@ -75,7 +75,8 @@
     "dependencies": {
         "3d-tiles-renderer": "0.3.43",
         "@turf/turf": "^6.5.0",
-        "@xyzmaps/harp-terrain-datasource": "../harp-terrain-datasource",
+        "@xyzmaps/harp-earth": "workspace:^",
+        "@xyzmaps/harp-terrain-datasource": "workspace:^",
         "laz-perf": "0.0.7",
         "lerc": "3.0.0"
     },

@@ -99,7 +99,7 @@ export class TileLoader extends BaseTileLoader {
             })
             .catch(error => {
                 // Handle abort messages from fetch and also our own.
-                if (error.name === "AbortError" || error.message === "AbortError: Aborted") {
+                if (abortSignal.aborted || error?.name === "AbortError" || error?.message === "AbortError: Aborted") {
                     return;
                 }
                 onError(error);
@@ -151,7 +151,7 @@ export class TileLoader extends BaseTileLoader {
             })
             .catch(error => {
                 // Handle abort messages from fetch and also our own.
-                if (error.name === "AbortError" || error.message === "AbortError: Aborted") {
+                if (requestController.signal.aborted || error?.name === "AbortError" || error?.message === "AbortError: Aborted") {
                     // our flow is cancelled, silently return
                     return;
                 }
@@ -246,7 +246,7 @@ export class TileInfoLoader extends TileLoader {
             })
             .catch(error => {
                 // Handle abort messages from fetch and also our own.
-                if (error.name === "AbortError" || error.message === "AbortError: Aborted") {
+                if (requestController.signal.aborted || error?.name === "AbortError" || error?.message === "AbortError: Aborted") {
                     // our flow is cancelled, silently return
                     return;
                 }
