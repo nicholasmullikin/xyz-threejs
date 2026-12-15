@@ -31,7 +31,7 @@ function createRelief(THREE, loader, map, changed) {
         clearTimeout(timer);
         timer = undefined;
         if (texture || cancel || retry !== undefined) return;
-        cancel = loader.load("/earth-background/surface-relief.webp", result => {
+        cancel = loader.load("resources/earth/background/surface-relief.webp", result => {
             cancel = undefined;
             if (disposed || !enabled || !regional) {
                 result.dispose();

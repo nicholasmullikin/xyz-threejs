@@ -1,3 +1,5 @@
+See the [Earth example guide](docs/earth-renderer.md) for the standalone viewer, package layout, builds and tests.
+
 # XYZ maps three.js renderer (aka harp.gl)
 
 XYZ maps three.js (previously known as `harp.gl`) is an _experimental_ open-source 3D map rendering engine

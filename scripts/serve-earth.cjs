@@ -1,0 +1,8 @@
+// Match the published example URL without serving anything outside the build.
+const express = require("express")
+const app = express()
+app.use("/harp", express.static(require("node:path").resolve(__dirname, "../dist/earth")))
+const port = Number(process.env.PORT || 8011)
+app.listen(port, "127.0.0.1", () =>
+  console.log(`http://127.0.0.1:${port}/harp/rendering_globe-atmosphere.html`),
+)

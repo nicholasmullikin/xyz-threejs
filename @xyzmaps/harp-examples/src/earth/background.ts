@@ -70,11 +70,11 @@ function main() {
         autonomousAnimation: false,
         orbitalCoverage: true,
         initialTime: cloudTime,
-        nightMapUrl: "/earth-background/lights.webp"
+        nightMapUrl: "resources/earth/background/lights.webp"
     });
     environment.setCloudQuality("low");
     const imagery = createImagery(THREE, map, {}, "", sky, environment, {
-        baseUrl: "/earth-background/surface.webp",
+        baseUrl: "resources/earth/background/surface.webp",
         orbital: true
     });
     imagery.setContours(false);

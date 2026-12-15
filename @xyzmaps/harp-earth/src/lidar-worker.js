@@ -62,7 +62,7 @@ async function sourceName(frame, ctx) {
         x = Math.floor(lon / 5),
         y = Math.floor(lat / 5);
     const key = x + "_" + y,
-        base = "/earth-data/usgs-ept/";
+        base = "resources/earth/earth-data/usgs-ept/";
     const index = await json(base + "index.json", ctx);
     if (!index.cells.includes(key)) return;
     return surveyAt(

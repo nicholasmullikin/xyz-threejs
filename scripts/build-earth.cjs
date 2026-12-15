@@ -294,6 +294,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         "yarn.lock",
         "scripts/build-earth.cjs",
         "scripts/map-webpack.cjs",
+        "scripts/build-earth-background.cjs",
+        "scripts/build-earth-water-mask.py",
         "scripts/build-cloud-noise.cjs",
         "scripts/build-bright-stars.py",
         "scripts/build-lunar-surface.py",

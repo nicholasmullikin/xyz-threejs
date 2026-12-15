@@ -13,3 +13,8 @@ yarn.lock
 
 # Earth builds record and verify their dependency lock.
 !/yarn.lock
+
+# Local checkouts, developer credentials and regenerated Yarn state
+/local/
+.env.development
+.yarn/install-state.gz

@@ -1,0 +1,34 @@
+name: Earth example
+on:
+  push:
+    branches: [earth-simulator]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  earth:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .yarn/releases/yarn-4.9.2.cjs install --immutable
+      - run: corepack enable
+      - run: yarn typecheck:earth
+      - run: yarn lint:earth
+      - run: yarn test:maps
+      - run: yarn build:earth
+      - run: yarn verify:earth
+      - run: yarn playwright install --with-deps chromium
+      - name: Test the standalone terrain handoff and NASA comparisons
+        run: |
+          node scripts/serve-earth.cjs &
+          trap 'kill $!' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8011/harp/earth-build.json -o /dev/null
+          yarn test:maps:smoke
+          yarn test:maps:nasa

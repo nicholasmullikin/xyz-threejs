@@ -764,7 +764,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
             const altitude = map.camera.position.length()*.001 - 6378.137;
             const mask = sky.uniforms.globalWaterMask;
             if (options.water?.stats.enabled && mode==="a" && altitude>8 && !mask.value && !maskRequest && now>=maskRetry) {
-                maskRequest=loader.load("/earth-background/ocean-mask.webp",texture=>{
+                maskRequest=loader.load("resources/earth/background/ocean-mask.webp",texture=>{
                     maskRequest=undefined;
                     if(lifetime.disposed){texture.dispose();return;}
                     texture.wrapS=THREE.RepeatWrapping;

@@ -120,7 +120,7 @@ void main(){
         if (!grid) {
             if (!loading && now >= retry) {
                 loading = true;
-                fetch("/earth-background/ocean-clearance.bin", { signal: abort.signal })
+                fetch("resources/earth/background/ocean-clearance.bin", { signal: abort.signal })
                     .then(r => {
                         if (!r.ok) throw Error("Ocean coverage unavailable");
                         return r.arrayBuffer();

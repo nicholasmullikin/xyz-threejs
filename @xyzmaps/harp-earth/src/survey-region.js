@@ -30,7 +30,7 @@ const sources = [
         title: "ACT Luxembourg · national photomesh 2020",
         credit: "https://data.public.lu/en/datasets/maquette-3d-du-grand-duche-de-luxembourg/",
         bounds: [5.7, 49.43, 6.55, 50.2],
-        url: "/earth-data/luxembourg-2020/tileset.json",
+        url: "resources/earth/earth-data/luxembourg-2020/tileset.json",
         photo: true
     },
     {

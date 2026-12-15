@@ -1,9 +1,9 @@
 const { R } = require("./math");
 const { createSurfacePreview } = require("./surface-preview");
 const URLS = {
-    1024: "/earth-background/surface-medium.webp",
-    2048: "/earth-background/surface-2k.webp",
-    4096: "/earth-background/surface.webp"
+    1024: "resources/earth/background/surface-medium.webp",
+    2048: "resources/earth/background/surface-2k.webp",
+    4096: "resources/earth/background/surface.webp"
 };
 
 // Upper bound for the largest projected equirectangular texel, in drawing

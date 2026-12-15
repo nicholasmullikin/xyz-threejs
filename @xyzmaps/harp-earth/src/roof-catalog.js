@@ -5,7 +5,7 @@ const { withDeadline } = require("./network");
 function createRoofCatalog(repair) {
     const controller = new AbortController(),
         records = new Map();
-    const root = new URL("/earth-data/mapped-buildings/", location.href);
+    const root = new URL("resources/earth/earth-data/mapped-buildings/", location.href);
     const directoryCache = new SharedPromiseCache(24),
         archives = new Map();
     let index, activeReads = 0;

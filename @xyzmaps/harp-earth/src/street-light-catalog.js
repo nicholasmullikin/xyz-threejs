@@ -2,7 +2,7 @@
 const { PMTiles, SharedPromiseCache } = require("pmtiles");
 function mappedLamps() {
     const archive = new PMTiles(
-        new URL("/earth-data/street-lamps.pmtiles", location.href).href,
+        new URL("resources/earth/earth-data/street-lamps.pmtiles", location.href).href,
         new SharedPromiseCache(12)
     );
     return async (x, y, signal) => {

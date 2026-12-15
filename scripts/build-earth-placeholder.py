@@ -1,6 +1,6 @@
 """Bake the synchronous globe texture from the same NASA Blue Marble as the full surface.
 
-Usage: python3 scripts/build-earth-placeholder.py /path/to/site/static/img/worldColour.5400x2700.jpg
+Usage: python3 scripts/build-earth-placeholder.py /path/to/worldColour.5400x2700.jpg
 Requires Pillow. The generated asset is imported into both Earth bundles.
 """
 

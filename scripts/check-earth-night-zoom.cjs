@@ -1,0 +1,101 @@
+// Repeatable continuous harbor-to-orbit pullback. Save every frame so tile
+// arrivals and layer fades can be inspected between named camera stops.
+const { chromium } = require("playwright")
+const assert = require("node:assert/strict")
+const fs = require("node:fs/promises")
+const path = require("node:path")
+const {
+  installProbe,
+  mapboxToken,
+  browserErrors,
+  reportFailure,
+  previewURL,
+} = require("./lib/earth-browser.cjs")
+
+async function main() {
+  const out = process.argv[2] || "/tmp/earth-night-zoom"
+  await fs.mkdir(out, { recursive: true })
+  const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
+  const steps = Number(process.env.EARTH_ZOOM_STEPS || 96)
+  assert.ok(Number.isInteger(steps) && steps >= 12 && steps <= 999)
+  const heading = Number(process.env.EARTH_TEST_HEADING ?? 35)
+  const startTilt = Number(process.env.EARTH_TEST_TILT ?? 64)
+  const endTilt = Math.min(startTilt, 25)
+  assert.ok(Number.isFinite(heading) && startTilt >= 0 && startTilt <= 85)
+  const target = { latitude: 33.749, longitude: -118.27, altitude: 0 }
+  for (const [key, value] of Object.entries({
+    mapbox_token: await mapboxToken(),
+    view: [target.latitude, target.longitude, 0, 700, startTilt, heading].join(
+      ",",
+    ),
+    sun: process.env.EARTH_TEST_SUN || "0.4",
+    cloud: "off",
+    nightDetail: "city",
+  }))
+    url.searchParams.set(key, value)
+  const browser = await chromium.launch({
+    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  })
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 960, height: 600 },
+    })
+    await installProbe(page)
+    const errors = browserErrors(page)
+    await page.goto(url.href, { waitUntil: "domcontentloaded" })
+    await page.waitForFunction(
+      () =>
+        window.probe?.map.earth.roads.stats.active &&
+        window.probe.map.earth.environment.status.nightReady,
+      null,
+      { timeout: 60000 },
+    )
+    await page.waitForFunction(
+      () =>
+        window.probe.map.canvas.style.opacity !== "0" &&
+        window.probe.map.earth.environment.status.nightPilot?.blend === 1,
+    )
+    const rows = []
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps,
+        distance = 700 * Math.pow(4500000 / 700, t)
+      const row = await page.evaluate(
+        async ({ target, distance, tilt, heading }) => {
+          const map = window.probe.map
+          map.lookAt({ target, distance, tilt, heading })
+          await new Promise(resolve =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          )
+          return {
+            altitudeKm: (map.camera.position.length() - 6378137) / 1000,
+            zoom: map.zoomLevel,
+            tilt: map.tilt,
+            heading: map.heading,
+            vectors: map.earth.roads.stats.active,
+            pilot: map.earth.environment.status.nightPilot?.blend || 0,
+          }
+        },
+        {
+          target,
+          distance,
+          tilt: startTilt + (endTilt - startTilt) * t,
+          heading,
+        },
+      )
+      rows.push({ ...row, distance })
+      await page.screenshot({
+        path: path.join(out, String(i).padStart(3, "0") + ".jpg"),
+        type: "jpeg",
+        quality: 88,
+      })
+    }
+    await fs.writeFile(path.join(out, "frames.json"), JSON.stringify(rows))
+    assert.ok(rows[0].vectors && !rows.at(-1).vectors)
+    assert.ok(rows.some(r => r.pilot > 0.9))
+    assert.deepEqual(errors, [])
+    console.log(rows.length, "frames", rows[0], rows.at(-1))
+  } finally {
+    await browser.close()
+  }
+}
+main().catch(reportFailure)
