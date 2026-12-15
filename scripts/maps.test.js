@@ -1,0 +1,384 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as THREE from "three";
+import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
+import { ConcurrentDecoderFacade, MapViewEventNames, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
+import { PNGTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/png/tile-decoder";
+import { TileGeometryCreator } from "@xyzmaps/harp-mapview/lib/geometry/TileGeometryCreator";
+import { TileLoader, TileInfoLoader } from "@xyzmaps/harp-mapview-decoder";
+import { MapControls } from "@xyzmaps/harp-map-controls";
+import { BuildingsDataSource } from "@xyzmaps/harp-earth/src/building-data-source";
+import { EarthTerrainDataSource } from "@xyzmaps/harp-earth/src/terrain-data-source";
+import { TerrainDataSource } from "@xyzmaps/harp-terrain-datasource";
+import { QuantizedMeshTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder";
+import { createTerrainTransitions } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-transition";
+import decode from "@xyzmaps/quantized-mesh-decoder";
+
+const key = TileKey.fromRowColumnLevel(2, 2, 4);
+const fixture = name => Uint8Array.from(readFileSync(
+    `@xyzmaps/quantized-mesh-decoder/src/assets/tile-${name}.terrain`
+)).buffer;
+
+function stubWorker(t) {
+    t.mock.method(ConcurrentDecoderFacade, "getTileDecoder", () => ({
+        async connect() {}, configure() {}, dispose() {}
+    }));
+}
+
+test("decoding a cached quantized mesh twice preserves the source bytes", () => {
+    const buffer = fixture("opentin"), original = buffer.slice(0);
+    const first = decode(buffer);
+    assert.deepEqual(decode(buffer).triangleIndices, first.triangleIndices);
+    assert.deepEqual(buffer, original);
+});
+
+test("metadata uses the declared UTF-8 byte length within the extension", () => {
+    const tile = Buffer.from(fixture("with-metadata-extension"));
+    const start = tile.indexOf('{"geometricerror"');
+    assert.ok(start > 8);
+    const bytes = Buffer.from(JSON.stringify({ name: "Zürich" }));
+    const length = tile.readUInt32LE(start - 4);
+    tile.fill(32, start, start + length);
+    bytes.copy(tile, start);
+    assert.deepEqual(decode(tile.buffer).extensions.metadata, { name: "Zürich" });
+    tile.writeUInt32LE(length + 1, start - 4);
+    assert.throws(() => decode(tile.buffer), RangeError);
+});
+
+test("terrain source registers, forwards cancellation and supplies renderable groups", async t => {
+    stubWorker(t);
+    const signal = new AbortController().signal;
+    const source = new TerrainDataSource({
+        tilingScheme: webMercatorTilingScheme,
+        concurrentDecoderServiceName: "test", concurrentDecoderScriptUrl: "test.js",
+        async fetchTile(k, s) {
+            assert.equal(k, key);
+            assert.equal(s, signal);
+            return fixture("opentin");
+        }
+    });
+    await source.connect();
+    assert.equal(source.ready(), true);
+    const tile = await new QuantizedMeshTileDecoder().decodeTile(await source.dataProvider().getTile(key, signal));
+    TileGeometryCreator.instance.initDecodedTile(tile);
+    const geometry = tile.geometries[0];
+    assert.ok(geometry.groups[0].count > 0);
+    assert.equal(geometry.groups[0].count * 2, geometry.index.buffer.byteLength);
+    source.dispose();
+});
+
+test("unrelated AbortErrors fail loaders while explicit cancellation stays canceled", async t => {
+    t.mock.method(console, "error", () => {});
+    const abort = async () => { throw new DOMException("provider timeout", "AbortError"); };
+    for (const phase of ["getTile", "decodeTile", "getTileInfo", "cancel"]) {
+        const Loader = phase === "getTileInfo" ? TileInfoLoader : TileLoader;
+        const loader = new Loader({ name: "fixture" }, key, {
+            getTile: phase === "getTile" ? abort : async () => new ArrayBuffer(8)
+        }, { decodeTile: abort, getTileInfo: abort });
+        const done = loader.loadAndDecode();
+        if (phase === "cancel") loader.cancel();
+        const expected = phase === "cancel" ? TileLoaderState.Canceled : TileLoaderState.Failed;
+        await assert.rejects(done, error => error === expected);
+        assert.equal(loader.state, expected);
+    }
+});
+
+test("queued and active buildings cancel independently of shared metadata", async t => {
+    stubWorker(t);
+    let finish, requests = 0;
+    t.mock.method(globalThis, "fetch", async url => {
+        if (!url.endsWith("/planet")) return new Response(null, { status: 404 });
+        requests++;
+        return new Promise(resolve => { finish = resolve; });
+    });
+    const source = new BuildingsDataSource({});
+    const provider = source.dataProvider();
+    t.after(() => provider.dispose());
+    const controllers = Array.from({ length: 50 }, () => new AbortController());
+    const jobs = controllers.map(c => provider.getTile(key, c.signal));
+    await Promise.resolve();
+    assert.equal(source.stats.pending, 4);
+    controllers.slice(1).forEach(c => c.abort());
+    for (const result of await Promise.allSettled(jobs.slice(1))) {
+        assert.equal(result.reason.name, "AbortError");
+    }
+    assert.equal(source.stats.pending, 1);
+    assert.equal(provider.waiters.length, 0);
+    assert.equal(requests, 1);
+    finish(Response.json({ tiles: ["https://fixture/{z}/{x}/{y}"] }));
+    assert.equal((await jobs[0]).byteLength, 0);
+    assert.equal(source.stats.pending, 0);
+});
+
+test("a missed recovery probe marks cached offscreen terrain for retained refresh", t => {
+    stubWorker(t);
+    const source = new EarthTerrainDataSource("fixture");
+    t.after(() => source.dispose());
+    const endpoint = source.dataProvider().endpoint;
+    endpoint.held.add(key);
+    const tasks = [];
+    const tiles = new VisibleTileSet(null, null, { tileCacheSize: 1 }, { add: task => tasks.push(task) });
+    const tile = { tileKey: key, dataSource: source, hasGeometry: true, offset: 0, memoryUsage: 1024 };
+    tiles.m_dataSourceCache.set(key.mortonCode(), 0, source, tile);
+    source.attach({
+        getCachedTile() {},
+        getDataSourceTiles: () => tiles.dataSourceTileList[0],
+        markTilesDirty: tiles.markTilesDirty.bind(tiles)
+    });
+    endpoint.refresh(true);
+    assert.equal(tasks.length, 0);
+    assert.equal(tiles.getTileImpl(source, key, 0, false, 1), tile);
+    assert.equal(tasks.length, 1);
+    tiles.getTileImpl(source, key, 0, false, 2);
+    assert.equal(tasks.length, 1);
+});
+
+test("disposing controls stops active pan inertia", () => {
+    const map = Object.assign(new THREE.EventDispatcher(), {
+        renderer: { domElement: new EventTarget() },
+        camera: new THREE.PerspectiveCamera(), projection: { type: 0 }, update() {}
+    });
+    const controls = new MapControls(map);
+    assert.ok(map.hasEventListener(MapViewEventNames.Dispose, controls.dispose));
+    controls.inertiaEnabled = true;
+    controls.m_state = 1;
+    controls.handlePan();
+    const listening = () => map.hasEventListener(MapViewEventNames.AfterRender, controls.handlePan);
+    assert.ok(listening());
+    controls.dispose();
+    assert.ok(!listening());
+    assert.ok(!map.hasEventListener(MapViewEventNames.Dispose, controls.dispose));
+});
+
+test("PNG decoder survives transfer of a prior tile's index buffer", async () => {
+    // 2x2 Terrarium pixels with elevations 0, 1, 2 and 3 metres.
+    const png = Uint8Array.from(Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNoYGBoYGRgaGBiaGBmAAAQJwIHdhEHdQAAAABJRU5ErkJggg==",
+        "base64"
+    )).buffer;
+    const decoder = new PNGTileDecoder();
+    decoder.configure({}, { widthSegments: 1, heightSegments: 1 });
+    for (let i = 0; i < 2; i++) {
+        const tile = await decoder.decodeTile(png);
+        TileGeometryCreator.instance.initDecodedTile(tile);
+        assert.equal(tile.minGeometryHeight, 0);
+        assert.equal(tile.maxGeometryHeight, 3);
+        const geometry = tile.geometries[0];
+        assert.equal(geometry.groups[0].count, 6);
+        assert.equal(geometry.index.buffer.byteLength, 12);
+        structuredClone(tile, { transfer: [geometry.index.buffer] });
+    }
+});
+
+test("a departing ridge supplies its current height without spending the replacement's budget", () => {
+    const map = { canvas: { height: 720 }, camera: new THREE.PerspectiveCamera(), update() {} };
+    const transition = createTerrainTransitions(THREE, map, 9);
+    function patch(ridge) {
+        const geometry = new THREE.PlaneGeometry(2, 2, 2, 2);
+        const position = geometry.attributes.position;
+        position.setZ(4, ridge);
+        const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+            uniforms: { terrainSourceScale: { value: 0 }, terrainNormalMix: { value: 0 } }
+        }));
+        return {
+            z: 10, x: 0, y: 0, position, geometry, mesh, surfaceCount: position.count,
+            matrix: new THREE.Matrix4(), inverseRotation: new THREE.Matrix3(),
+            tile: {
+                objects: [mesh], invalidateResourceInfo() {},
+                boundingBox: { distanceToPoint: () => 100, extents: new THREE.Vector3(1, 1, 1) }
+            }
+        };
+    }
+    function height(t) {
+        const offset = t.geometry.attributes.terrainSourceOffset?.getX(4) ?? 0;
+        return t.position.getZ(4) + offset * t.mesh.material.uniforms.terrainSourceScale.value;
+    }
+    const first = patch(32), next = patch(42);
+    transition([patch(8)], false, 0);
+    transition([first], false, 16);
+    transition([first], true, 32);
+    const before = height(first);
+    assert.ok(before > 8 && before < 32);
+    transition([next], false, 32);
+    assert.ok(Math.abs(height(next) - before) < 0.001);
+});
+
+test("a timed-out building metadata request retries and disposal settles the queue", async t => {
+    stubWorker(t);
+    const timers = [];
+    t.mock.method(globalThis, "setTimeout", (fn, ms) => timers.push({ fn, ms }));
+    const requests = [];
+    t.mock.method(globalThis, "fetch", (_, { signal }) => new Promise((resolve, reject) => {
+        requests.push(signal);
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }));
+    const source = new BuildingsDataSource({});
+    await source.connect();
+    const provider = source.dataProvider();
+    const jobs = Array.from({ length: 6 }, () => provider.getTile(key));
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    await flush();
+    assert.equal(requests.length, 1);
+    const timeout = timers.shift();
+    assert.equal(timeout.ms, 15000);
+    timeout.fn();
+    await flush();
+    assert.equal(timers.length, 4);
+    for (const timer of timers.splice(0)) timer.fn();
+    await flush();
+    assert.equal(requests.length, 2);
+    assert.equal(source.stats.pending, 4);
+    source.dispose();
+    for (const result of await Promise.allSettled(jobs)) assert.equal(result.reason.name, "AbortError");
+    assert.equal(source.stats.pending, 0);
+    assert.ok(requests.every(signal => signal.aborted));
+});
+
+test("a late material is released once when its terrain tile is gone", async t => {
+    stubWorker(t);
+    let resolve, calls = 0, disposed = 0;
+    const source = new TerrainDataSource({
+        tilingScheme: webMercatorTilingScheme,
+        concurrentDecoderServiceName: "fixture", concurrentDecoderScriptUrl: "fixture.js",
+        fetchTile: async () => fixture("opentin"),
+        getTileMaterial() {
+            calls++;
+            return new Promise(done => { resolve = done; });
+        }
+    });
+    source.attach({ projection: webMercatorTilingScheme.projection, taskQueue: {}, update() {} });
+    await source.connect();
+    t.after(() => source.dispose());
+    const tile = source.getTile(key, true);
+    const decoded = await new QuantizedMeshTileDecoder().decodeTile(fixture("opentin"));
+    tile.acceptTileUpdate(decoded);
+    tile.decodedTile = decoded;
+    tile.updateGeometry();
+    tile.updateGeometry();
+    assert.equal(calls, 1);
+    tile.dispose();
+    const material = new THREE.MeshBasicMaterial();
+    material.addEventListener("dispose", () => disposed++);
+    resolve(material);
+    await new Promise(done => setImmediate(done));
+    assert.equal(disposed, 1);
+});
+
+test("a visible failed tile retries through the queue, backing off until it succeeds", async t => {
+    stubWorker(t);
+    t.mock.method(console, "error", () => {});
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let requests = 0;
+    const source = new TerrainDataSource({
+        tilingScheme: webMercatorTilingScheme,
+        concurrentDecoderServiceName: "test", concurrentDecoderScriptUrl: "test.js",
+        async fetchTile() {
+            if (++requests < 3) throw Error("offline");
+            return new ArrayBuffer(0);
+        }
+    });
+    const jobs = [];
+    const tiles = new VisibleTileSet(null, null, { tileCacheSize: 4 }, { add: job => jobs.push(job) });
+    const map = { projection: webMercatorTilingScheme.projection, taskQueue: {}, frameNumber: 10, visibleTileSet: tiles };
+    source.attach(map);
+    await source.connect();
+    t.after(() => source.dispose());
+    const draw = () => tiles.getTile(source, key, 0, ++map.frameNumber);
+    const tile = draw();
+    for (const delay of [1000, 2000]) {
+        await jobs.shift().execute();
+        t.mock.timers.tick(delay - 1);
+        assert.equal(draw(), tile);
+        assert.equal(jobs.length, 0);
+        t.mock.timers.tick(1);
+        assert.equal(draw(), tile);
+        draw();
+        assert.equal(jobs.length, 1);
+    }
+    await jobs.shift().execute();
+    assert.equal(requests, 3);
+    assert.equal(tile.hasGeometry, true);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+    const geometry = t.mock.method(mesh.geometry, "dispose");
+    const material = t.mock.method(mesh.material, "dispose");
+    tile.objects.push(mesh);
+    tile.dispose();
+    assert.equal(geometry.mock.callCount(), 1);
+    assert.equal(material.mock.callCount(), 1);
+    assert.equal(tiles.peekCachedTile(source, key, 0), undefined);
+    assert.equal(tiles.getCachedTile(source, key, 0, map.frameNumber), undefined);
+    assert.notEqual(draw(), tile);
+    tiles.clearTileCache();
+    tiles.disposePendingTiles();
+});
+
+test("hidden building repairs evict only affected tiles and roof changes invalidate the rest", async t => {
+    stubWorker(t);
+    const source = new BuildingsDataSource({});
+    const tiles = new VisibleTileSet(null, null, { tileCacheSize: 4 }, { add() {} });
+    source.attach({
+        projection: webMercatorTilingScheme.projection, taskQueue: {}, frameNumber: 10, update() {},
+        markTilesDirty: tiles.markTilesDirty.bind(tiles)
+    });
+    await source.connect();
+    t.after(() => source.dispose());
+    const first = TileKey.fromRowColumnLevel(1, 2, 14);
+    const second = TileKey.fromRowColumnLevel(1, 3, 14);
+    const a = tiles.getTile(source, first, 0, 10);
+    const b = tiles.getTile(source, second, 0, 10);
+    source.dataProvider().repair(new Set([first.mortonCode()]));
+    assert.equal(a.disposed, true);
+    assert.equal(b.disposed, false);
+    source.setRoofShapes(true);
+    assert.equal(b.disposed, true);
+});
+
+test("invalid TileJSON is discarded and the next attempt uses fresh metadata", async t => {
+    stubWorker(t);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let metadata = 0;
+    t.mock.method(globalThis, "fetch", async url => {
+        if (url.endsWith("/planet")) {
+            return Response.json({ tiles: ++metadata === 1 ? [] : ["https://fixture/{z}/{x}/{y}"] });
+        }
+        assert.equal(url, "https://fixture/4/2/2");
+        return new Response(new Uint8Array([1]));
+    });
+    const source = new BuildingsDataSource({});
+    await source.connect();
+    t.after(() => source.dispose());
+    const job = source.dataProvider().getTile(key);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(1000);
+    assert.equal((await job).byteLength, 1);
+    assert.equal(metadata, 2);
+    assert.equal(source.stats.failures, 1);
+});
+
+test("stalled building bodies release slots for queued tiles before retry", async t => {
+    stubWorker(t);
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let started = 0;
+    t.mock.method(globalThis, "fetch", async url => {
+        if (url.endsWith("/planet")) return Response.json({ tiles: ["https://fixture/{z}/{x}/{y}"] });
+        if (++started <= 4) return { ok: true, arrayBuffer: () => new Promise(() => {}) };
+        return new Response(new Uint8Array([1]));
+    });
+    const source = new BuildingsDataSource({});
+    await source.connect();
+    t.after(() => source.dispose());
+    const jobs = Array.from({ length: 5 }, (_, i) =>
+        source.dataProvider().getTile(TileKey.fromRowColumnLevel(1, i, 14))
+    );
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(started, 4);
+    t.mock.timers.tick(15000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(started, 5);
+    assert.equal((await jobs[4]).byteLength, 1);
+    t.mock.timers.tick(1000);
+    await Promise.all(jobs);
+    assert.equal(started, 9);
+    assert.equal(source.stats.pending, 0);
+});

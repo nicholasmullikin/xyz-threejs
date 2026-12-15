@@ -29,18 +29,19 @@ const stylingOptionsDefaults = {
 export class ElevationMaterial extends THREE.ShaderMaterial {
   constructor (decodedTile, stylingOptions) {
     const options = Object.assign({}, stylingOptionsDefaults, stylingOptions)
-    const sortedColorSteps = options.colorSteps.slice().sort((a, b) => a.altitude >= b.altitude)
+    const sortedColorSteps = options.colorSteps.slice().sort((a, b) => a.altitude - b.altitude)
     const colors = sortedColorSteps.map(item => item.color)
     const altitudes = sortedColorSteps.map(item => item.altitude)
 
     const uniforms = THREE.UniformsUtils.merge([
       {
         useOctNormal: { value: ElevationMaterial.containsOctNormals(decodedTile) },
+        useTerrainElevation: { value: ElevationMaterial.containsAttribute(decodedTile, 'terrainElevation') },
         colorSteps: { value: colors },
         altitudeSteps: { value: altitudes },
         textureIntensity: { value: options.textureIntensity },
         hasTexture: { value: options.texture === null ? 0 : 1 },
-        texture: { value: options.texture },
+        terrainTexture: { value: options.texture },
         lightVector: { value: options.lightVector },
         opacity: { value: options.opacity }
       },
@@ -57,11 +58,11 @@ export class ElevationMaterial extends THREE.ShaderMaterial {
   }
 
   static containsOctNormals (decodedTile) {
-    const geometry = decodedTile.geometries[0]
-    return geometry.vertexAttributes.find(this.isOctNormalAttribute) !== undefined
+    return this.containsAttribute(decodedTile, 'octNormal')
   }
 
-  static isOctNormalAttribute (attribute) {
-    return attribute.name === 'octNormal'
+  static containsAttribute (decodedTile, name) {
+    const geometry = decodedTile.geometries[0]
+    return geometry && geometry.vertexAttributes && geometry.vertexAttributes.some(attribute => attribute.name === name)
   }
 }

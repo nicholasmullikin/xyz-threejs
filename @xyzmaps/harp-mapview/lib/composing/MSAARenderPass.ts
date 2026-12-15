@@ -88,6 +88,8 @@ export class MSAARenderPass extends Pass {
      * Releases all used resources.
      */
     dispose() {
+        this.m_quad.geometry.dispose();
+        this.m_quadMaterial.dispose();
         if (this.m_renderTarget !== null) {
             this.m_renderTarget.dispose();
             this.m_renderTarget = null;

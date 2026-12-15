@@ -3270,7 +3270,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@xyzmaps/harp-geoutils@npm:^2.0.0, @xyzmaps/harp-geoutils@workspace:@xyzmaps/harp-geoutils":
+"@xyzmaps/harp-geoutils@npm:^2.0.0, @xyzmaps/harp-geoutils@workspace:@xyzmaps/harp-geoutils, @xyzmaps/harp-geoutils@workspace:^":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-geoutils@workspace:@xyzmaps/harp-geoutils"
   dependencies:
@@ -3328,7 +3328,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@xyzmaps/harp-map-controls@npm:^2.0.0, @xyzmaps/harp-map-controls@workspace:@xyzmaps/harp-map-controls":
+"@xyzmaps/harp-map-controls@npm:^2.0.0, @xyzmaps/harp-map-controls@workspace:@xyzmaps/harp-map-controls, @xyzmaps/harp-map-controls@workspace:^":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-map-controls@workspace:@xyzmaps/harp-map-controls"
   dependencies:
@@ -3383,7 +3383,6 @@ __metadata:
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-fetch": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
-    "@xyzmaps/harp-lrucache": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
     "@xyzmaps/harp-test-utils": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
@@ -3398,7 +3397,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@xyzmaps/harp-mapview@npm:^2.0.0, @xyzmaps/harp-mapview@workspace:@xyzmaps/harp-mapview":
+"@xyzmaps/harp-mapview@npm:^2.0.0, @xyzmaps/harp-mapview@workspace:@xyzmaps/harp-mapview, @xyzmaps/harp-mapview@workspace:^":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-mapview@workspace:@xyzmaps/harp-mapview"
   dependencies:
@@ -3480,6 +3479,23 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@xyzmaps/harp-terrain-datasource-example@workspace:@xyzmaps/harp-terrain-datasource/example":
+  version: 0.0.0-use.local
+  resolution: "@xyzmaps/harp-terrain-datasource-example@workspace:@xyzmaps/harp-terrain-datasource/example"
+  dependencies:
+    "@xyzmaps/harp-geoutils": "workspace:^"
+    "@xyzmaps/harp-map-controls": "workspace:^"
+    "@xyzmaps/harp-mapview": "workspace:^"
+    "@xyzmaps/harp-terrain-datasource": "workspace:^"
+    dat.gui: "npm:^0.7.7"
+    dotenv: "npm:^8.2.0"
+    three: "npm:^0.149.0"
+    webpack: "npm:^5.88.1"
+    webpack-cli: "npm:^5.1.4"
+    webpack-dev-server: "npm:^4.15.1"
+  languageName: unknown
+  linkType: soft
+
 "@xyzmaps/harp-terrain-datasource@workspace:@xyzmaps/harp-terrain-datasource, @xyzmaps/harp-terrain-datasource@workspace:^":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-terrain-datasource@workspace:@xyzmaps/harp-terrain-datasource"
@@ -3491,15 +3507,11 @@ __metadata:
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
     "@xyzmaps/harp-mapview-decoder": "npm:^2.0.0"
-    copy-webpack-plugin: "npm:^7.0.0"
-    dotenv-safe: "npm:^8.2.0"
+    "@xyzmaps/quantized-mesh-decoder": "workspace:^"
     gh-pages: "npm:^3.0.0"
     standard: "npm:^14.3.4"
     three: "npm:^0.149.0"
     upng-js: "npm:^2.1.0"
-    webpack: "npm:5.65.0"
-    webpack-cli: "npm:4.9.1"
-    webpack-dev-server: "npm:4.7.1"
   peerDependencies:
     three: ^0.149.0
   languageName: unknown
@@ -3747,7 +3759,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@xyzmaps/quantized-mesh-decoder@workspace:@xyzmaps/quantized-mesh-decoder":
+"@xyzmaps/quantized-mesh-decoder@workspace:@xyzmaps/quantized-mesh-decoder, @xyzmaps/quantized-mesh-decoder@workspace:^":
   version: 0.0.0-use.local
   resolution: "@xyzmaps/quantized-mesh-decoder@workspace:@xyzmaps/quantized-mesh-decoder"
   dependencies:
@@ -6675,15 +6687,6 @@ __metadata:
     no-case: "npm:^3.0.4"
     tslib: "npm:^2.0.3"
   checksum: 10c0/5b859ea65097a7ea870e2c91b5768b72ddf7fa947223fd29e167bcdff58fe731d941c48e47a38ec8aa8e43044c8fbd15cd8fa21689a526bc34b6548197cd5b05
-  languageName: node
-  linkType: hard
-
-"dotenv-safe@npm:^8.2.0":
-  version: 8.2.0
-  resolution: "dotenv-safe@npm:8.2.0"
-  dependencies:
-    dotenv: "npm:^8.2.0"
-  checksum: 10c0/7757b97004efa2cc4f3e4367df6a37863375bdc92c13fa42621a6aa24a221aa6553030549b401982bf875fb7f362729ddee849592fbe9f424268678563212432
   languageName: node
   linkType: hard
 

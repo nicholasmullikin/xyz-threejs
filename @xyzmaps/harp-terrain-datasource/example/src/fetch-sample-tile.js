@@ -4,22 +4,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export default function fetchSampleTile (tileKey) {
+export default function fetchSampleTile (tileKey, signal) {
   const column = tileKey.column
   const row = tileKey.rowCount() - tileKey.row - 1
   const level = tileKey.level
 
   const url = `https://mykolaharmash.github.io/grand-teton-tiles/tiles/${level}/${column}/${row}.terrain`
 
-  return window.fetch(url)
+  return window.fetch(url, { signal })
     .then(res => {
+      if (res.status === 404) return new ArrayBuffer(0)
       if (res.status !== 200) {
         throw new Error(`Unable to load tile ${url}`)
       }
 
       return res.arrayBuffer()
-    })
-    .catch(err => {
-      console.log(err)
     })
 }

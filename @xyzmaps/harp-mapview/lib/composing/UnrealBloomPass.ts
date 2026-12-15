@@ -42,7 +42,7 @@ export class BloomPass extends Pass {
 
     private readonly m_scene: THREE.Scene = new THREE.Scene();
     private m_basic = new THREE.MeshBasicMaterial();
-    private m_quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    private m_quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.m_basic as THREE.Material);
 
     private readonly m_bloomTintColors: THREE.Vector3[] = [
         new THREE.Vector3(1, 1, 1),
@@ -166,6 +166,12 @@ export class BloomPass extends Pass {
             rt.dispose();
         }
         this.m_renderTargetBright.dispose();
+        this.m_quad.geometry.dispose();
+        this.m_basic.dispose();
+        this.m_materialHighPassFilter.dispose();
+        this.m_materialCopy.dispose();
+        this.m_compositeMaterial.dispose();
+        this.m_separableBlurMaterials.forEach(material => material.dispose());
     }
 
     /** @override */

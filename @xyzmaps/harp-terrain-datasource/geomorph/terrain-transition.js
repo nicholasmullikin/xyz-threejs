@@ -16,8 +16,7 @@ function createTerrainTransitions(THREE, map, vertexBudget, options) {
     const active = new Map(),
         point = { x: 0, y: 0, z: 0 },
         sourceNormal = new Float64Array(3);
-    let previous = new Map(),
-        activeVertices = 0;
+    let previous = new Map();
     function surface(tile) {
         const source = (tile.transitionSurface ??= {
             positions: tile.position.array,
@@ -204,7 +203,6 @@ function createTerrainTransitions(THREE, map, vertexBudget, options) {
             // Limit progress per rendered frame. A late frame at 4K can otherwise
             // move a near ridge through most of the blend in one presentation.
             maxStep: 1 / Math.min(45, Math.max(6, Math.ceil((map.canvas.height || map.canvas.clientHeight) / 100), Math.ceil(pixels / 2))) });
-        if (!interrupted) activeVertices += tile.surfaceCount;
     }
     return function transition(tiles, same, now = performance.now()) {
         // The draw cover may stay identical when a downgrade begins or reverses.
@@ -213,6 +211,9 @@ function createTerrainTransitions(THREE, map, vertexBudget, options) {
         if (!same || changedDirection) {
             const next = new Map(),
                 candidates = [];
+            // Outgoing surfaces still supply the starting shape, but only
+            // transitions in the new draw list spend this frame's budget.
+            let activeVertices = 0;
             for (const t of tiles) {
                 const id = tileId(t.z, t.x, t.y);
                 next.set(id, t);
@@ -220,6 +221,7 @@ function createTerrainTransitions(THREE, map, vertexBudget, options) {
                 const changed = t.retreat !== retreat;
                 t.retreat = retreat;
                 const task = active.get(t);
+                if (task) activeVertices += t.surfaceCount;
                 const redirected = task && changed && retreat && task.sourceGeometry !== nativeGeometry(retreat.parent.objects[0]?.geometry);
                 if (task && !redirected) {
                     if (changed && !retreat && task.redirect) {
@@ -236,9 +238,14 @@ function createTerrainTransitions(THREE, map, vertexBudget, options) {
                 if (pick) candidates.push(pick);
             }
             candidates.sort((a, b) => b.priority - a.priority);
-            for (const c of candidates)
-                if (c.interrupted || activeVertices + c.tile.surfaceCount <= vertexBudget) start(c, now);
-                else options?.onBudgetExceeded?.(c.tile.mesh);
+            for (const c of candidates) {
+                if (!c.interrupted && activeVertices + c.tile.surfaceCount > vertexBudget) {
+                    options?.onBudgetExceeded?.(c.tile.mesh);
+                    continue;
+                }
+                start(c, now);
+                if (!c.interrupted && active.has(c.tile)) activeVertices += c.tile.surfaceCount;
+            }
             previous = next;
         }
         for (const [t, task] of active) {
@@ -281,7 +288,6 @@ function createTerrainTransitions(THREE, map, vertexBudget, options) {
                 delete t.geometry.userData.terrainTransition;
                 if (t.transitionSurface) t.transitionSurface.morph = undefined;
                 active.delete(t);
-                activeVertices -= t.surfaceCount;
             }
         }
         if (active.size) map.update();

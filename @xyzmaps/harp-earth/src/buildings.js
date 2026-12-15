@@ -19,9 +19,13 @@ function create(THREE, map, sky, environment, getHeight, getSurfacePages, survey
     let enabled = true,
         disposed = false,
         lastCacheSample = -Infinity;
-    map.addDataSource(source).catch(() => {
-        if (!disposed) source.stats.failures++;
-    });
+    map.addDataSource(source)
+        .then(() => {
+            if (!disposed && !map.isDataSourceConnected(source)) source.stats.failures++;
+        })
+        .catch(() => {
+            if (!disposed) source.stats.failures++;
+        });
     return {
         source,
         stats: source.stats,
@@ -43,8 +47,8 @@ function create(THREE, map, sky, environment, getHeight, getSurfacePages, survey
                 ? [...terrain.renderedTiles.values()].map(t => t.tileKey.mortonCode()).join(",")
                 : "";
             source.stats.tiles = 0;
-            source.stats.shapedRoofs=0;
-            source.stats.measuredBuildings=0;
+            source.stats.shapedRoofs = 0;
+            source.stats.measuredBuildings = 0;
             source.stats.buildings = 0;
             // Cache statistics are diagnostic; avoid walking all cached terrain and
             // building tiles on every rendered frame.
@@ -82,14 +86,16 @@ function create(THREE, map, sky, environment, getHeight, getSurfacePages, survey
                                     : version,
                                 mesh
                             );
-                            source.stats.measuredBuildings+=mesh.geometry.userData?.measuredBuildings||0;
-                            source.stats.shapedRoofs += mesh.userData.feature?.objInfos?.[0]?.shapedRoofs || 0;
+                            source.stats.measuredBuildings +=
+                                mesh.geometry.userData?.measuredBuildings || 0;
+                            source.stats.shapedRoofs +=
+                                mesh.userData.feature?.objInfos?.[0]?.shapedRoofs || 0;
                             source.stats.buildings +=
                                 mesh.userData.feature?.objInfos?.[0]?.count || 0;
                         }
                 }
         },
-        setRoofShapes:value=>source.setRoofShapes(value),
+        setRoofShapes: value => source.setRoofShapes(value),
         setEnabled(value) {
             enabled = value;
             map.update();

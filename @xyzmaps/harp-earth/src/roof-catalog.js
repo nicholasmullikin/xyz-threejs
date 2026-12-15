@@ -1,18 +1,36 @@
 // Each sparse z12 record holds roof attributes for four-by-four building tiles.
 // One archive directory and a bounded set of records serve nearby camera moves.
 const { PMTiles, SharedPromiseCache } = require("pmtiles");
+const { withDeadline } = require("./network");
 function createRoofCatalog(repair) {
     const controller = new AbortController(),
         records = new Map();
     const root = new URL("/earth-data/mapped-buildings/", location.href);
     const directoryCache = new SharedPromiseCache(24),
         archives = new Map();
-    let index;
+    let index, activeReads = 0;
+    const readQueue = [];
+    async function read(x, y) {
+        if (activeReads < 4) activeReads++;
+        else await new Promise(resolve => readQueue.push(resolve));
+        try {
+            if (disposed) return;
+            const archive = await archiveFor(x, y);
+            if (!archive) return;
+            return await withDeadline(controller.signal, 15000, signal => archive.getZxy(12, x, y, signal));
+        } finally {
+            const next = readQueue.shift();
+            if (next) next();
+            else activeReads--;
+        }
+    }
     async function archiveFor(x, y) {
-        index ??= fetch(new URL("index.json", root), { signal: controller.signal })
-            .then(async response => {
-                if (!response.ok) throw Error("Roof catalog unavailable");
-                const data = await response.json();
+        index ??= withDeadline(controller.signal, 15000, async signal => {
+            const response = await fetch(new URL("index.json", root), { signal });
+            if (!response.ok) throw Error("Roof catalog unavailable");
+            return response.json();
+        })
+            .then(data => {
                 if (data.format !== "ERF4" || !Array.isArray(data.regions))
                     throw Error("Unexpected roof catalog");
                 return new Set(data.regions);
@@ -44,10 +62,11 @@ function createRoofCatalog(repair) {
             records.set(id, rec);
             return rec;
         }
+        // Let the footprint load finish before scheduling any retry for excess demand.
+        if (readQueue.length >= 16) return null;
         rec = { done: false, data: undefined, waiting: new Set() };
         records.set(id, rec);
-        rec.promise = archiveFor(x, y)
-            .then(archive => archive?.getZxy(12, x, y, controller.signal))
+        rec.promise = read(x, y)
             .then(result => {
                 if (disposed) return;
                 if (result?.data?.byteLength >= 4 && result.data.byteLength <= 2e6)
@@ -73,6 +92,7 @@ function createRoofCatalog(repair) {
         dispose() {
             disposed = true;
             controller.abort();
+            for (const resume of readQueue.splice(0)) resume();
             records.clear();
             archives.clear();
         }

@@ -64,6 +64,9 @@ export interface IMapAntialiasSettings {
  * processes like the antialiasing behaviour at runtime.
  */
 export interface IMapRenderingManager extends IPassManager {
+    /** Release render targets and post-processing passes owned by this manager. */
+    dispose?(): void;
+
     /**
      * Bloom effect parameters.
      */
@@ -349,6 +352,18 @@ export class MapRenderingManager implements IMapRenderingManager {
             this.m_sepiaPass.uniforms.amount.value = this.sepia.amount;
             this.m_sepiaPass.render(renderer, scene, camera, null!, activeTarget!);
         }
+    }
+
+    dispose(): void {
+        this.m_lowResPass.dispose();
+        this.m_msaaPass.dispose();
+        this.m_bloomPass?.dispose();
+        this.m_outlineEffect?.dispose();
+        this.m_sepiaPass.dispose();
+        this.m_vignettePass.dispose();
+        this.m_readBuffer.dispose();
+        this.m_target1.dispose();
+        this.m_target2.dispose();
     }
 
     /**

@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { TileDataSource } from '@xyzmaps/harp-mapview-decoder'
+import { TileDataSource, TileFactory } from '@xyzmaps/harp-mapview-decoder'
 
-import { TerrainTileFactory } from './terrain-tile'
+import { TerrainTile } from './terrain-tile'
 import { TerrainDataProvider } from './terrain-data-provider'
 
 export class TerrainDataSource extends TileDataSource {
@@ -29,39 +29,32 @@ export class TerrainDataSource extends TileDataSource {
       )
     }
 
-    const tileFactory = new TerrainTileFactory(
-      options
-    )
-
-    super(tileFactory, {
+    super(new TileFactory(TerrainTile), {
+      ...options,
       name: options.name || 'terrain',
-      tilingScheme: options.tilingScheme,
-      dataProvider: new TerrainDataProvider(options.fetchTile),
-      useWorker: true,
-      concurrentDecoderServiceName: options.concurrentDecoderServiceName,
-      concurrentDecoderScriptUrl: options.concurrentDecoderScriptUrl,
-      minGeometryHeight: options.minGeometryHeight,
-      maxGeometryHeight: options.maxGeometryHeight,
-      dataSourceOrder: options.dataSourceOrder
+      dataProvider: new TerrainDataProvider(options.fetchTile)
     })
 
     this.options = options
   }
 
-  connect () {
-    return this.decoder.connect().then(() => {
-      if (this.options.decoderOptions !== undefined) {
-        this.decoder.configure(this.options.decoderOptions)
-      }
-    })
+  async connect () {
+    await super.connect()
+    if (this.options.decoderOptions !== undefined) {
+      this.decoder.configure({}, this.options.decoderOptions)
+    }
   }
 
-  ready () {
-    return true
+  createTileMaterial (tile) {
+    return tile.createTerrainMaterial()
   }
 
   shouldPreloadTiles () {
     return true
+  }
+
+  getDataZoomLevel (level) {
+    return super.getDataZoomLevel(this.getDisplayZoomLevel(level))
   }
 
   getDisplayZoomLevel (level) {

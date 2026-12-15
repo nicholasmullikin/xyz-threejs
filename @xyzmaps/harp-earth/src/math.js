@@ -33,26 +33,29 @@ function retryDelay(ms, signal) {
     });
 }
 const { retryDelay: responseDelay } = require("./imagery-backoff");
+const { withDeadline } = require("./network");
 async function fetchTerrain(tileKey, token, signal, repair = false) {
     const { level: z, column: x, row: y } = tileKey;
     const url = `https://api.mapbox.com/v4/mapbox.terrain-rgb/${z}/${x}/${y}.pngraw?access_token=${token}`;
     for (let attempt = 0; ; attempt++) {
         let retry = true;
         try {
-            const response = await fetch(url, { signal, cache: repair ? "reload" : "default" });
-            if (response.ok) {
-                const bytes = await response.arrayBuffer();
-                if (bytes.byteLength) return bytes;
-                retry = false;
-                throw Error("Empty terrain raster");
-            }
-            // Terrain-RGB omits all-water tiles. No PNG synthesis or decompression is needed.
-            if (response.status === 404) return { kind: "empty-ocean-dem" };
-            const retryMs = responseDelay(response.headers, response.status);
-            retry = (response.status === 408 || response.status >= 500) && retryMs === undefined;
-            throw Object.assign(new Error(`Terrain request failed: HTTP ${response.status}`), {
-                status: response.status,
-                retryMs
+            return await withDeadline(signal, 15000, async requestSignal => {
+                const response = await fetch(url, { signal: requestSignal, cache: repair ? "reload" : "default" });
+                if (response.ok) {
+                    const bytes = await response.arrayBuffer();
+                    if (bytes.byteLength) return bytes;
+                    retry = false;
+                    throw Error("Empty terrain raster");
+                }
+                // Terrain-RGB omits all-water tiles. No PNG synthesis or decompression is needed.
+                if (response.status === 404) return { kind: "empty-ocean-dem" };
+                const retryMs = responseDelay(response.headers, response.status);
+                retry = (response.status === 408 || response.status >= 500) && retryMs === undefined;
+                throw Object.assign(new Error(`Terrain request failed: HTTP ${response.status}`), {
+                    status: response.status,
+                    retryMs
+                });
             });
         } catch (error) {
             if (

@@ -12,27 +12,22 @@ varying vec3 vNormal;
 uniform vec3 colorSteps[COLOR_STEPS_COUNT];
 uniform float altitudeSteps[COLOR_STEPS_COUNT];
 
-uniform sampler2D texture;
+uniform sampler2D terrainTexture;
 uniform int hasTexture;
 uniform float textureIntensity;
 uniform vec3 lightVector;
 uniform float opacity;
 
 #include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
 
 void main() {
-  vec3 altitudeColor;
-  float lowestAltitude = altitudeSteps[0];
-  float highestAlttitude = altitudeSteps[COLOR_STEPS_COUNT - 1];
-  vec3 lowestAltitudeColor = colorSteps[0];
-  vec3 highestAltitudeColor = colorSteps[COLOR_STEPS_COUNT - 1];
+  #include <logdepthbuf_fragment>
+  vec3 altitudeColor = colorSteps[0];
+  float highestAltitude = altitudeSteps[COLOR_STEPS_COUNT - 1];
 
-  if (vAltitude < lowestAltitude) {
-    altitudeColor = lowestAltitudeColor;
-  }
-
-  if (vAltitude > highestAlttitude) {
-    altitudeColor = highestAltitudeColor;
+  if (vAltitude >= highestAltitude) {
+    altitudeColor = colorSteps[COLOR_STEPS_COUNT - 1];
   }
 
   for(int i = 0; i < COLOR_STEPS_COUNT - 1; i++) {
@@ -46,7 +41,7 @@ void main() {
   }
 
   if (hasTexture == 1) {
-    vec4 texColor = texture2D(texture, vUv);
+    vec4 texColor = texture2D(terrainTexture, vUv);
 
     gl_FragColor = vec4(mix(altitudeColor.xyz, texColor.xyz, textureIntensity), 1.0);
   } else {

@@ -233,11 +233,16 @@ class DataSourceCache {
      * @param dataSource - A {@link DataSource} the tile comes from.
      */
     get(mortonCode: number, offset: number, dataSource: DataSource): Tile | undefined {
-        return this.m_tileCache.get(DataSourceCache.getKey(mortonCode, offset, dataSource));
+        const key = DataSourceCache.getKey(mortonCode, offset, dataSource);
+        const tile = this.m_tileCache.get(key);
+        if (!tile?.disposed) return tile;
+        this.m_tileCache.delete(key);
+        return undefined;
     }
 
     peek(mortonCode: number, offset: number, dataSource: DataSource): Tile | undefined {
-        return this.m_tileCache.peek(DataSourceCache.getKey(mortonCode, offset, dataSource));
+        const tile = this.m_tileCache.peek(DataSourceCache.getKey(mortonCode, offset, dataSource));
+        return tile?.disposed ? undefined : tile;
     }
 
     /**
@@ -911,14 +916,14 @@ export class VisibleTileSet {
     markTilesDirty(dataSource?: DataSource, filter?: (tile: Tile) => boolean, retainCached = false) {
         if (dataSource === undefined) {
             this.dataSourceTileList.forEach(renderListEntry => {
-                this.markDataSourceTilesDirty(renderListEntry, filter, retainCached);
+                this.markDataSourceTilesDirty(
+                    renderListEntry.dataSource, renderListEntry, filter, retainCached
+                );
             });
         } else {
             const renderListEntry = this.dataSourceTileList.find(e => e.dataSource === dataSource);
-            if (renderListEntry === undefined) {
-                return;
-            }
-            this.markDataSourceTilesDirty(renderListEntry, filter, retainCached);
+            // A hidden source can still own cached tiles that must be refreshed or evicted.
+            this.markDataSourceTilesDirty(dataSource, renderListEntry, filter, retainCached);
         }
     }
 
@@ -1380,7 +1385,8 @@ export class VisibleTileSet {
         "pending" | "queued" | "loading" | "loading-dirty"
     >();
 
-    private invalidateRetainedTile(tile: Tile) {
+    /** @internal Refresh on the next visible request, coalescing any pending work. */
+    invalidateRetainedTile(tile: Tile) {
         const state = this.m_deferredRefreshes.get(tile);
         if (state === "loading") this.m_deferredRefreshes.set(tile, "loading-dirty");
         else if (state === undefined) this.m_deferredRefreshes.set(tile, "pending");
@@ -1424,7 +1430,8 @@ export class VisibleTileSet {
     }
 
     private markDataSourceTilesDirty(
-        renderListEntry: DataSourceTileList,
+        dataSource: DataSource,
+        renderListEntry: DataSourceTileList | undefined,
         filter?: (tile: Tile) => boolean,
         retainCached = false
     ) {
@@ -1449,12 +1456,12 @@ export class VisibleTileSet {
             }
         };
 
-        renderListEntry.visibleTiles.forEach(tile => {
+        renderListEntry?.visibleTiles.forEach(tile => {
             if (filter === undefined || filter(tile)) {
                 markTileDirty(tile);
             }
         });
-        renderListEntry.renderedTiles.forEach(tile => {
+        renderListEntry?.renderedTiles.forEach(tile => {
             if (filter === undefined || filter(tile)) {
                 markTileDirty(tile);
             }
@@ -1469,7 +1476,7 @@ export class VisibleTileSet {
                     tile.dispose();
                 }
             }
-        }, renderListEntry.dataSource);
+        }, dataSource);
     }
 
     // Computes the visible tile keys for each supplied data source.

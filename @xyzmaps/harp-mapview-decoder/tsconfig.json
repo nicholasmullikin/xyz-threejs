@@ -18,9 +18,6 @@
             "path": "../harp-geoutils"
         },
         {
-            "path": "../harp-lrucache"
-        },
-        {
             "path": "../harp-mapview"
         },
         {

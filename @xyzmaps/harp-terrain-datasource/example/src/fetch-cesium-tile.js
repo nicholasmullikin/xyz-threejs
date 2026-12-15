@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export default function fetchCesiumWorldTerrainTile (tileKey, worldTerrainToken) {
+export default function fetchCesiumWorldTerrainTile (tileKey, worldTerrainToken, signal) {
   const column = tileKey.column
   const row = tileKey.row
   const level = tileKey.level - 1
@@ -13,18 +13,17 @@ export default function fetchCesiumWorldTerrainTile (tileKey, worldTerrainToken)
   const qmContentType = 'application/vnd.quantized-mesh,application/octet-stream;q=0.9'
 
   return window.fetch(url, {
+    signal,
     headers: {
       Accept: `${qmContentType};access_token=${worldTerrainToken};`
     }
   })
     .then(res => {
+      if (res.status === 404) return new ArrayBuffer(0)
       if (res.status !== 200) {
         throw new Error(`Unable to load tile ${url}`)
       }
 
       return res.arrayBuffer()
-    })
-    .catch(err => {
-      console.log(err)
     })
 }

@@ -90,16 +90,12 @@ export class TileLoader extends BaseTileLoader {
             .getTile(this.tileKey, abortSignal)
             .then(payload => {
                 if (abortSignal.aborted) {
-                    // safety belt if getTile doesn't really support cancellation tokens
-                    const err = new Error("Aborted");
-                    err.name = "AbortError";
-                    throw err;
+                    return;
                 }
                 this.onLoaded(payload, onDone, onError);
             })
             .catch(error => {
-                // Handle abort messages from fetch and also our own.
-                if (abortSignal.aborted || error?.name === "AbortError" || error?.message === "AbortError: Aborted") {
+                if (abortSignal.aborted) {
                     return;
                 }
                 onError(error);
@@ -150,8 +146,7 @@ export class TileLoader extends BaseTileLoader {
                 this.onDecoded(decodedTile, onDone);
             })
             .catch(error => {
-                // Handle abort messages from fetch and also our own.
-                if (requestController.signal.aborted || error?.name === "AbortError" || error?.message === "AbortError: Aborted") {
+                if (requestController.signal.aborted) {
                     // our flow is cancelled, silently return
                     return;
                 }
@@ -245,8 +240,7 @@ export class TileInfoLoader extends TileLoader {
                 onDone(TileLoaderState.Ready);
             })
             .catch(error => {
-                // Handle abort messages from fetch and also our own.
-                if (requestController.signal.aborted || error?.name === "AbortError" || error?.message === "AbortError: Aborted") {
+                if (requestController.signal.aborted) {
                     // our flow is cancelled, silently return
                     return;
                 }

@@ -4,65 +4,30 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-require('dotenv-safe').config()
-
+require('dotenv').config()
 const path = require('path')
 const webpack = require('webpack')
-const CopyWebpackPlugin = require('copy-webpack-plugin')
+const { common } = require('../../../scripts/map-webpack.cjs')
+
+const config = {
+  ...common,
+  context: __dirname,
+  output: { path: path.join(__dirname, 'dist'), filename: '[name].bundle.js' }
+}
 
 module.exports = [
   {
-    target: 'webworker',
-    entry: './src/quantized-mesh-decoder-worker.js',
-    output: {
-      path: path.resolve(__dirname, 'dist'),
-      filename: 'quantized-mesh-decoder.bundle.js'
-    },
-    devServer: {
-      contentBase: path.join(__dirname, './'),
-      publicPath: '/dist/'
-    },
-    externals: {
-      three: 'THREE'
-    },
-    devtool: 'source-map'
+    ...config,
+    entry: { app: './src/app.js' },
+    devServer: { static: __dirname, devMiddleware: { publicPath: '/dist/' } },
+    plugins: [new webpack.EnvironmentPlugin({ APP_ID: '', APP_CODE: '', CESIUM_USER_ACCESS_TOKEN: '' })]
   },
   {
+    ...config,
     target: 'webworker',
-    entry: './src/png-decoder-worker.js',
-    output: {
-      path: path.resolve(__dirname, 'dist'),
-      filename: 'png-decoder.bundle.js'
-    },
-    devServer: {
-      contentBase: path.join(__dirname, './'),
-      publicPath: '/dist/'
-    },
-    devtool: 'source-map'
-  },
-  {
-    devServer: {
-      contentBase: path.join(__dirname, './'),
-      publicPath: '/dist/'
-    },
-    devtool: 'source-map',
-    entry: './src/app.js',
-    externals: {
-      three: 'THREE'
-    },
-    output: {
-      path: path.resolve(__dirname, 'dist'),
-      filename: 'app.bundle.js'
-    },
-    plugins: [
-      new CopyWebpackPlugin([
-        { from: './node_modules/three', to: './three' }
-      ]),
-      new webpack.DefinePlugin({
-        'process.env.APP_ID': JSON.stringify(process.env.APP_ID),
-        'process.env.APP_CODE': JSON.stringify(process.env.APP_CODE),
-        'process.env.CESIUM_USER_ACCESS_TOKEN': JSON.stringify(process.env.CESIUM_USER_ACCESS_TOKEN)
-      })
-    ]
+    entry: {
+      'quantized-mesh-decoder': './src/quantized-mesh-decoder-worker.js',
+      'png-decoder': './src/png-decoder-worker.js'
+    }
   }
 ]

@@ -4,8 +4,4 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-/* eslint-env worker */
-importScripts('three/build/three.js')
-
-// Must be require(), not import, to be loaded after importScript()
-require('@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder-worker')
+import '@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder-worker'

@@ -5,174 +5,171 @@
  */
 
 import * as THREE from 'three'
+import { Tile, registerTileObject } from '@xyzmaps/harp-mapview'
 
 import { ElevationMaterial } from './elevation-styling'
-import { Tile } from '@xyzmaps/harp-mapview'
-import { TileFactory, TileLoader } from '@xyzmaps/harp-mapview-decoder'
 
-export class TerrainTileFactory extends TileFactory {
-  constructor (options) {
-    super(TerrainTile)
-    this.options = options
-  }
-
-  create (dataSource, tileKey) {
-    const tile = new TerrainTile(dataSource, tileKey, this.options)
-    tile.tileLoader = new TileLoader(
-      dataSource,
-      tileKey,
-      dataSource.dataProvider(),
-      dataSource.decoder
-    )
-    return tile
-  }
-}
-
-class TerrainTile extends Tile {
-  constructor (dataSource, tileKey, options) {
-    // Globe (sphere projection) needs local tangent space so XY+Z align with the tile OBB.
+export class TerrainTile extends Tile {
+  constructor (dataSource, tileKey) {
     super(dataSource, tileKey, 0, true)
-
-    this.getTileMaterial = options.getTileMaterial
-    this.getCustomObjects = options.getCustomObjects
-
-    this.decodedTileGeometry = null
-    this.scaledPositionArray = null
-    this.tileSize = this.getTileSize(
-      this.tileKey,
-      this.projection,
-      this.dataSource.getTilingScheme()
-    )
   }
 
-  generateTileMaterial (decodedTile) {
-    return this.getTileMaterial
-      ? this.getTileMaterial(this, decodedTile)
-      : Promise.resolve(new ElevationMaterial(decodedTile))
-  }
+  acceptTileUpdate (decodedTile) {
+    for (const geometry of decodedTile?.geometries ?? []) {
+      const position = geometry.vertexAttributes?.find(attr => attr.name === 'position')
+      if (!position?.metadata?.terrainNormalized) continue
 
-  getTileSize (tileKey, projection, tilingScheme) {
-    const boundingBox = new THREE.Box3()
-    const size = new THREE.Vector3()
-    const geoBox = tilingScheme.getGeoBox(tileKey)
+      const { minHeight, maxHeight } = position.metadata
+      const tilingProjection = this.dataSource.getTilingScheme().projection
+      const southwest = tilingProjection.projectPoint(this.geoBox.southWest)
+      const northeast = tilingProjection.projectPoint(this.geoBox.northEast)
+      const positions = new Float32Array(position.buffer)
+      const elevations = new Float32Array(positions.length / 3)
+      const sourcePoint = new THREE.Vector3()
+      const worldPoint = new THREE.Vector3()
+      const { xAxis, yAxis, zAxis } = this.boundingBox
 
-    projection.projectBox(geoBox, boundingBox)
-    boundingBox.getSize(size)
-
-    return size
-  }
-
-  scaleVertices (positionArray, tileHeader, tileSize) {
-    const xScale = tileSize.x
-    const yScale = tileSize.y
-    const zScale = tileHeader.maxHeight - tileHeader.minHeight
-    const scaledPositionArray = new Float32Array(positionArray.length)
-
-    for (let i = 0; i < positionArray.length; i += 3) {
-      scaledPositionArray[i] = positionArray[i] * xScale - tileSize.x / 2
-      scaledPositionArray[i + 1] = positionArray[i + 1] * yScale - tileSize.y / 2
-      scaledPositionArray[i + 2] = positionArray[i + 2] * zScale + tileHeader.minHeight
+      for (let i = 0; i < positions.length; i += 3) {
+        const elevation = THREE.MathUtils.lerp(minHeight, maxHeight, positions[i + 2])
+        sourcePoint.set(
+          THREE.MathUtils.lerp(southwest.x, northeast.x, positions[i]),
+          THREE.MathUtils.lerp(southwest.y, northeast.y, positions[i + 1]),
+          elevation
+        )
+        this.projection.reprojectPoint(tilingProjection, sourcePoint, worldPoint)
+        worldPoint.sub(this.center)
+        positions[i] = worldPoint.dot(xAxis)
+        positions[i + 1] = worldPoint.dot(yAxis)
+        positions[i + 2] = worldPoint.dot(zAxis)
+        elevations[i / 3] = elevation
+      }
+      geometry.vertexAttributes.push({
+        name: 'terrainElevation',
+        type: 'float',
+        buffer: elevations.buffer,
+        itemCount: 1
+      })
+      position.metadata.terrainNormalized = false
     }
-
-    return scaledPositionArray
+    return true
   }
 
-  findVertexAttribute (attributeArray, name) {
-    return attributeArray.find(attr => attr.name === name)
+  updateGeometry (...args) {
+    const { decodedTile } = this
+    const { getTileMaterial } = this.dataSource.options
+    if (getTileMaterial && decodedTile?.geometries.length > 0 &&
+        !this.m_tileGeometryLoader?.isSettled && !this.dataSource.isDetached()) {
+      if (this.materialRequest?.decodedTile !== decodedTile) {
+        this.releaseUnusedMaterial()
+        const request = this.materialRequest = { decodedTile, pending: true }
+        try {
+          const result = getTileMaterial.call(this, this, decodedTile)
+          if (typeof result?.then === 'function') {
+            Promise.resolve(result).then(material => {
+              if (this.materialRequest === request && this.decodedTile === decodedTile) {
+                request.material = material
+              } else if (material) {
+                material.dispose()
+              }
+            }).catch(error => this.dataSource.logger.error('Terrain material creation failed', error))
+              .finally(() => {
+                request.pending = false
+                if (this.materialRequest === request) this.dataSource.requestUpdate()
+              })
+          } else {
+            request.pending = false
+            request.material = result
+          }
+        } catch (error) {
+          request.pending = false
+          this.dataSource.logger.error('Terrain material creation failed', error)
+        }
+      }
+      if (this.materialRequest?.pending) return true
+    }
+    return super.updateGeometry(...args)
   }
 
-  createObjects (decodedTile, objects) {
-    this.decodedTileGeometry = decodedTile.geometries[0]
+  createTerrainMaterial () {
+    const request = this.materialRequest
+    if (request?.decodedTile === this.decodedTile && request?.material !== undefined) {
+      request.used = true
+      return request.material
+    }
+    return new ElevationMaterial(this.decodedTile)
+  }
 
-    const vertexPosition = this.findVertexAttribute(this.decodedTileGeometry.vertexAttributes, 'position')
-    const buffer = vertexPosition.buffer
-    const metadata = vertexPosition.metadata
+  releaseUnusedMaterial () {
+    const request = this.materialRequest
+    this.materialRequest = undefined
+    if (request && !request.used && request.material) request.material.dispose()
+  }
 
-    this.scaledPositionArray = this.scaleVertices(buffer, metadata, this.tileSize)
-
-    this.generateTileMaterial(decodedTile).then((material) =>
-      this.createTileObjects(material, decodedTile.geometries[0], objects)
-    )
-    if (this.getCustomObjects) {
-      Promise.resolve(this.getCustomObjects(this))
-        .then(() => this.dataSource.requestUpdate())
+  async loadingFinished () {
+    this.releaseUnusedMaterial()
+    for (const object of this.objects) {
+      if (object.geometry?.userData.attributeMetadata?.position?.terrainSurface) {
+        object.userData.terrainSurface = true
+      }
+    }
+    const { getCustomObjects } = this.dataSource.options
+    if (getCustomObjects && !this.disposed && this.objects.length > 0) {
+      try {
+        await getCustomObjects.call(this, this)
+        if (!this.disposed) this.dataSource.requestUpdate()
+      } catch (error) {
+        this.dataSource.logger.error('Terrain custom object creation failed', error)
+      }
     }
   }
 
-  createTileObjects (material, decodedTileGeometry, objects) {
-    const tileGeometry = new THREE.BufferGeometry()
-    const tileMesh = new THREE.Mesh(tileGeometry, material)
-    const { metadata } = this.findVertexAttribute(decodedTileGeometry.vertexAttributes, 'position')
-    if (metadata && metadata.terrainSurface) tileMesh.userData.terrainSurface = true
-
-    decodedTileGeometry.vertexAttributes.forEach((attr) => {
-      const buffer =
-        attr.name === 'position'
-          ? this.scaledPositionArray
-          : attr.buffer
-
-      tileGeometry.addAttribute(attr.name, new THREE.BufferAttribute(buffer, attr.itemCount))
-    })
-
-    if (decodedTileGeometry.index !== undefined) {
-      tileGeometry.setIndex(new THREE.BufferAttribute(decodedTileGeometry.index.buffer, 1))
-    }
-
-    if (!tileGeometry.attributes.normal && !tileGeometry.attributes.octNormal) {
-      tileGeometry.computeVertexNormals()
-    }
-
-    this.registerTileObject(tileMesh)
-
-    objects.push(tileMesh)
-
-    this.dataSource.requestUpdate()
+  dispose () {
+    this.releaseUnusedMaterial()
+    super.dispose()
   }
 
   calculateLocalDisplacement (geoCoordinates) {
-    const worldCoordinates = this.projection.projectPoint(geoCoordinates, new THREE.Vector3())
-    const localCoordinates = worldCoordinates.sub(this.center)
+    const geometry = this.objects.find(object => object.isMesh)?.geometry
+    const position = geometry?.getAttribute('position')
+    const index = geometry?.index
+    const displacement = new THREE.Vector3()
+    if (!position || !index) return displacement
 
-    const indexBuffer = this.decodedTileGeometry.index.buffer
-    const scaledPositionArray = this.scaledPositionArray
-    const displacement = new THREE.Vector3(0, 0, 0)
+    const world = this.projection.projectPoint(geoCoordinates, new THREE.Vector3())
+    const up = this.projection.surfaceNormal(world, new THREE.Vector3())
+    const rotation = this.boundingBox.getRotationMatrix()
+    const inverseRotation = rotation.clone().invert()
+    const origin = world.sub(this.center).applyMatrix4(inverseRotation)
+    const bounds = this.boundingBox
+    const reach = bounds.extents.length() + bounds.position.distanceTo(this.center) + origin.length() + 1
+    up.transformDirection(inverseRotation)
+    const ray = new THREE.Ray(origin.addScaledVector(up, reach), up.negate())
+    const triangle = new THREE.Triangle()
+    const intersection = new THREE.Vector3()
+    let nearestDistance = Infinity
 
-    for (let i = 0; i < indexBuffer.length; i += 3) {
-      const index1 = indexBuffer[i] * 3
-      const index2 = indexBuffer[i + 1] * 3
-      const index3 = indexBuffer[i + 2] * 3
-
-      const v1 = new THREE.Vector3(scaledPositionArray[index1], scaledPositionArray[index1 + 1], scaledPositionArray[index1 + 2])
-      const v2 = new THREE.Vector3(scaledPositionArray[index2], scaledPositionArray[index2 + 1], scaledPositionArray[index2 + 2])
-      const v3 = new THREE.Vector3(scaledPositionArray[index3], scaledPositionArray[index3 + 1], scaledPositionArray[index3 + 2])
-
-      const triangle = new THREE.Triangle(v1, v2, v3)
-      const planeTriangle = new THREE.Triangle(
-        v1.clone().setZ(0),
-        v2.clone().setZ(0),
-        v3.clone().setZ(0)
-      )
-
-      if (planeTriangle.containsPoint(localCoordinates)) {
-        const rationVector = planeTriangle.getBarycoord(localCoordinates, new THREE.Vector3())
-
-        const displacementZ = rationVector.x * triangle.a.z + rationVector.y * triangle.b.z + rationVector.z * triangle.c.z
-
-        displacement.set(localCoordinates.x, localCoordinates.y, displacementZ)
-
-        break
+    for (let i = 0; i < index.count; i += 3) {
+      triangle.a.fromBufferAttribute(position, index.getX(i))
+      triangle.b.fromBufferAttribute(position, index.getX(i + 1))
+      triangle.c.fromBufferAttribute(position, index.getX(i + 2))
+      if (ray.intersectTriangle(triangle.a, triangle.b, triangle.c, false, intersection)) {
+        const distance = ray.origin.distanceToSquared(intersection)
+        if (distance < nearestDistance) {
+          nearestDistance = distance
+          displacement.copy(intersection)
+        }
       }
     }
-
-    return displacement
+    return displacement.applyMatrix4(rotation)
   }
 
   addObject (geoCoordinates, object) {
-    if (this.geoBox.contains(geoCoordinates)) {
+    if (!this.disposed && this.geoBox.contains(geoCoordinates)) {
       object.displacement = this.calculateLocalDisplacement(geoCoordinates)
-
-      this.registerTileObject(object)
+      registerTileObject(this, object, undefined)
       this.objects.push(object)
+      this.invalidateResourceInfo()
+      this.dataSource.requestUpdate()
     }
   }
 }

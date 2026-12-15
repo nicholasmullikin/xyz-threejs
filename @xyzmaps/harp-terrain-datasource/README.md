@@ -65,7 +65,7 @@ with the child mesh and a stable `{ parent, start }` target (start time in
 
 ### Example Application
 
-The [./example](./example) folder contains source code of [the demo application](https://heremaps.github.io/harp-terrain-datasource/) of harp.gl with Terrain Datasource. See [example's README](./example/README.md).
+The [Grand Teton example](./example/README.md) uses the workspace terrain package and its quantized mesh worker.
 
 If you want to learn more about the applications you can create, please check the [Getting Started Guide](docs/GettingStartedGuide.md).
 
@@ -91,8 +91,8 @@ For other use cases not listed in the license terms, please [contact us](https:/
 
 ### Single-dataset globe
 
-The [terrain-only example](../harp-examples/src/terrain-only/main.ts) uses the
-`raster` entry, a single NOAA ETOPO dataset, a tangent-space tile factory and the
+The [terrain-only example](../harp-examples/src/terrain-only/main.ts) uses the public
+`TerrainDataSource`, a single NOAA ETOPO dataset from the `raster` entry and the
 `geomorph` pass. Its [worker](../harp-examples/src/terrain-only/worker.ts) starts
 the raster decoder without any Earth services. The build checks both dependency
 graphs. From the workspace root run

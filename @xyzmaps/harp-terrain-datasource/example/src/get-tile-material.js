@@ -81,9 +81,11 @@ export default function getTileMaterial (mapTile, decodedTile, options) {
         texture.generateMipmaps = false
         texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping
 
-        return new THREE.MeshBasicMaterial({
+        const material = new THREE.MeshBasicMaterial({
           map: texture
         })
+        material.addEventListener('dispose', () => texture.dispose())
+        return material
       })
     }
 

@@ -138,6 +138,11 @@ export class ShaderPass extends Pass {
         this.fsQuad = new FullScreenQuad(this.material);
     }
 
+    dispose() {
+        this.fsQuad.dispose();
+        this.material.dispose();
+    }
+
     /** @override */
     render(
         renderer: THREE.WebGLRenderer,
@@ -163,6 +168,10 @@ class FullScreenQuad {
         this.m_camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
         const geometry = new THREE.PlaneGeometry(2, 2);
         this.m_mesh = new THREE.Mesh(geometry, material);
+    }
+
+    dispose() {
+        this.m_mesh.geometry.dispose();
     }
 
     get material(): THREE.Material {

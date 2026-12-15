@@ -6,8 +6,7 @@
 
 export const datasetList = [
   'Grand Teton National Park (Quantized Mesh)',
-  'Cesium World Terrain (Quantized Mesh)' /* ,
-  'Nextzen Terrain (PNG)' */
+  'Cesium World Terrain (Quantized Mesh)'
 ]
 
 export const stylesList = [

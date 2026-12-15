@@ -5,6 +5,7 @@
  */
 
 import decode from '@xyzmaps/quantized-mesh-decoder'
+import { GeometryType } from '@xyzmaps/harp-datasource-protocol'
 
 export const QUANTIZED_MESH_TILE_DECODER_ID = 'quantized-mesh-tile-decoder'
 
@@ -12,6 +13,14 @@ export class QuantizedMeshTileDecoder {
   connect () {
     return Promise.resolve()
   }
+
+  configure () {}
+
+  getTileInfo () {
+    return Promise.resolve(undefined)
+  }
+
+  dispose () {}
 
   /**
    * Rearranges vertices components in more THREE.js-friendly
@@ -49,7 +58,7 @@ export class QuantizedMeshTileDecoder {
     return positionArray.filter((item, index) => index % 3 < 2)
   }
 
-  decodeTile (data) {
+  async decodeTile (data) {
     const decodedTile = decode(data)
     const positionArray = this.constructPositionArray(decodedTile.vertexData)
     const uvArray = this.constructUvArray(positionArray)
@@ -59,45 +68,47 @@ export class QuantizedMeshTileDecoder {
       {
         name: 'position',
         type: 'float',
-        buffer: positionArray,
+        buffer: positionArray.buffer,
         itemCount: 3,
-        metadata: decodedTile.header
+        metadata: { ...decodedTile.header, terrainNormalized: true }
       },
       {
         name: 'uv',
         type: 'float',
-        buffer: uvArray,
+        buffer: uvArray.buffer,
         itemCount: 2
       }
     )
 
-    Object.keys(decodedTile.extensions).forEach(key => {
-      if (key === 'vertexNormals' && decodedTile.extensions[key].byteLength > 0) {
-        const array = new Uint8Array(decodedTile.extensions[key])
-        vertexAttributes.push({
-          name: 'octNormal',
-          type: 'float',
-          buffer: array,
-          itemCount: 2
-        })
-      }
-    })
+    const { vertexNormals } = decodedTile.extensions
+    if (vertexNormals && vertexNormals.byteLength > 0) {
+      vertexAttributes.push({
+        name: 'octNormal',
+        type: 'uint8',
+        buffer: vertexNormals.slice().buffer,
+        itemCount: 2
+      })
+    }
 
-    const verityTile = {
-      techniques: [],
+    const { minHeight, maxHeight } = decodedTile.header
+    const indices = decodedTile.triangleIndices
+    return {
+      minGeometryHeight: minHeight,
+      maxGeometryHeight: maxHeight,
+      techniques: [{ name: 'standard', renderOrder: 0, _index: 0, _styleSetIndex: 0 }],
       geometries: [
         {
+          type: GeometryType.Polygon,
+          groups: [{ start: 0, count: indices.length, technique: 0 }],
           index: {
             name: 'index',
-            type: 'uint16',
-            buffer: decodedTile.triangleIndices,
+            type: indices instanceof Uint32Array ? 'uint32' : 'uint16',
+            buffer: indices.buffer,
             itemCount: 1
           },
           vertexAttributes
         }
       ]
     }
-
-    return Promise.resolve(verityTile)
   }
 }

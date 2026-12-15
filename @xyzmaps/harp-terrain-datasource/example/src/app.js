@@ -5,21 +5,15 @@
  */
 
 import * as dat from 'dat.gui'
-import * as THREE from 'three'
 import { MapView } from '@xyzmaps/harp-mapview'
 import {
   GeoCoordinates,
-  hereTilingScheme, /*
-  mercatorTilingScheme, */
+  hereTilingScheme,
   webMercatorTilingScheme
 } from '@xyzmaps/harp-geoutils'
 import { MapControls } from '@xyzmaps/harp-map-controls'
 import { TerrainDataSource } from '@xyzmaps/harp-terrain-datasource'
 import { QUANTIZED_MESH_TILE_DECODER_ID } from '@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder'
-/* import {
-  PNG_TILE_DECODER_ID,
-  DEM_ENCODINGS
-} from '@xyzmaps/harp-terrain-datasource/src/png/tile-decoder' */
 
 import config from './config'
 import {
@@ -29,13 +23,12 @@ import {
 import fetchCesiumWorldTerrainTile from './fetch-cesium-tile'
 import fetchSampleTile from './fetch-sample-tile'
 import getTileMaterial from './get-tile-material'
-// import fetchNextzenTile from './fetch-nextzen-tile'
 import './attribution-ui'
 
 const QUANTIZED_MESH_DECODER_URL = './dist/quantized-mesh-decoder.bundle.js'
-// const PNG_DECODER_URL = './dist/png-decoder.bundle.js'
 
 function fetchWorldTerrainToken () {
+  if (!config.CESIUM_USER_ACCESS_TOKEN) return Promise.resolve()
   const url = `https://api.cesium.com/v1/assets/1/endpoint?access_token=${config.CESIUM_USER_ACCESS_TOKEN}`
 
   return window.fetch(url)
@@ -59,8 +52,6 @@ function initializeMapView (canvas) {
 
   mapView.resize(window.innerWidth, window.innerHeight)
 
-  mapView.zoomLevelBias = 0.5
-
   window.addEventListener('resize', () => {
     mapView.resize(window.innerWidth, window.innerHeight)
   })
@@ -72,8 +63,9 @@ function createCesiumWorldTerrainDataSource (worldTerrainToken, options) {
   return new TerrainDataSource({
     concurrentDecoderServiceName: QUANTIZED_MESH_TILE_DECODER_ID,
     concurrentDecoderScriptUrl: QUANTIZED_MESH_DECODER_URL,
+    name: 'cesium',
     tilingScheme: hereTilingScheme,
-    fetchTile: (tileKey) => fetchCesiumWorldTerrainTile(tileKey, worldTerrainToken),
+    fetchTile: (tileKey, signal) => fetchCesiumWorldTerrainTile(tileKey, worldTerrainToken, signal),
     getTileMaterial: (mapTile, decodedTile) => getTileMaterial(mapTile, decodedTile, options)
   })
 }
@@ -82,25 +74,15 @@ function createSampleTilesDataSource (options) {
   return new TerrainDataSource({
     concurrentDecoderServiceName: QUANTIZED_MESH_TILE_DECODER_ID,
     concurrentDecoderScriptUrl: QUANTIZED_MESH_DECODER_URL,
+    name: 'sample',
     tilingScheme: webMercatorTilingScheme,
-    fetchTile: (tileKey) => fetchSampleTile(tileKey),
+    fetchTile: fetchSampleTile,
     getTileMaterial: (mapTile, decodedTile) => getTileMaterial(mapTile, decodedTile, options),
-    getDisplayZoomLevel: level => {
-      return THREE.Math.clamp(level + 2, 8, 14)
-    }
+    storageLevelOffset: 2,
+    minDataLevel: 8,
+    maxDataLevel: 14
   })
 }
-
-/* function createPNGDataSource (options, decoderOptions) {
-  return new TerrainDataSource({
-    concurrentDecoderServiceName: PNG_TILE_DECODER_ID,
-    concurrentDecoderScriptUrl: PNG_DECODER_URL,
-    tilingScheme: mercatorTilingScheme,
-    fetchTile: fetchNextzenTile,
-    getTileMaterial: (mapTile, decodedTile) => getTileMaterial(mapTile, decodedTile, options),
-    decoderOptions
-  })
-} */
 
 fetchWorldTerrainToken().then(worldTerrainToken => {
   const uiOptions = {
@@ -111,29 +93,21 @@ fetchWorldTerrainToken().then(worldTerrainToken => {
 
   const cesiumWorldTerrainDataSource = createCesiumWorldTerrainDataSource(worldTerrainToken, uiOptions)
   const sampleDataSource = createSampleTilesDataSource(uiOptions)
-  /* const nextzenDataSource = createPNGDataSource(uiOptions, {
-    widthSegments: 63,
-    heightSegments: 63,
-    demEncoding: DEM_ENCODINGS.terrarium
-  }) */
-
   mapView.addDataSource(cesiumWorldTerrainDataSource)
   mapView.addDataSource(sampleDataSource)
-  // mapView.addDataSource(nextzenDataSource)
 
   sampleDataSource.enabled = uiOptions.dataset === datasetList[0]
   cesiumWorldTerrainDataSource.enabled = uiOptions.dataset === datasetList[1]
-  // nextzenDataSource.enabled = uiOptions.dataset === datasetList[2]
 
-  mapView.setCameraGeolocationAndZoom(
-    new GeoCoordinates(43.751997519592596, -110.73214288570348),
-    12
-  )
-  mapView.camera.rotateX(THREE.Math.degToRad(35))
+  mapView.lookAt({
+    target: new GeoCoordinates(43.751997519592596, -110.73214288570348),
+    zoomLevel: 12,
+    tilt: 35
+  })
 
   const gui = new dat.GUI({ width: 300 })
-  const datasetController = gui.add(uiOptions, 'dataset', datasetList)
-  const styleController = gui.add(uiOptions, 'style', stylesList)
+  const datasetController = gui.add(uiOptions, 'dataset', worldTerrainToken ? datasetList : datasetList.slice(0, 1))
+  const styleController = gui.add(uiOptions, 'style', config.APP_ID && config.APP_CODE ? stylesList : stylesList.filter(s => s !== 'Texture'))
 
   function updateTiles () {
     mapView.clearTileCache()
@@ -143,8 +117,6 @@ fetchWorldTerrainToken().then(worldTerrainToken => {
   datasetController.onChange(dataset => {
     sampleDataSource.enabled = dataset === datasetList[0]
     cesiumWorldTerrainDataSource.enabled = dataset === datasetList[1]
-    // nextzenDataSource.enabled = dataset === datasetList[2]
-
     styleController.setValue(stylesList[0])
     styleController.updateDisplay()
 

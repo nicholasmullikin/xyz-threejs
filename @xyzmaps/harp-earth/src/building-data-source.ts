@@ -6,6 +6,7 @@ import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import * as THREE from "three";
 import { TileRepairs } from "./tile-repairs";
 import { attachRoofTags } from "./roof-tags";
+import { withDeadline } from "./network";
 type RoofCatalog = ReturnType<typeof import("./roof-catalog").createRoofCatalog>;
 export interface BuildingStats {
     shapedRoofs: number;
@@ -73,7 +74,11 @@ class BuildingProvider extends DataProvider {
     private readonly repairs = new TileRepairs(codes => this.repair?.(codes));
     private disposed = false;
     private controllers = new Set<AbortController>();
-    private waiters: Array<() => void> = [];
+    private waiters: Array<{
+        resolve: () => void;
+        reject: (error: Error) => void;
+        abort: () => void;
+    }> = [];
     constructor(private stats: BuildingStats) {
         super();
     }
@@ -84,19 +89,77 @@ class BuildingProvider extends DataProvider {
         this.repairs.connect();
         return Promise.resolve();
     }
+    private acquire(signal?: AbortSignal): Promise<void> {
+        if (this.disposed || signal?.aborted) {
+            return Promise.reject(new DOMException("Cancelled", "AbortError"));
+        }
+        if (this.stats.pending < 4) {
+            this.stats.pending++;
+            return Promise.resolve();
+        }
+        return new Promise((resolve, reject) => {
+            const waiter = {
+                resolve: () => {
+                    signal?.removeEventListener("abort", waiter.abort);
+                    resolve();
+                },
+                reject: (error: Error) => {
+                    signal?.removeEventListener("abort", waiter.abort);
+                    reject(error);
+                },
+                abort: () => {
+                    const index = this.waiters.indexOf(waiter);
+                    if (index !== -1) this.waiters.splice(index, 1);
+                    waiter.reject(new DOMException("Cancelled", "AbortError"));
+                }
+            };
+            this.waiters.push(waiter);
+            signal?.addEventListener("abort", waiter.abort, { once: true });
+        });
+    }
+    private release() {
+        const waiter = this.waiters.shift();
+        if (waiter) waiter.resolve();
+        else this.stats.pending--;
+    }
+    private waitFor<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+        if (signal.aborted) return Promise.reject(new DOMException("Cancelled", "AbortError"));
+        return new Promise((resolve, reject) => {
+            const cleanup = () => signal.removeEventListener("abort", abort);
+            const abort = () => {
+                cleanup();
+                reject(new DOMException("Cancelled", "AbortError"));
+            };
+            signal.addEventListener("abort", abort, { once: true });
+            promise.then(
+                value => {
+                    cleanup();
+                    resolve(value);
+                },
+                error => {
+                    cleanup();
+                    reject(error);
+                }
+            );
+        });
+    }
     // Share TileJSON across simultaneous near-city requests. Orbiting the
     // globe never needs the building provider's metadata.
     private async fetchTemplate(): Promise<string> {
         const controller = new AbortController();
         this.controllers.add(controller);
         try {
-            const response = await fetch("https://tiles.openfreemap.org/planet", {
-                signal: controller.signal
+            const template = await withDeadline(controller.signal, 15000, async (signal: AbortSignal) => {
+                const response = await fetch("https://tiles.openfreemap.org/planet", { signal });
+                if (!response.ok) throw Error(`Building metadata HTTP ${response.status}`);
+                const metadata = await response.json();
+                const tile = metadata?.tiles?.[0];
+                if (typeof tile !== "string" || !["{z}", "{x}", "{y}"].every(part => tile.includes(part)))
+                    throw Error("Invalid building metadata tiles");
+                return tile;
             });
-            if (!response.ok) throw Error(`Building metadata HTTP ${response.status}`);
-            const metadata = await response.json();
             if (this.disposed) throw new DOMException("Cancelled", "AbortError");
-            return metadata.tiles[0];
+            return template;
         } finally {
             this.controllers.delete(controller);
         }
@@ -107,27 +170,33 @@ class BuildingProvider extends DataProvider {
         this.setRoofShapes(false);
         this.repairs.dispose();
         for (const c of this.controllers) c.abort();
-        for (const release of this.waiters.splice(0)) release();
+        for (const waiter of this.waiters.splice(0))
+            waiter.reject(new DOMException("Cancelled", "AbortError"));
     }
     async getTile(key: TileKey, signal?: AbortSignal): Promise<ArrayBuffer> {
-        if (this.stats.pending >= 4) await new Promise<void>(resolve => this.waiters.push(resolve));
+        await this.acquire(signal);
         if (this.disposed || signal?.aborted) {
-            this.waiters.shift()?.();
+            this.release();
             throw new DOMException("Cancelled", "AbortError");
         }
         const controller = new AbortController();
         const abort = () => controller.abort();
         signal?.addEventListener("abort", abort, { once: true });
         this.controllers.add(controller);
-        this.stats.pending++;
+        let hasSlot = true;
         const roofRecord = this.roofRecord(key),
             generation = this.roofGeneration,
             id = key.mortonCode();
         const withRoof = async (tile: ArrayBuffer) => {
             if (!roofRecord) return tile;
             const rec = await roofRecord;
-            if (controller.signal.aborted) throw new DOMException("Cancelled", "AbortError");
             if (generation !== this.roofGeneration) return tile;
+            if (rec === null) {
+                // The roof queue is full. Retry with the normal backoff and reuse this footprint.
+                this.rememberFootprint(id, tile);
+                this.repairs.failed(id);
+                return tile;
+            }
             if (rec?.data) return attachRoofTags(tile, rec.data);
             if (rec && !rec.done) {
                 this.rememberFootprint(id, tile);
@@ -137,7 +206,10 @@ class BuildingProvider extends DataProvider {
         };
         try {
             const footprint = this.takeFootprint(id);
-            if (footprint) return await withRoof(footprint);
+            if (footprint) {
+                this.repairs.success(id);
+                return await withRoof(footprint);
+            }
             for (let attempt = 0; ; attempt++) {
                 this.stats.requests++;
                 try {
@@ -145,19 +217,19 @@ class BuildingProvider extends DataProvider {
                         this.template = undefined;
                         throw error;
                     });
-                    const template = await this.template;
+                    const template = await this.waitFor(this.template, controller.signal);
                     const url = template
                         .replace("{z}", String(key.level))
                         .replace("{x}", String(key.column))
                         .replace("{y}", String(key.row));
-                    const response = await fetch(url, { signal: controller.signal });
-                    if (response.status === 404 || response.status === 410) {
-                        this.repairs.success(key.mortonCode());
-                        return new ArrayBuffer(0);
-                    }
-                    if (!response.ok) throw Error(`Building tile HTTP ${response.status}`);
-                    const tile = await response.arrayBuffer();
+                    const tile = await withDeadline(controller.signal, 15000, async (signal: AbortSignal) => {
+                        const response = await fetch(url, { signal });
+                        if (response.status === 404 || response.status === 410) return new ArrayBuffer(0);
+                        if (!response.ok) throw Error(`Building tile HTTP ${response.status}`);
+                        return response.arrayBuffer();
+                    });
                     this.repairs.success(key.mortonCode());
+                    if (!tile.byteLength) return tile;
                     return await withRoof(tile);
                 } catch (error) {
                     if (controller.signal.aborted) throw error;
@@ -165,6 +237,12 @@ class BuildingProvider extends DataProvider {
                     if (attempt >= 2 || globalThis.navigator?.onLine === false) {
                         this.repairs.failed(key.mortonCode());
                         return new ArrayBuffer(0);
+                    }
+                    // A stalled tile must not hold a transfer slot through backoff. Keep
+                    // shared metadata retries together until the template is available.
+                    if (this.template) {
+                        this.release();
+                        hasSlot = false;
                     }
                     await new Promise<void>((resolve, reject) => {
                         const timer = setTimeout(done, 1000 * 2 ** attempt);
@@ -178,13 +256,17 @@ class BuildingProvider extends DataProvider {
                         }
                         controller.signal.addEventListener("abort", cancel, { once: true });
                     });
+                    if (!hasSlot) {
+                        await this.acquire(controller.signal);
+                        hasSlot = true;
+                        controller.signal.throwIfAborted();
+                    }
                 }
             }
         } finally {
             this.controllers.delete(controller);
             signal?.removeEventListener("abort", abort);
-            this.stats.pending--;
-            this.waiters.shift()?.();
+            if (hasSlot) this.release();
         }
     }
 }

@@ -4,9 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export class TerrainDataProvider {
+import { DataProvider } from '@xyzmaps/harp-mapview-decoder'
+
+export class TerrainDataProvider extends DataProvider {
   constructor (fetchTile) {
-    if (fetchTile === undefined) {
+    super()
+    if (typeof fetchTile !== 'function') {
       throw new Error('"fetchTile()" method was not provided')
     }
 
@@ -21,7 +24,9 @@ export class TerrainDataProvider {
     return true
   }
 
-  getTile (tileKey) {
-    return this.fetchTile(tileKey)
+  getTile (tileKey, signal) {
+    return this.fetchTile(tileKey, signal)
   }
+
+  dispose () {}
 }

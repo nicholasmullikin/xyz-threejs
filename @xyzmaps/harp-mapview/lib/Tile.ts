@@ -272,6 +272,8 @@ export class Tile implements CachedResource {
     private m_tileLoader?: ITileLoader;
     private m_decodedTile?: DecodedTile;
     private m_loadRevision = 0;
+    private m_retryTimer?: ReturnType<typeof setTimeout>;
+    private m_retryDelay = 1000;
 
     // Used for {@link TextElement}s that are stored in the data, and that are placed explicitly,
     // fading in and out.
@@ -855,6 +857,7 @@ export class Tile implements CachedResource {
         const tileLoader = this.tileLoader;
         if (tileLoader === undefined || this.disposed) return;
         const load = ++this.m_loadRevision;
+        clearTimeout(this.m_retryTimer);
 
         if (this.m_tileGeometryLoader) {
             const wasSettled = this.m_tileGeometryLoader.isSettled;
@@ -870,6 +873,7 @@ export class Tile implements CachedResource {
                 if (this.disposed || load !== this.m_loadRevision ||
                     tileLoader.state !== TileLoaderState.Ready) return;
                 assert(tileLoaderState === TileLoaderState.Ready);
+                this.m_retryDelay = 1000;
                 const decodedTile = tileLoader.decodedTile;
                 this.decodedTile = this.acceptTileUpdate(decodedTile) ? decodedTile : undefined;
                 if (!this.decodedTile) return;
@@ -880,7 +884,18 @@ export class Tile implements CachedResource {
             .catch(tileLoaderState => {
                 if (this.disposed || load !== this.m_loadRevision) return;
                 if (tileLoaderState === TileLoaderState.Failed) {
-                    if (!this.retainAfterLoadError()) this.dispose();
+                    if (this.retainAfterLoadError()) return;
+                    if (!this.dataSource.cacheable || !this.isVisible) {
+                        this.dispose();
+                        return;
+                    }
+                    // Keep the loader available for a retry through the normal visible tile queue.
+                    this.m_retryTimer = setTimeout(() => {
+                        if (this.disposed || this.dataSource.isDetached()) return;
+                        this.mapView.visibleTileSet.invalidateRetainedTile(this);
+                        this.dataSource.requestUpdate();
+                    }, this.m_retryDelay);
+                    this.m_retryDelay = Math.min(30000, this.m_retryDelay * 2);
                 } else if (tileLoaderState !== TileLoaderState.Canceled) {
                     logger.error("Unknown error" + tileLoaderState);
                 }
@@ -952,13 +967,7 @@ export class Tile implements CachedResource {
             }
         };
 
-        this.objects.forEach((rootObject: TileObject & DisposableObject) => {
-            rootObject.traverse((object: TileObject & DisposableObject) => {
-                disposeObject(object);
-            });
-
-            disposeObject(rootObject);
-        });
+        this.objects.forEach(root => root.traverse(disposeObject));
         this.objects.length = 0;
 
         if (this.preparedTextPaths) {
@@ -1004,6 +1013,7 @@ export class Tile implements CachedResource {
         if (this.m_disposed) {
             return;
         }
+        clearTimeout(this.m_retryTimer);
         if (this.m_tileLoader) {
             this.m_tileLoader.cancel();
             this.m_tileLoader = undefined;

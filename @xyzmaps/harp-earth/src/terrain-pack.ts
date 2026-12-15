@@ -1,5 +1,6 @@
 import { TileKey } from "@xyzmaps/harp-geoutils";
 import { TileRepairs } from "./tile-repairs";
+import { withDeadline } from "./network";
 
 export const DETAIL_BASE = 15;
 const REGION_LEVEL = 8;
@@ -45,13 +46,15 @@ export class TerrainPack {
                 : new URL(`regions/${code % 256}/${Math.floor(code / 256)}.json`, this.url);
         void (async () => {
             try {
-                const response = await fetch(url, {
-                    signal: controller.signal,
-                    credentials: "omit",
-                    referrerPolicy: "no-referrer"
+                const data = await withDeadline(controller.signal, 15000, async (signal: AbortSignal) => {
+                    const response = await fetch(url, {
+                        signal,
+                        credentials: "omit",
+                        referrerPolicy: "no-referrer"
+                    });
+                    if (!response.ok) throw Error(`Terrain pack index HTTP ${response.status}`);
+                    return response.json();
                 });
-                if (!response.ok) throw Error(`Terrain pack index HTTP ${response.status}`);
-                const data = await response.json();
                 if (this.disposed) return;
                 if (code === -1) {
                     if (data.format !== "harp-3dep-v1" || !Array.isArray(data.regions))
@@ -151,14 +154,16 @@ export class TerrainPack {
     async read(key: TileKey, signal?: AbortSignal, repair = false) {
         const url = new URL(`tiles/${key.level}/${key.column}/${key.row}.png`, this.url);
         this.stats.requests++;
-        const response = await fetch(url, {
-            signal,
-            cache: repair ? "reload" : "default",
-            credentials: "omit",
-            referrerPolicy: "no-referrer"
+        const bytes = await withDeadline(signal, 15000, async (requestSignal: AbortSignal) => {
+            const response = await fetch(url, {
+                signal: requestSignal,
+                cache: repair ? "reload" : "default",
+                credentials: "omit",
+                referrerPolicy: "no-referrer"
+            });
+            if (!response.ok) throw Error(`Terrain detail HTTP ${response.status}`);
+            return response.arrayBuffer();
         });
-        if (!response.ok) throw Error(`Terrain detail HTTP ${response.status}`);
-        const bytes = await response.arrayBuffer();
         if (!bytes.byteLength) throw Error("Empty terrain detail raster");
         this.stats.bytes += bytes.byteLength;
         return bytes;

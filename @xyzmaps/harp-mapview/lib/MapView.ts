@@ -859,6 +859,7 @@ export class MapView extends EventDispatcher {
     private readonly m_tileDataSources: DataSource[] = [];
     private readonly m_connectedDataSources = new Set<string>();
     private readonly m_failedDataSources = new Set<string>();
+    private readonly m_dataSourceUpdateListeners = new Map<DataSource, () => void>();
     private readonly m_polarDataSource?: PolarTileDataSource;
     private readonly m_enablePolarDataSource: boolean = true;
 
@@ -1278,11 +1279,17 @@ export class MapView extends EventDispatcher {
         this.canvas.removeEventListener("webglcontextrestored", this.onWebGLContextRestored);
 
         for (const dataSource of this.m_tileDataSources) {
+            const updateListener = this.m_dataSourceUpdateListeners.get(dataSource);
+            if (updateListener !== undefined) {
+                dataSource.removeEventListener(MapViewEventNames.Update, updateListener);
+            }
             dataSource.dispose();
         }
+        this.m_dataSourceUpdateListeners.clear();
         this.m_visibleTiles.clearTileCache();
         this.m_visibleTiles.disposePendingTiles();
         this.m_textElementsRenderer.clearRenderStates();
+        this.mapRenderingManager.dispose?.();
         this.m_renderer.dispose();
 
         if (freeContext) {
@@ -2097,8 +2104,16 @@ export class MapView extends EventDispatcher {
         return (
             dataSource.enabled &&
             dataSource.ready() &&
-            this.m_connectedDataSources.has(dataSource.name) &&
+            this.isDataSourceConnected(dataSource) &&
             dataSource.isVisible(this.zoomLevel)
+        );
+    }
+
+    /** Returns whether this exact data source has connected to this `MapView`. */
+    isDataSourceConnected(dataSource: DataSource): boolean {
+        return (
+            this.m_connectedDataSources.has(dataSource.name) &&
+            this.m_dataSourceUpdateListeners.has(dataSource)
         );
     }
 
@@ -2118,6 +2133,10 @@ export class MapView extends EventDispatcher {
         }
 
         dataSource.attach(this);
+        const updateListener = () => this.update();
+        this.m_dataSourceUpdateListeners.set(dataSource, updateListener);
+        const stillAttached = () =>
+            !this.disposed && this.m_dataSourceUpdateListeners.get(dataSource) === updateListener;
         dataSource.setEnableElevationOverlay(this.m_elevationProvider !== undefined);
         const conflictingDataSource = this.m_tileDataSources.find(
             ds => ds.addGroundPlane === true && !(ds instanceof BackgroundDataSource)
@@ -2134,20 +2153,18 @@ export class MapView extends EventDispatcher {
         try {
             await dataSource.connect();
 
-            const alreadyRemoved = !this.m_tileDataSources.includes(dataSource);
-            if (alreadyRemoved || this.disposed) {
-                return;
-            }
-            dataSource.addEventListener(MapViewEventNames.Update, () => {
-                this.update();
-            });
+            if (!stillAttached()) return;
+            dataSource.addEventListener(MapViewEventNames.Update, updateListener);
 
             const theme = await this.getTheme();
+            if (!stillAttached()) return;
             dataSource.setLanguages(this.m_languages);
 
             if (theme !== undefined && theme.styles !== undefined) {
                 await dataSource.setTheme(theme);
             }
+
+            if (!stillAttached()) return;
 
             this.m_connectedDataSources.add(dataSource.name);
 
@@ -2158,7 +2175,7 @@ export class MapView extends EventDispatcher {
 
             this.update();
         } catch (error) {
-            if (this.disposed || !this.m_tileDataSources.includes(dataSource)) return;
+            if (!stillAttached()) return;
             // error is a string if a promise was rejected.
             logger.error(
                 `Failed to connect to datasource ${dataSource.name}: ${
@@ -2186,6 +2203,11 @@ export class MapView extends EventDispatcher {
             return;
         }
         dataSource.detach(this);
+        const updateListener = this.m_dataSourceUpdateListeners.get(dataSource);
+        if (updateListener !== undefined) {
+            dataSource.removeEventListener(MapViewEventNames.Update, updateListener);
+            this.m_dataSourceUpdateListeners.delete(dataSource);
+        }
 
         this.m_visibleTiles.removeDataSource(dataSource);
         this.m_tileDataSources.splice(dsIndex, 1);

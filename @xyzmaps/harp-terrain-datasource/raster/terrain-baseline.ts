@@ -10,6 +10,19 @@ export type ReliefPayload = {
     size: number;
 };
 
+function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.reject(signal.reason);
+    return new Promise((resolve, reject) => {
+        const abort = () => { signal.removeEventListener("abort", abort); reject(signal.reason); };
+        signal.addEventListener("abort", abort, { once: true });
+        promise.then(
+            value => { signal.removeEventListener("abort", abort); resolve(value); },
+            error => { signal.removeEventListener("abort", abort); reject(error); }
+        );
+    });
+}
+
 // A camera usually needs a single regional ETOPO page.
 export class TerrainBaseline {
     private readonly controller = new AbortController();
@@ -33,16 +46,27 @@ export class TerrainBaseline {
     }
 
     private async readFile<T>(name: string, repair: boolean, read: (response: Response) => Promise<T>) {
+        this.controller.signal.throwIfAborted();
         const retryAt = this.failed.get(name);
         if (!repair && retryAt !== undefined && performance.now() < retryAt)
             throw Error("Bundled elevation awaits repair");
         try {
-            const response = await fetch("resources/earth/terrain-base-v1/" + name, {
-                signal: this.controller.signal,
-                cache: retryAt === undefined ? "default" : "reload"
-            });
-            if (!response.ok) throw Error("Bundled elevation unavailable");
-            const data = await read(response);
+            const controller = new AbortController();
+            const abort = () => controller.abort();
+            this.controller.signal.addEventListener("abort", abort, { once: true });
+            const timer = setTimeout(abort, 15000);
+            let data: T;
+            try {
+                const response = await fetch("resources/earth/terrain-base-v1/" + name, {
+                    signal: controller.signal,
+                    cache: retryAt === undefined ? "default" : "reload"
+                });
+                if (!response.ok) throw Error("Bundled elevation unavailable");
+                data = await read(response);
+            } finally {
+                clearTimeout(timer);
+                this.controller.signal.removeEventListener("abort", abort);
+            }
             this.failed.delete(name);
             return data;
         } catch (error) {
@@ -52,6 +76,7 @@ export class TerrainBaseline {
     }
 
     async read(key: TileKey, signal?: AbortSignal, repair = false): Promise<ReliefPayload | undefined> {
+        this.controller.signal.throwIfAborted();
         signal?.throwIfAborted();
         this.coverage ??= this.readFile("coverage.json", repair, async response => {
             const levels: unknown = await response.json();
@@ -63,7 +88,7 @@ export class TerrainBaseline {
             this.coverage = undefined;
             throw error;
         });
-        const coverage = await this.coverage;
+        const coverage = await waitFor(this.coverage, signal);
         signal?.throwIfAborted();
         const level = Math.min(4, key.level);
         const scale = 2 ** (key.level - level);
@@ -91,7 +116,7 @@ export class TerrainBaseline {
         this.pages.delete(page);
         this.pages.set(page, loading);
         if (this.pages.size > 24) this.pages.delete(this.pages.keys().next().value!);
-        const raster = await loading;
+        const raster = await waitFor(loading, signal);
         signal?.throwIfAborted();
         this.stats.tiles++;
         return {

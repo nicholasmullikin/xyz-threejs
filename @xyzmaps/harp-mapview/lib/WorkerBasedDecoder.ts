@@ -36,6 +36,7 @@ let nextUniqueServiceId = 0;
 export class WorkerBasedDecoder implements ITileDecoder {
     private readonly serviceId: string;
     private m_serviceCreated: boolean = false;
+    private m_disposed: boolean = false;
     /** Serializes concurrent [[connect]] calls so CreateService is not sent twice for the same id. */
     private m_connectPromise: Promise<void> | undefined;
 
@@ -58,15 +59,10 @@ export class WorkerBasedDecoder implements ITileDecoder {
      * [[ConcurrentWorkerSet]].
      */
     dispose() {
+        if (this.m_disposed) return;
+        this.m_disposed = true;
         if (this.m_serviceCreated) {
-            this.workerSet
-                .broadcastRequest(WorkerServiceProtocol.WORKER_SERVICE_MANAGER_SERVICE_ID, {
-                    type: WorkerServiceProtocol.Requests.DestroyService,
-                    targetServiceId: this.serviceId
-                })
-                .catch(() => {
-                    /* Ignoring these errors as underlying workers possibly do not exist anymore. */
-                });
+            this.destroyService();
         }
 
         this.workerSet.removeReference();
@@ -77,9 +73,11 @@ export class WorkerBasedDecoder implements ITileDecoder {
      * dedicated [[TileDecoderService]]s in all workers to serve decode requests.
      */
     connect(): Promise<void> {
+        if (this.m_disposed) return Promise.reject(new Error("Decoder has been disposed."));
         if (this.m_connectPromise === undefined) {
             this.m_connectPromise = (async () => {
                 await this.workerSet.connect(WorkerServiceProtocol.WORKER_SERVICE_MANAGER_SERVICE_ID);
+                if (this.m_disposed) return;
                 if (!this.m_serviceCreated) {
                     await this.workerSet.broadcastRequest(
                         WorkerServiceProtocol.WORKER_SERVICE_MANAGER_SERVICE_ID,
@@ -90,6 +88,7 @@ export class WorkerBasedDecoder implements ITileDecoder {
                         }
                     );
                     this.m_serviceCreated = true;
+                    if (this.m_disposed) this.destroyService();
                 }
             })().catch(err => {
                 this.m_connectPromise = undefined;
@@ -97,6 +96,17 @@ export class WorkerBasedDecoder implements ITileDecoder {
             });
         }
         return this.m_connectPromise;
+    }
+
+    private destroyService() {
+        this.workerSet
+            .broadcastRequest(WorkerServiceProtocol.WORKER_SERVICE_MANAGER_SERVICE_ID, {
+                type: WorkerServiceProtocol.Requests.DestroyService,
+                targetServiceId: this.serviceId
+            })
+            .catch(() => {
+                /* Ignoring these errors as underlying workers possibly do not exist anymore. */
+            });
     }
 
     /**

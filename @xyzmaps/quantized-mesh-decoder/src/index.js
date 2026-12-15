@@ -38,7 +38,11 @@ function decodeVertexData (dataView, headerEndPosition) {
   let position = headerEndPosition
   const elementsPerVertex = 3
   const vertexCount = dataView.getUint32(position, true)
-  const vertexData = new Uint16Array(vertexCount * elementsPerVertex)
+  const vertexDataLength = vertexCount * elementsPerVertex
+  if (vertexDataLength > 0xffffffff || vertexCount > Math.floor((dataView.byteLength - position - 4) / 6)) {
+    throw new RangeError('Invalid quantized-mesh vertex count')
+  }
+  const vertexData = new Uint16Array(vertexDataLength)
 
   position += Uint32Array.BYTES_PER_ELEMENT
 
@@ -67,29 +71,27 @@ function decodeVertexData (dataView, headerEndPosition) {
   return { vertexData, vertexDataEndPosition: position }
 }
 
-function decodeIndex (buffer, position, indicesCount, bytesPerIndex, encoded = true) {
-  let indices
-
-  if (bytesPerIndex === 2) {
-    indices = new Uint16Array(buffer, position, indicesCount)
-  } else {
-    indices = new Uint32Array(buffer, position, indicesCount)
-  }
-
+function decodeIndex (buffer, position, indicesCount, bytesPerIndex, maxIndex, encoded = true) {
+  const IndexArray = bytesPerIndex === 2 ? Uint16Array : Uint32Array
+  const codes = new IndexArray(buffer, position, indicesCount)
   if (!encoded) {
-    return indices
+    for (const index of codes) if (index >= maxIndex) throw new RangeError('Mesh index exceeds vertex count')
+    return codes
   }
 
   let highest = 0
+  for (let i = 0; i < indicesCount; ++i) {
+    const code = codes[i]
+    if (code > highest || highest - code >= maxIndex) throw new RangeError('Mesh index exceeds vertex count')
+    if (code === 0) ++highest
+  }
 
+  const indices = new IndexArray(indicesCount)
+  highest = 0
   for (let i = 0; i < indices.length; ++i) {
-    let code = indices[i]
-
+    const code = codes[i]
     indices[i] = highest - code
-
-    if (code === 0) {
-      ++highest
-    }
+    if (code === 0) ++highest
   }
 
   return indices
@@ -111,11 +113,15 @@ function decodeTriangleIndices (dataView, vertexData, vertexDataEndPosition) {
   position += Uint32Array.BYTES_PER_ELEMENT
 
   const triangleIndicesCount = triangleCount * 3
+  if (triangleIndicesCount > Math.floor((dataView.byteLength - position) / bytesPerIndex)) {
+    throw new RangeError('Invalid quantized-mesh triangle count')
+  }
   const triangleIndices = decodeIndex(
     dataView.buffer,
     position,
     triangleIndicesCount,
-    bytesPerIndex
+    bytesPerIndex,
+    vertexCount
   )
   position += triangleIndicesCount * bytesPerIndex
 
@@ -133,36 +139,23 @@ function decodeEdgeIndices (dataView, vertexData, triangleIndicesEndPosition) {
     ? Uint32Array.BYTES_PER_ELEMENT
     : Uint16Array.BYTES_PER_ELEMENT
 
-  const westVertexCount = dataView.getUint32(position, true)
-  position += Uint32Array.BYTES_PER_ELEMENT
-
-  const westIndices = decodeIndex(dataView.buffer, position, westVertexCount, bytesPerIndex, false)
-  position += westVertexCount * bytesPerIndex
-
-  const southVertexCount = dataView.getUint32(position, true)
-  position += Uint32Array.BYTES_PER_ELEMENT
-
-  const southIndices = decodeIndex(dataView.buffer, position, southVertexCount, bytesPerIndex, false)
-  position += southVertexCount * bytesPerIndex
-
-  const eastVertexCount = dataView.getUint32(position, true)
-  position += Uint32Array.BYTES_PER_ELEMENT
-
-  const eastIndices = decodeIndex(dataView.buffer, position, eastVertexCount, bytesPerIndex, false)
-  position += eastVertexCount * bytesPerIndex
-
-  const northVertexCount = dataView.getUint32(position, true)
-  position += Uint32Array.BYTES_PER_ELEMENT
-
-  const northIndices = decodeIndex(dataView.buffer, position, northVertexCount, bytesPerIndex, false)
-  position += northVertexCount * bytesPerIndex
+  function readEdge () {
+    const count = dataView.getUint32(position, true)
+    position += Uint32Array.BYTES_PER_ELEMENT
+    if (count > vertexCount || count * bytesPerIndex > dataView.byteLength - position) {
+      throw new RangeError('Invalid edge vertex count')
+    }
+    const edge = decodeIndex(dataView.buffer, position, count, bytesPerIndex, vertexCount, false)
+    position += count * bytesPerIndex
+    return edge
+  }
 
   return {
-    edgeIndicesEndPosition: position,
-    westIndices,
-    southIndices,
-    eastIndices,
-    northIndices
+    westIndices: readEdge(),
+    southIndices: readEdge(),
+    eastIndices: readEdge(),
+    northIndices: readEdge(),
+    edgeIndicesEndPosition: position
   }
 }
 
@@ -181,12 +174,15 @@ function decodeWaterMaskExtension (extensionDataView) {
 
 function decodeMetadataExtension (extensionDataView) {
   const jsonLength = extensionDataView.getUint32(0, true)
-
-  let jsonString = ''
-  for (let i = 0; i < jsonLength; ++i) {
-    jsonString += String.fromCharCode(extensionDataView.getUint8(Uint32Array.BYTES_PER_ELEMENT + i))
+  if (jsonLength > extensionDataView.byteLength - Uint32Array.BYTES_PER_ELEMENT) {
+    throw new RangeError('Metadata JSON length exceeds extension data')
   }
-
+  const jsonBytes = new Uint8Array(
+    extensionDataView.buffer,
+    extensionDataView.byteOffset + Uint32Array.BYTES_PER_ELEMENT,
+    jsonLength
+  )
+  const jsonString = new TextDecoder('utf-8').decode(jsonBytes)
   return JSON.parse(jsonString)
 }
 

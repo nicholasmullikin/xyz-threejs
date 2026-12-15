@@ -366,10 +366,7 @@ export class MapControls extends EventDispatcher {
         this.resetNorth = this.resetNorth.bind(this);
 
         if (disposeWithMapView) {
-            // Catch the disposal of `MapView`.
-            mapView.addEventListener(MapViewEventNames.Dispose, () => {
-                this.dispose();
-            });
+            mapView.addEventListener(MapViewEventNames.Dispose, this.dispose);
         }
     }
 
@@ -758,8 +755,7 @@ export class MapControls extends EventDispatcher {
                 if (this.m_needsRenderLastFrame) {
                     this.m_needsRenderLastFrame = false;
                     this.m_panAnimationTime = this.panInertiaDampingDuration;
-                    this.mapView.removeEventListener(MapViewEventNames.AfterRender, this.handlePan);
-                    this.m_panIsAnimated = false;
+                    this.stopPan();
                 }
             } else {
                 this.m_needsRenderLastFrame = true;
@@ -833,6 +829,8 @@ export class MapControls extends EventDispatcher {
     }
 
     private stopPan() {
+        this.mapView.removeEventListener(MapViewEventNames.AfterRender, this.handlePan);
+        this.m_panIsAnimated = false;
         this.m_panDistanceFrameDelta.set(0, 0, 0);
         this.m_lastAveragedPanDistanceOrAngle = 0;
     }
@@ -855,6 +853,7 @@ export class MapControls extends EventDispatcher {
         domElement.addEventListener("touchmove", onTouchMove, false);
 
         this.dispose = () => {
+            this.mapView.removeEventListener(MapViewEventNames.Dispose, this.dispose);
             this.stopExistingAnimations();
             this.m_cleanupMouseEventListeners?.();
             domElement.removeEventListener("dblclick", onMouseDoubleClick, false);

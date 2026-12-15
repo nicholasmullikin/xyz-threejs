@@ -368,15 +368,16 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
             chosen.add(key);
             endpoint.held.delete(key);
         }
-        if (chosen.size || !single) {
-            view.markTilesDirty(
-                this,
-                tile =>
-                    chosen.has(tile.tileKey) ||
-                    (!single && !visible.has(tile.tileKey) && endpoint.held.has(tile.tileKey)),
-                true
-            );
-        }
+        // If the probe missed every held tile, leave a deferred refresh on
+        // cached fallbacks. The endpoint gate admits one probe on return.
+        const deferOffscreen = !single || chosen.size === 0;
+        view.markTilesDirty(
+            this,
+            tile =>
+                chosen.has(tile.tileKey) ||
+                (deferOffscreen && !visible.has(tile.tileKey) && endpoint.held.has(tile.tileKey)),
+            true
+        );
         if (!single && remaining && !endpoint.paused) endpoint.queue(false, 150);
         this.requestUpdate();
     }

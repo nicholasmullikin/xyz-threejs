@@ -57,6 +57,7 @@ export * from "./lib/text/TextStyleCache";
 export * from "./lib/TextureLoader";
 export * from "./lib/ThemeLoader";
 export * from "./lib/Tile";
+export { registerTileObject } from "./lib/geometry/RegisterTileObject";
 export * from "./lib/geometry/TileDataAccessor";
 export * from "./lib/geometry/TileGeometry";
 export * from "./lib/Utils";

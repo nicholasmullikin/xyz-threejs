@@ -146,15 +146,20 @@ export class OutlineEffect {
         this.shadowMap = m_renderer.shadowMap;
     }
 
+    dispose() {
+        for (const key of Object.keys(this.m_cache)) this.m_cache[key].material.dispose();
+        this.m_cache = {};
+    }
+
     set thickness(thickness: number) {
         this.m_defaultThickness = thickness;
         this.m_uniformsChunk.outlineThickness.value = thickness;
-        this.m_cache = {};
+        this.dispose();
     }
 
     set color(color: string) {
         this.m_defaultColor.set(color);
-        this.m_cache = {};
+        this.dispose();
     }
 
     set ghostExtrudedPolygons(ghost: boolean) {
@@ -578,6 +583,7 @@ export class OutlineEffect {
                     this.m_cache[key].keepAlive === false &&
                     this.m_cache[key].count > this.m_removeThresholdCount
                 ) {
+                    this.m_cache[key].material.dispose();
                     delete this.m_cache[key];
                 }
             } else {

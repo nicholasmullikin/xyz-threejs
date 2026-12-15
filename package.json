@@ -4,6 +4,7 @@
     "description": "Map renderer based on three.js providing an open-source 3D map rendering engine.",
     "workspaces": [
         "@xyzmaps/*",
+        "@xyzmaps/harp-terrain-datasource/example",
         "www/"
     ],
     "devDependencies": {
@@ -41,6 +42,7 @@
         "format": "prettier --write \"@xyzmaps/*/lib/**/*.ts\" \"@xyzmaps/*/src/**/*.ts\" \"www/src/**/*.ts\"",
         "format:check": "prettier --check \"@xyzmaps/*/lib/**/*.ts\" \"@xyzmaps/*/src/**/*.ts\" \"www/src/**/*.ts\"",
         "build:earth": "node scripts/build-earth.cjs",
+        "test:maps": "node scripts/test-maps.cjs",
         "typecheck:earth": "tsc --project @xyzmaps/harp-examples/tsconfig.earth.json --noEmit"
     },
     "engines": {

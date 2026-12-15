@@ -4,13 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-	TileKey,
-	TilingScheme
-} from '@xyzmaps/harp-geoutils'
+import { GeoCoordinatesLike, TileKey, TilingScheme } from '@xyzmaps/harp-geoutils'
 import { DecodedTile } from '@xyzmaps/harp-datasource-protocol'
-import { Tile } from '@xyzmaps/harp-mapview'
-import { Material } from 'three'
+import { DataSourceOptions, Tile } from '@xyzmaps/harp-mapview'
+import { Material, Object3D, Vector3 } from 'three'
 import { TileDataSource } from '@xyzmaps/harp-mapview-decoder'
 
 
@@ -22,30 +19,29 @@ export interface PNGDecoderOptions {
   demEncoding?: DEMEncodingType;
   fillColor?: string;
   elevationExaggeration?: number;
+  continuousGrid?: boolean;
+  adaptiveDetail?: boolean;
 }
 
 export interface QuantizedMeshDecoderOptions {}
 
-export interface TerrainTile {}
-
-export interface TerrainDataSourceOptions {
-	name?: string;
-	concurrentDecoderServiceName: string;
-	concurrentDecoderScriptUrl: string;
-	tilingScheme: TilingScheme;
-	fetchTile: (tileKey: TileKey) => Promise<ArrayBuffer>;
-	getTileMaterial?: (mapTile: Tile, decodedTile: DecodedTile) => Material;
-	decoderOptions?: PNGDecoderOptions | QuantizedMeshDecoderOptions;
-	getCustomObjects?: (terrainTile: TerrainTile) => Promise<any> | void;
-	minGeometryHeight?: number;
-	maxGeometryHeight?: number;
-	dataSourceOrder?: number;
-	getDisplayZoomLevel?: (level: number) => number;
+export interface TerrainTile extends Tile {
+  addObject(geoCoordinates: GeoCoordinatesLike, object: Object3D): void;
+  calculateLocalDisplacement(geoCoordinates: GeoCoordinatesLike): Vector3;
 }
 
-export class TerrainDataSource extends TileDataSource {
-	 constructor(options: TerrainDataSourceOptions);
-	 connect(): Promise<void>;
-	 ready(): boolean;
-	 shouldPreloadTiles(): boolean;
+export interface TerrainDataSourceOptions extends DataSourceOptions {
+  concurrentDecoderServiceName: string;
+  concurrentDecoderScriptUrl: string;
+  tilingScheme: TilingScheme;
+  fetchTile: (tileKey: TileKey, signal?: AbortSignal) => Promise<ArrayBufferLike | object>;
+  getTileMaterial?: (mapTile: TerrainTile, decodedTile: DecodedTile) => Material | Promise<Material>;
+  decoderOptions?: PNGDecoderOptions | QuantizedMeshDecoderOptions;
+  getCustomObjects?: (terrainTile: TerrainTile) => Promise<unknown> | void;
+  getDisplayZoomLevel?: (level: number) => number;
+}
+
+export class TerrainDataSource extends TileDataSource<TerrainTile> {
+  constructor(options: TerrainDataSourceOptions);
+  getDisplayZoomLevel(level: number): number;
 }

@@ -8,10 +8,14 @@ varying vec3 vNormal;
 varying vec2 vUv;
 
 attribute vec2 octNormal;
+attribute float terrainElevation;
 
 uniform bool useOctNormal;
+uniform bool useTerrainElevation;
 
+#include <common>
 #include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
 
 vec2 signNotZero(vec2 v) {
   return vec2((v.x >= 0.0) ? +1.0 : -1.0, (v.y >= 0.0) ? +1.0 : -1.0);
@@ -31,7 +35,7 @@ vec2 snorm_to_float32x2(vec2 s) {
 }
 
 void main() {
-  vAltitude = position[2]; // z value
+  vAltitude = useTerrainElevation ? terrainElevation : position.z;
 
   if (useOctNormal) {
     vec2 floatOctNormal = snorm_to_float32x2(octNormal);
@@ -42,10 +46,9 @@ void main() {
   }
 
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  
   #include <begin_vertex>
   #include <project_vertex>
+  #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }
 `
