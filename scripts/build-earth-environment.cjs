@@ -29,7 +29,14 @@ async function build(source, destination) {
     ]);
     // Noise channels are independent data, not a photograph: lossless encoding
     // preserves the periodic atlas and avoids introducing cloud-shape artifacts.
-    await sharp(path.join(source, "cloud-noise.png"))
+    // Keep the committed PNG bytes stable across Node versions with different zlib builds.
+    const noise = sharp(path.join(source, "cloud-noise.png"));
+    const atlas = await noise.clone().raw().toBuffer({ resolveWithObject: true });
+    const expected = require("../@xyzmaps/harp-earth/src/cloud-noise").generate();
+    if (atlas.info.width !== expected.width || atlas.info.height !== expected.height ||
+        !atlas.data.equals(expected.data))
+        throw Error("Cloud atlas is stale. Run node scripts/build-cloud-noise.cjs");
+    await noise
         .webp({ lossless: true, effort: 6 })
         .toFile(path.join(destination, "cloud-noise.webp"));
     const size = 1024;

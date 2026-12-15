@@ -124,7 +124,6 @@ webpack(configs, (error, stats) => {
     }
     fs.mkdirSync(path.join(destination, "resources/earth"), { recursive: true });
     const source = path.join(examples, "src/earth");
-    require("./build-cloud-noise.cjs").build(path.join(source, "resources/cloud-noise.png"));
     fs.cpSync(path.join(source, "resources"), path.join(destination, "resources/earth"), {
         recursive: true
     });
