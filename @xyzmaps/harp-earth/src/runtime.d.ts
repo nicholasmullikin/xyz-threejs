@@ -43,7 +43,7 @@ export interface EarthRuntime {
     };
 }
 export function create(
-    three: typeof import("three"),
+    three: typeof import("../three"),
     map: MapView,
     source: EarthTerrainDataSource,
     token: string,

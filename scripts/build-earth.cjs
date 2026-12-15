@@ -15,6 +15,8 @@ const configs = [
         ...common,
         name: "browser",
         target: "web",
+        // Resolve individual Three modules so survey-only exports stay in the survey chunk.
+        resolve: { ...base.resolve, alias: { "three$": path.join(aliases.three, "src/Three.js"), ...aliases } },
         entry: {
             "earth-background.bundle": path.join(examples, "src/earth/background.ts"),
             "rendering_globe-atmosphere_bundle": path.join(
@@ -129,6 +131,7 @@ webpack(configs, (error, stats) => {
     });
     fs.copyFileSync(path.join(path.dirname(path.dirname(req.resolve("3d-tiles-renderer"))),"LICENSE"),path.join(destination,"resources/earth/survey-renderer-LICENSE.txt"));
     fs.copyFileSync(req.resolve("laz-perf/lib/web/laz-perf.wasm"),path.join(destination,"resources/earth/laz-perf.wasm"));
+    fs.copyFileSync(path.join(aliases.three, "LICENSE"), path.join(destination, "resources/earth/three-LICENSE.txt"));
     const dracoDir = path.join(aliases.three,"examples/jsm/libs/draco/gltf");
     fs.mkdirSync(path.join(destination,"resources/earth/draco"), {recursive:true});
     for(const file of ["draco_decoder.wasm","draco_wasm_wrapper.js","draco_decoder.js"])

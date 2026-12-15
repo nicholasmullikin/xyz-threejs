@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "@xyzmaps/harp-earth/three";
 import type { EarthRuntime } from "@xyzmaps/harp-earth";
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 import { MapControls, MapControlsUI } from "@xyzmaps/harp-map-controls";

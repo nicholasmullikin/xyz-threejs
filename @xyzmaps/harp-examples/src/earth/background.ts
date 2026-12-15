@@ -1,6 +1,6 @@
 /** Orbital background mode, using the same MapView, globe material, atmosphere,
  * volumetric clouds and reconstruction as the interactive Earth application. */
-import * as THREE from "three";
+import * as THREE from "@xyzmaps/harp-earth/three";
 import { GeoCoordinates, sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView, MapViewPowerPreference, MapViewUtils } from "@xyzmaps/harp-mapview";
 import { MapControls } from "@xyzmaps/harp-map-controls";

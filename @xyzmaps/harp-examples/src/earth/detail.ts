@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "@xyzmaps/harp-earth/three";
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 import {
     attachEarth, EarthTerrainDataSource, imagerySources, loadWorldTerrain,

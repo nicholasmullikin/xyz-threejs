@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
+import * as earthThree from "@xyzmaps/harp-earth/three";
 import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import { ConcurrentDecoderFacade, MapViewEventNames, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
 import { PNGTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/png/tile-decoder";
@@ -14,6 +15,22 @@ import { TerrainDataSource } from "@xyzmaps/harp-terrain-datasource";
 import { QuantizedMeshTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder";
 import { createTerrainTransitions } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-transition";
 import decode from "@xyzmaps/quantized-mesh-decoder";
+
+// The plain JS materials receive this namespace by injection, outside TypeScript's checks.
+test("Earth exports every Three.js member used by its rendering modules", () => {
+    const names = new Set(["RGBA_BPTC_Format", "RGB_ETC2_Format"]);
+    for (const dir of ["harp-earth/src", "harp-examples/src/earth", "harp-terrain-datasource/geomorph"]) {
+        const root = "@xyzmaps/" + dir;
+        for (const file of readdirSync(root).filter(name => /\.m?js$/.test(name))) {
+            const code = readFileSync(root + "/" + file, "utf8");
+            for (const match of code.matchAll(/\bTHREE\.(\w+)/g)) names.add(match[1]);
+        }
+    }
+    for (const name of names) {
+        assert.notEqual(earthThree[name], undefined, "Missing THREE." + name);
+        assert.equal(earthThree[name], THREE[name]);
+    }
+});
 
 const key = TileKey.fromRowColumnLevel(2, 2, 4);
 const fixture = name => Uint8Array.from(readFileSync(

@@ -2,7 +2,8 @@ import type { DataSource, DataSourceTileList, MapView, Tile } from "@xyzmaps/har
 
 /** Call before rendering each visible tile set. Pass an empty set on teardown. */
 export function createTerrainGeomorph(
-    three: typeof import("three"),
+    three: Pick<typeof import("three"),
+        "Box3" | "BufferAttribute" | "BufferGeometry" | "Matrix3" | "Matrix4" | "Sphere" | "Vector3">,
     map: MapView,
     source: DataSource,
     vertexBudget: number,

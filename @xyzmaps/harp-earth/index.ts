@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "./three";
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 export { createEarthMap, beginOrbit } from "./startup";
 import { EarthTerrainDataSource } from "./src/terrain-data-source";

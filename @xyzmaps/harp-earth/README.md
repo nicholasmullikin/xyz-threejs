@@ -27,3 +27,9 @@ them before or after transfer. See the Earth example's `main.ts` and `detail.ts`
 For a ground-level link, attach directly so the camera can use real elevation.
 
 Imagery selects texture pages by projected coverage with a separate request queue and cache. Terrain chooses geometry from its own tile budget. See the [single-dataset viewer](../harp-examples/src/terrain-only/main.ts) for terrain without this package.
+
+The browser build resolves Three.js to its source modules. Use named imports for
+new code. When passing Three.js into a JS renderer, use the exports from
+`@xyzmaps/harp-earth/three`. Adding an entire namespace to the startup chunk
+pulls in classes that only the optional survey reader uses. The workspace map
+tests check the injected API against the JS modules.

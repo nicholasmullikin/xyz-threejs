@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "./three";
 import { sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 import { deviceBudgets } from "./src/device-budgets";
