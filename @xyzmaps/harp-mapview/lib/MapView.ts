@@ -43,6 +43,8 @@ import {
 } from "@xyzmaps/harp-utils";
 import * as THREE from "three";
 
+import { MapViewEventNames } from "../events";
+export { MapViewEventNames };
 import { AnimatedExtrusionHandler } from "./AnimatedExtrusionHandler";
 import { BackgroundDataSource } from "./BackgroundDataSource";
 import { CameraMovementDetector } from "./CameraMovementDetector";
@@ -103,52 +105,6 @@ export enum TileTaskGroups {
     //DECODE = "decode",
     CREATE = "create"
     //UPLOAD = "upload"
-}
-
-export enum MapViewEventNames {
-    /** Called before this `MapView` starts to render a new frame. */
-    Update = "update",
-    /** Called when the WebGL canvas is resized. */
-    Resize = "resize",
-    /** Called when the frame is about to be rendered. */
-    Render = "render",
-    /** Called after a frame has been rendered. */
-    AfterRender = "didrender",
-    /** Called after the first frame has been rendered. */
-    FirstFrame = "first-render",
-    /**
-     * Called when the rendered frame was complete, i.e. all the necessary tiles and resources
-     * are loaded and rendered.
-     */
-    FrameComplete = "frame-complete",
-    /** Called when the theme has been loaded with the internal {@link ThemeLoader}. */
-    ThemeLoaded = "theme-loaded",
-    /** Called when the animation mode has started. */
-    AnimationStarted = "animation-started",
-    /** Called when the animation mode has stopped. */
-    AnimationFinished = "animation-finished",
-    /** Called when a camera interaction has been detected. */
-    MovementStarted = "movement-started",
-    /** Called when a camera interaction has been stopped. */
-    MovementFinished = "movement-finished",
-    /** Called when a data source has been connected or failed to connect. */
-    DataSourceConnect = "datasource-connect",
-    /** Emitted when copyright info of rendered map has been changed. */
-    CopyrightChanged = "copyright-changed",
-    /** Called when the WebGL context is lost. */
-    ContextLost = "webglcontext-lost",
-    /** Called when the WebGL context is restored. */
-    ContextRestored = "webglcontext-restored",
-    /** Called when camera position has been changed. */
-    CameraPositionChanged = "camera-changed",
-    /**
-     * Called after all visible tile objects have been attached to the scene root for this frame,
-     * but before the actual render pass. Use this to apply custom materials, textures, or
-     * visibility overrides to tile meshes without polling.
-     */
-    TilesRendered = "tiles-rendered",
-    /** Called when dispose has been called, before any cleanup is done. */
-    Dispose = "dispose"
 }
 
 const logger = LoggerManager.instance.create("MapView");
@@ -219,6 +175,9 @@ export interface MapViewOptions extends TextElementsRendererOptions, Partial<Loo
      * The canvas element used to render the scene.
      */
     canvas: HTMLCanvasElement;
+
+    /** Adopt a live spherical orbit on this canvas. MapView assumes ownership of its renderer. */
+    orbit?: import("../orbit").OrbitView;
 
     /**
      * Optional WebGL Rendering Context.
@@ -829,7 +788,7 @@ export class MapView extends EventDispatcher {
     private m_pixelRatio?: number;
 
     /** Default scene for map objects and map anchors */
-    private readonly m_scene: THREE.Scene = new THREE.Scene();
+    private readonly m_scene: THREE.Scene;
     /** Separate scene for overlay map anchors */
     private readonly m_overlayScene: THREE.Scene = new THREE.Scene();
     /** Root node of [[m_scene]] that gets cleared every frame. */
@@ -917,6 +876,14 @@ export class MapView extends EventDispatcher {
      */
     constructor(options: MapViewOptions) {
         super();
+
+        const { orbit } = options;
+        if (orbit && (orbit.mapView || orbit.disposed || orbit.canvas !== options.canvas || options.context ||
+            options.projection?.type !== ProjectionType.Spherical)) {
+            throw new Error("Expected an active, unclaimed orbit on the same canvas");
+        }
+        this.m_scene = orbit?.scene ?? new THREE.Scene();
+        this.m_frameNumber = orbit?.frameNumber ?? 0;
 
         // make a copy to avoid unwanted changes to the original options.
         this.m_options = { ...options };
@@ -1014,7 +981,7 @@ export class MapView extends EventDispatcher {
 
         // Initialization of the renderer, enable backward compatibility with three.js <= 0.117
         const Renderer = options.preferWebGL2 ? THREE.WebGLRenderer : ((THREE as any).WebGL1Renderer ?? THREE.WebGLRenderer);
-        this.m_renderer = new Renderer({
+        this.m_renderer = orbit?.renderer ?? new Renderer({
             canvas: this.canvas,
             logarithmicDepthBuffer: options.logarithmicDepthBuffer === true,
             context: this.m_options.context,
@@ -1049,7 +1016,7 @@ export class MapView extends EventDispatcher {
         // Initialization of mCamera and mVisibleTiles
         const { width, height } = this.getCanvasClientSize();
         const aspect = width / height;
-        this.m_camera = new THREE.PerspectiveCamera(
+        this.m_camera = orbit?.camera ?? new THREE.PerspectiveCamera(
             this.m_options.fovCalculation.fov,
             aspect,
             DEFAULT_CAM_NEAR_PLANE,
@@ -1130,6 +1097,7 @@ export class MapView extends EventDispatcher {
         this.m_textElementsRenderer = this.createTextRenderer();
 
         this.setTheme(getOptionValue(this.m_options.theme, MapViewDefaults.theme));
+        orbit?.attach(this);
 
         this.update();
     }

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import * as earthThree from "@xyzmaps/harp-earth/three";
-import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
-import { ConcurrentDecoderFacade, MapViewEventNames, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
+import { GeoCoordinates, sphereProjection, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
+import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
+import { ConcurrentDecoderFacade, MapView, MapViewEventNames, MapViewUtils, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
 import { PNGTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/png/tile-decoder";
 import { TileGeometryCreator } from "@xyzmaps/harp-mapview/lib/geometry/TileGeometryCreator";
 import { TileLoader, TileInfoLoader } from "@xyzmaps/harp-mapview-decoder";
@@ -30,6 +31,29 @@ test("Earth exports every Three.js member used by its rendering modules", () => 
         assert.notEqual(earthThree[name], undefined, "Missing THREE." + name);
         assert.equal(earthThree[name], THREE[name]);
     }
+});
+
+test("orbit camera matches MapView at the same pose and releases its renderer once", () => {
+    let released = 0;
+    const canvas = { width: 390, height: 844 };
+    const view = new OrbitView({ domElement: canvas, info: {}, dispose() { released++; }, forceContextLoss() {} });
+    for (const [latitude, longitude, altitude, distance, heading, tilt] of [
+        [38.5, -98.5, 0, 62500000, 0, 0],
+        [38.5, -98.5, 0, 4900000, 0, 36],
+        [-55, 175, 12, 2000000, 28, 47]
+    ]) {
+        const target = new GeoCoordinates(latitude, longitude, altitude);
+        view.lookAt({ target, distance, heading, tilt });
+        const rotation = MapViewUtils.getCameraRotationAtTarget(sphereProjection, target, -heading, tilt);
+        const position = MapViewUtils.getCameraPositionFromTargetCoordinates(target, distance, -heading, tilt, sphereProjection);
+        assert.ok(view.camera.position.distanceTo(position) < 1e-6);
+        assert.ok(1 - Math.abs(view.camera.quaternion.dot(rotation)) < 1e-12);
+    }
+    assert.throws(() => new MapView({ canvas: {}, orbit: view, projection: sphereProjection }), /same canvas/);
+    view.dispose();
+    view.dispose();
+    assert.equal(released, 1);
+    assert.throws(() => new MapView({ canvas, orbit: view, projection: sphereProjection }), /active/);
 });
 
 const key = TileKey.fromRowColumnLevel(2, 2, 4);

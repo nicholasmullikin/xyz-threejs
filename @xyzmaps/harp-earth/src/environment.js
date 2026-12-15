@@ -20,15 +20,16 @@ function scheduleCloudWind(map, lifetime, active) {
     lifetime.interval(() => {
         if (!visible || document.hidden || !active()) return;
         const now = performance.now();
+        const view = map.mapView ?? map;
         if (map.frameNumber !== lastFrame) {
             lastFrame = map.frameNumber;
-            const gpu = map.earth?.performance?.gpuFrameMs();
+            const gpu = view.earth?.performance?.gpuFrameMs();
             if (Number.isFinite(gpu)) averageGpu = averageGpu ? averageGpu * 0.8 + gpu * 0.2 : gpu;
         }
         // Bound sustained GPU occupancy to roughly 20% on slower devices,
         // without throttling input-driven frames or capable hardware.
         const interval =
-            map.cameraIsMoving || now - started < 3000
+            view.cameraIsMoving || now - started < 3000
                 ? 50
                 : Math.min(250, Math.max(50, averageGpu * 5));
         // Browser timers may fire a fraction of a millisecond early; do not

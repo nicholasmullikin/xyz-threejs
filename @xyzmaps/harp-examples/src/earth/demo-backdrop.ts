@@ -1,14 +1,17 @@
 // The parent owns visibility. Keep the same map and camera through route changes.
-import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
-import { MapControls } from "@xyzmaps/harp-map-controls";
-import { createQualityController } from "@xyzmaps/harp-earth/startup";
+import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
+import type { MapView } from "@xyzmaps/harp-mapview";
+import type { OrbitView } from "@xyzmaps/harp-mapview/orbit";
+import type { MapControls } from "@xyzmaps/harp-map-controls";
+import { createQualityController } from "@xyzmaps/harp-earth/orbit";
 import type { EarthRuntime } from "@xyzmaps/harp-earth";
 
-export function attachBackdrop(map: MapView, controls: MapControls, reset: () => void,
+export function attachBackdrop(map: MapView | OrbitView, controls: MapControls | undefined,
+    stopFlight: () => void, reset: () => void,
     advance: (delta: number) => boolean | undefined, profiler: EarthRuntime["performance"],
     resize: (pixels: number) => void, loadDetail?: () => Promise<void>) {
     let cached = false, active = false, interactive = false, ready = false, timer = 0;
-    let rotating = true;
+    let rotating = true, pendingZoom = 0;
     const quality = createQualityController();
     let orbit: {latitude: number; longitude: number; altitude: number; distance: number; tilt: number; heading: number} | undefined;
     let previousFrame: number | undefined;
@@ -18,6 +21,14 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
         if (!active || cached || document.hidden || map.disposed) return;
         const start = performance.now();
         const delta = previousFrame === undefined ? 0 : Math.min(400, start - previousFrame);
+        // Apply toolbar input during the engine download. Only deeper zoom needs terrain.
+        if (pendingZoom && !controls) {
+            const step = pendingZoom * (1 - Math.exp(-delta / 65));
+            const distance = Math.max(2000000, map.targetDistance * 2 ** -step);
+            pendingZoom -= Math.log2(map.targetDistance / distance);
+            if (Math.abs(pendingZoom) < 0.001) pendingZoom = 0;
+            map.lookAt({ target: map.target, distance, tilt: map.tilt, heading: map.heading });
+        }
         const flying = advance(delta);
         if (flying || interactive || !rotating) {
             orbit = undefined;
@@ -59,7 +70,8 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
             if (interactive !== !!e.data.interactive && quality.level)
                 resize(e.data.interactive ? 1100000 : quality.current.pixels);
             interactive = !!e.data.interactive;
-            controls.enabled = interactive;
+            if (!interactive) pendingZoom = 0;
+            if (controls) controls.enabled = interactive;
             if (interactive && loadDetail) {
                 const load = loadDetail;
                 loadDetail = undefined;
@@ -72,9 +84,16 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
             }
             if (changed) schedule();
         } else if (interactive && e.data?.type === "earth-background-command") {
-            if (e.data.command === "reset") reset();
-            if (e.data.command === "zoom-in") controls.setZoomLevel(map.zoomLevel + 1);
-            if (e.data.command === "zoom-out") controls.setZoomLevel(map.zoomLevel - 1);
+            if (e.data.command === "reset") {
+                pendingZoom = 0;
+                stopFlight();
+                return reset();
+            }
+            const zoom = e.data.command === "zoom-in" ? 1 : e.data.command === "zoom-out" ? -1 : 0;
+            if (!zoom) return;
+            stopFlight();
+            if (controls) controls.setZoomLevel(map.zoomLevel + zoom);
+            else pendingZoom = Math.max(1 - map.zoomLevel, pendingZoom + zoom);
         }
     };
     const key = (e: KeyboardEvent) => {
@@ -86,7 +105,7 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
     };
     const hide = () => { cached = true; schedule(); };
     const show = () => { cached = false; schedule(); };
-    controls.enabled = false;
+    if (controls) controls.enabled = false;
     addEventListener("pagehide", hide);
     addEventListener("pageshow", show);
     addEventListener("message", message);
@@ -101,4 +120,9 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
         document.removeEventListener("visibilitychange", schedule);
     });
     notify("earth-background-loaded");
+    return (navigation: MapControls) => {
+        controls = navigation;
+        controls.enabled = interactive;
+        if (interactive && pendingZoom) controls.setZoomLevel(map.zoomLevel + pendingZoom);
+    };
 }

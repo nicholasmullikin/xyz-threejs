@@ -17,14 +17,20 @@ Attach once before adding the terrain source. The package owns the tile preparat
 
 The `/decoder` entry registers the building worker and exports the terrain decoder service. The example starts it with its survey blending policy. The `/orbital` entry supplies the lightweight orbital bundle. The blog uses the full viewer with `backdrop=1`.
 
-For a fast orbital start, import only `createEarthMap` and `beginOrbit` from
-`@xyzmaps/harp-earth/startup` in the entry chunk. Call `beginOrbit(map, token, backdrop)`
-after setting the camera. This draws the globe and sky without terrain workers.
-Dynamically import the module using the main package when detail is needed, then
-pass the returned orbit as the final argument of `attachEarth` on the same map.
-This transfers the surface, lighting and profiler once. Disposing the map releases
-them before or after transfer. See the Earth example's `main.ts` and `detail.ts`.
-For a ground-level link, attach directly so the camera can use real elevation.
+For the smallest entry, import `createOrbitView` and `beginOrbit` from
+`@xyzmaps/harp-earth/orbit`. Set the camera on `const view = createOrbitView(canvas)`
+with `view.lookAt({ target, distance, heading, tilt })`. Then call
+`const orbit = beginOrbit(view, token, backdrop)` and drive frames with `view.renderSync()`.
+The orbital viewer draws the same sky, surface and clouds before the map engine loads.
+
+When navigation is needed, dynamically import `createEarthMap` from
+`@xyzmaps/harp-earth/startup`. Call `const map = createEarthMap(canvas, backdrop, view)`
+once to transfer ownership of the renderer, scene and camera to MapView. Pass
+`orbit` as the last argument of `attachEarth` to reuse the same textures and profiler.
+Dispose the view or the adopting map on teardown. A viewer that starts with MapView
+can still call `beginOrbit(map, token, backdrop)` directly. For ground-level links
+attach the terrain immediately so the camera can use real elevation. See the
+example's `main.ts`, `navigation.ts` and `detail.ts` for the loading sequence.
 
 Imagery selects texture pages by projected coverage with a separate request queue and cache. Terrain chooses geometry from its own tile budget. See the [single-dataset viewer](../harp-examples/src/terrain-only/main.ts) for terrain without this package.
 

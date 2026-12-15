@@ -1,12 +1,11 @@
-// Inlined into the entry document. Draw the opening sphere once by projecting
-// visible surface normals into the same longitude/latitude UVs as earthUv().
-function drawOpeningSphere(surface, atlas) {
+// Inlined into the host page and the iframe, ahead of both bundles.
+function drawOpeningSphere(surface, atlas, openingPose) {
     if (!surface) return;
     const hostCanvas = surface.tagName === "CANVAS";
-    const canvas = hostCanvas ? surface : document.createElement("canvas");
-    const size = hostCanvas ? canvas.width : Math.min(224, Math.max(32, Math.ceil(.55 * Math.min(innerWidth, innerHeight))));
+    let canvas = hostCanvas ? surface : document.createElement("canvas");
+    const size = 224;
     canvas.width = canvas.height = size;
-    const ctx = canvas.getContext("2d");
+    let ctx = canvas.getContext("2d");
     if (!ctx) return;
     const width = atlas.rows[0].length, height = atlas.rows.length;
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -36,60 +35,116 @@ function drawOpeningSphere(surface, atlas) {
     const declination = 23.44 * radians * Math.sin(2 * Math.PI * (day - 80) / 365.25);
     const sun = params.get("sun");
     const hour = Number(sun);
-    const angle = sun !== null && Number.isFinite(hour) && hour >= 0 && hour <= 24
-        ? ((hour - 12) * 15 + longitude / radians + 112.15) * radians
-        : -Math.acos(Math.max(-1, Math.min(1, -Math.tan(latitude) * Math.tan(declination))));
-    const midday = Math.cos(declination) * Math.cos(angle);
-    const lightEast = -Math.cos(declination) * Math.sin(angle);
-    const lightNorth = cosLat * Math.sin(declination) - sinLat * midday;
-    const lightUp = sinLat * Math.sin(declination) + cosLat * midday;
-
-    const sky = [112, 174, 246];
+    const fixedSun = sun !== null && Number.isFinite(hour) && hour >= 0 && hour <= 24;
+    const sunrise = -Math.acos(Math.max(-1, Math.min(1, -Math.tan(latitude) * Math.tan(declination))));
+    // Fit to the first orbital shader frame before high-resolution maps arrive.
+    const sky = [41, 84, 145], transmission = [.65, .40, .28], limb = [217, 246, 265];
     const frame = ctx.createImageData(size, size);
-    const slope = .55 * Math.tan(20 * radians) * Math.min(1, innerWidth / Math.max(1, innerHeight));
-    const eye = Math.sqrt(1 + 1 / (slope * slope));
-    for (let y = 0; y < size; y++) {
-        const ny = 1 - 2 * (y + .5) / size;
-        for (let x = 0; x < size; x++) {
-            const nx = 2 * (x + .5) / size - 1;
-            const radius2 = nx * nx + ny * ny;
-            if (radius2 >= 1) continue;
-            // Intersect the camera ray with the unit sphere. The discriminant
-            // simplifies to 1-r² when the edge of the disk is the tangent ray.
-            const depth = (eye - Math.sqrt(1 - radius2)) / (1 + slope * slope * radius2);
-            const east = nx * slope * depth, north = ny * slope * depth, up = eye - depth;
-            const u = (longitude + Math.atan2(east, up * cosLat - north * sinLat)) / (2 * Math.PI) + .5;
-            const v = Math.asin(Math.max(-1, Math.min(1, up * sinLat + north * cosLat))) / Math.PI + .5;
-            const tx = (u - Math.floor(u)) * width - .5;
-            const ty = Math.max(0, Math.min(height - 1, v * height - .5));
-            const left = Math.floor(tx), bottom = Math.floor(ty);
-            const a = 3 * (bottom * width + (left + width) % width);
-            const b = 3 * (bottom * width + (left + 1) % width);
-            const next = bottom < height - 1 ? width * 3 : 0;
-            const fx = tx - left, fy = ty - bottom;
-            const direct = east * lightEast + north * lightNorth + up * lightUp;
-            // Approximate daylight airlight over the dark Blue Marble ocean.
-            // The live atmosphere replaces this broad limb tint on first draw.
-            const day = Math.sqrt(Math.max(0, direct));
-            const light = .17 + .83 * day;
-            const haze = day * (.45 + .25 * (1 - up));
-            const pixel = 4 * (y * size + x);
-            for (let c = 0; c < 3; c++) {
-                const lo = texels[a+c] * (1-fx) + texels[b+c] * fx;
-                const hi = texels[a+next+c] * (1-fx) + texels[b+next+c] * fx;
-                const surfaceColor = light * (lo * (1-fy) + hi * fy);
-                frame.data[pixel+c] = surfaceColor + haze * (sky[c] - surfaceColor);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    // Only the host of this iframe can hand over an opening flight.
+    const previous = frameElement?.parentElement?.querySelector("canvas[data-earth-opening]");
+    let elapsed = hasTarget ? 0 : Number(previous?.dataset.flightMs) || 0;
+
+    function paint() {
+        // The host can reserve space for navigation above the iframe.
+        const w = canvas.parentElement.clientWidth || innerWidth;
+        const h = canvas.parentElement.clientHeight || innerHeight;
+        const { distance: d, tilt, eased, halfView } = openingPose(elapsed, w / Math.max(1, h));
+        const pixels = Math.min(w, h) / (2 * halfView);
+        const angle = fixedSun ? ((hour - 12) * 15 + longitude / radians + 112.15) * radians
+            : sunrise * (1 - eased);
+        const midday = Math.cos(declination) * Math.cos(angle);
+        const lightEast = -Math.cos(declination) * Math.sin(angle);
+        const lightNorth = cosLat * Math.sin(declination) - sinLat * midday;
+        const lightUp = sinLat * Math.sin(declination) + cosLat * midday;
+        // Project the tilted sphere's tangent ellipse. A tight canvas keeps the
+        // same pixel budget as the sphere grows and its center moves downward.
+        const c = Math.cos(tilt), s = Math.sin(tilt);
+        const k = d * (d + 2 * c);
+        const radius = Math.sqrt(k) / (k - s * s);
+        const center = -(d + c) * s / (k - s * s);
+        const scale = 2 * radius * pixels / (.55 * Math.min(innerWidth, innerHeight));
+        canvas.style.transform = `translateY(${-center * pixels}px) scale(${scale})`;
+        canvas.dataset.flightMs = String(elapsed);
+        for (let y = 0; y < size; y++) {
+            const q = center + (1 - 2 * (y + .5) / size) * radius;
+            const dot = d + c - q * s;
+            // East and west pixels share the ray depth, latitude and air mass.
+            for (let x = size / 2; x < size; x++) {
+                const p = (2 * (x + .5) / size - 1) * radius;
+                const ray2 = 1 + p * p + q * q;
+                const disc = dot * dot - k * ray2;
+                const right = 4 * (y * size + x), left = 4 * (y * size + size - 1 - x);
+                // The discriminant falls by roughly 4 / size per pixel at the rim.
+                const coverage = .5 + disc * size / 4;
+                if (coverage <= 0) {
+                    frame.data[right+3] = frame.data[left+3] = 0;
+                    continue;
+                }
+                const incidence = Math.sqrt(Math.max(0, disc));
+                const depth = (dot - incidence) / ray2;
+                const east = p * depth;
+                const north = (s + c * q) * depth - s * d;
+                const up = 1 + c * d - (c - s * q) * depth;
+                const delta = Math.atan2(east, up * cosLat - north * sinLat);
+                const v = Math.asin(Math.max(-1, Math.min(1, up * sinLat + north * cosLat))) / Math.PI + .5;
+                const ty = Math.max(0, Math.min(height - 1, v * height - .5));
+                const row = Math.floor(ty), fy = ty - row;
+                const next = row < height - 1 ? width * 3 : 0;
+                const axial = north * lightNorth + up * lightUp;
+                const rim = .70 * (1 - incidence) * (1 - incidence) + Math.max(0, .24 - 1.2 * incidence);
+                for (let sign = 1; sign >= -1; sign -= 2) {
+                    const pixel = sign === 1 ? right : left;
+                    const u = (longitude + sign * delta) / (2 * Math.PI) + .5;
+                    const tx = (u - Math.floor(u)) * width - .5;
+                    const col = Math.floor(tx), fx = tx - col;
+                    const a = 3 * (row * width + (col + width) % width);
+                    const b = 3 * (row * width + (col + 1) % width);
+                    const direct = axial + sign * east * lightEast;
+                    const day = Math.min(1, Math.max(0, (direct + .11) / .27));
+                    const haze = .68 + .48 * Math.max(0, direct);
+                    for (let ch = 0; ch < 3; ch++) {
+                        const lo = texels[a+ch] * (1-fx) + texels[b+ch] * fx;
+                        const hi = texels[a+next+ch] * (1-fx) + texels[b+next+ch] * fx;
+                        const color = lo * (1-fy) + hi * fy;
+                        const lit = color * transmission[ch] + haze * sky[ch];
+                        frame.data[pixel+ch] = .04 * color + day * (lit + rim * (limb[ch] - lit));
+                    }
+                    frame.data[pixel+3] = 255 * coverage;
+                }
             }
-            frame.data[pixel+3] = 255;
         }
+        ctx.putImageData(frame, 0, 0);
     }
-    ctx.putImageData(frame, 0, 0);
+    if (!hostCanvas) {
+        canvas.style.cssText = "display:block;width:55vmin;height:55vmin";
+        surface.style.cssText += ";display:grid;place-items:center;background:black;overflow:hidden";
+        surface.appendChild(canvas);
+    }
+    paint();
     performance.mark("earth-opening-sphere");
-    if (hostCanvas) return;
-    canvas.style.cssText = "display:block;width:55vmin;height:55vmin";
-    surface.style.cssText += ";display:grid;place-items:center;background:black";
-    surface.appendChild(canvas);
     if (parent !== window && params.get("backdrop") === "1")
         parent.postMessage({ type: "earth-background-preview" }, location.origin);
+
+    if (hasTarget || reduced.matches) return;
+    let last = performance.now();
+    function tick(now) {
+        if (hostCanvas && !canvas.isConnected) {
+            canvas = document.querySelector("canvas[data-earth-opening]");
+            ctx = canvas?.getContext("2d");
+        }
+        if (!ctx || !canvas.isConnected || canvas.dataset.flightDone || reduced.matches ||
+            canvas.closest('[data-earth-starting="false"]')) return;
+        if (document.hidden) last = now;
+        if (now - last >= 65) {
+            // Ease toward mid-flight if WebGL stalls. Leave the close approach
+            // to the live renderer and never count time spent in another tab.
+            elapsed += Math.min(now - last, 100) * Math.min(1, (2400 - elapsed) / 950);
+            last = now;
+            paint();
+        }
+        if (elapsed < 2370) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
 }
 module.exports = { drawOpeningSphere };

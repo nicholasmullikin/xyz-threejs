@@ -1,10 +1,12 @@
+import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
 import * as THREE from "@xyzmaps/harp-earth/three";
 import type { EarthRuntime } from "@xyzmaps/harp-earth";
-import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
-import { MapControls, MapControlsUI } from "@xyzmaps/harp-map-controls";
+import type { MapView } from "@xyzmaps/harp-mapview";
+import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
+import { attachBackdrop } from "./demo-backdrop";
 import {
-    beginOrbit, cameraPose, createEarthMap, softwarePixelRatio, softwareRasterizer
-} from "@xyzmaps/harp-earth/startup";
+    beginOrbit, cameraPose, createOrbitView, softwarePixelRatio, softwareRasterizer
+} from "@xyzmaps/harp-earth/orbit";
 import { openingFlight } from "./opening-flight";
 
 export async function main() {
@@ -12,7 +14,10 @@ export async function main() {
     const pose = cameraPose(params.get("view"));
     const backdrop = parent !== window && params.get("backdrop") === "1";
     const canvas = document.getElementById("mapCanvas") as HTMLCanvasElement;
-    const map: MapView & { earth?: EarthRuntime } = createEarthMap(canvas, backdrop);
+    const navigation = () => import(/* webpackChunkName: "earth-map" */ "./navigation");
+    const initial = pose ? await navigation() : undefined;
+    let active: (MapView & { earth?: EarthRuntime }) | undefined = initial?.createEarthMap(canvas, backdrop);
+    const map = active ?? createOrbitView(canvas);
     if (backdrop) {
         const style = document.createElement("style");
         style.textContent = "body > :not(#mapCanvas):not(#earth-start){display:none!important}";
@@ -26,25 +31,21 @@ export async function main() {
     const closeOpening = pose && pose.distance < 2200;
     if (closeOpening) map.canvas.style.opacity = "0";
     const orbit = !pose ? beginOrbit(map, token, backdrop) : undefined;
-    const setSunHour = (hour: number) => (map.earth ?? orbit)?.setSunHour(hour);
+    const setSunHour = (hour: number) => (active?.earth ?? orbit)?.setSunHour(hour);
     if (flight) setSunHour(fixedSun ? Number(sun) : flight.initialHour);
+    const controls = active && initial?.navigation(active);
+    let setControls: ReturnType<typeof attachBackdrop> | undefined;
     const load = async () => {
-        const { addDetail } = await import(/* webpackChunkName: "earth-detail" */ "./detail");
-        await addDetail(map, params, token, orbit, backdrop);
+        const module = initial ?? await navigation();
+        if (map.disposed) return;
+        if (map instanceof OrbitView) {
+            active = module.createEarthMap(canvas, backdrop, map);
+            const navigationControls = module.navigation(active);
+            setControls?.(navigationControls);
+        }
+        const { addDetail } = await module.detail();
+        if (active && !map.disposed) await addDetail(active, params, token, orbit, backdrop);
     };
-    const controls = new MapControls(map, false);
-    controls.maxTiltAngle = 89;
-    controls.continuousWheelZoom = true;
-    controls.zoomLevelDeltaOnMouseWheel = 0.32;
-    controls.zoomInertiaDampingDuration = 0.15;
-    const ui = new MapControlsUI(controls);
-    ui.domElement.id = "earth-navigation";
-    const navigationLabels = ["Zoom in", "Zoom out", "Reset north", "Toggle tilt"];
-    ui.domElement.querySelectorAll("button").forEach((button, index) => {
-        button.setAttribute("aria-label", navigationLabels[index]);
-        button.title = navigationLabels[index];
-    });
-    map.canvas.parentElement!.appendChild(ui.domElement);
     let software = softwareRasterizer(map.renderer.getContext());
     let pixels = 1100000;
     const resize = () => {
@@ -74,28 +75,28 @@ export async function main() {
         removeEventListener("pagehide", pagehide);
         removeEventListener("pageshow", pageshow);
         flight?.stop();
-        controls.dispose();
-        ui.domElement.remove();
     });
     const deferred = backdrop && !!orbit;
-    const detail = deferred ? undefined : load();
+    const detail = deferred ? undefined : load().catch(error => {
+        map.dispose();
+        throw error;
+    });
     // Shared camera links need the real terrain before the first reveal.
     if (pose) {
         await detail;
         if (map.disposed) return;
         map.lookAt(pose);
-        if (closeOpening) require("./opening-ground").revealGround(map, map.getDataSourceByName("terrain"), pose);
+        if (closeOpening) require("./opening-ground").revealGround(map, active!.getDataSourceByName("terrain"), pose);
     }
     if (!backdrop) flight?.play(setSunHour);
     if (backdrop) {
-        require("./demo-backdrop").attachBackdrop(map, controls, () => {
+        setControls = attachBackdrop(map, controls, () => flight?.stop(), () => {
             if (pose) map.lookAt(pose);
             else {
-                flight?.stop();
                 flight = openingFlight(map, fixedSun);
                 if (!fixedSun) setSunHour(flight.initialHour);
             }
-        }, (delta: number) => flight?.advance(delta, setSunHour), (map.earth ?? orbit)!.performance,
+        }, (delta: number) => flight?.advance(delta, setSunHour), (active?.earth ?? orbit)!.performance,
         (budget: number) => {
             pixels = Math.min(1100000, budget);
             resize();
@@ -111,8 +112,16 @@ export async function main() {
         map.addEventListener(MapViewEventNames.AfterRender, reveal);
         map.update();
     }
+    if (!backdrop && orbit) {
+        const draw = () => {
+            if (active || map.disposed) return;
+            map.renderSync();
+            requestAnimationFrame(draw);
+        };
+        draw();
+    }
     if (detail) await detail;
     if (map.disposed) return;
-    window.dispatchEvent(new CustomEvent("earth-ready", { detail: { map, THREE, performance: (map.earth ?? orbit)?.performance } }));
-    return map;
+    window.dispatchEvent(new CustomEvent("earth-ready", { detail: { get map() { return active ?? map; }, THREE, performance: (active?.earth ?? orbit)?.performance } }));
+    return active ?? map;
 }

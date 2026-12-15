@@ -221,18 +221,22 @@ webpack(configs, (error, stats) => {
             .replace("Interactive Earth", title);
         const scriptTag = '<script defer src="rendering_globe-atmosphere_bundle.js"></script>';
         if (entry === "rendering_globe-atmosphere_bundle") {
+            const engine = browser.getAssets().find(asset => /^earth-map\.[a-f0-9]{12}\.js$/.test(asset.name));
+            if (!engine) throw Error("Missing lazy Earth map engine");
             const surface = require(path.join(source, "resources/opening-surface.json")).background;
             const { drawOpeningSphere } = require(path.join(source, "opening-sphere.js"));
+            const { openingPose } = require(path.join(source, "opening-pose.js"));
             const atlas = require(path.join(earth, "src/surface-preview.json"));
             // Hosts can paint the same first frame before their app hydrates.
             fs.writeFileSync(path.join(destination, "resources/earth/opening-preview.js"),
-                `(${drawOpeningSphere})(document.querySelector("canvas[data-earth-opening]"), ${JSON.stringify(atlas)});\n`);
+                `(${drawOpeningSphere})(document.querySelector("canvas[data-earth-opening]"), ${JSON.stringify(atlas)}, ${openingPose});\n`);
             // Keep the entry scripts inert until the browser has painted the
             // opening silhouette. Fetch both together, execute in source order.
             page = page.replace(scriptTag, "")
                 .replace("</body>", `<div id="earth-start" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:${surface}"></div>
 <template id="earth-entries">${scripts}</template>
 <script>
+(${drawOpeningSphere})(document.getElementById("earth-start"), ${JSON.stringify(atlas)}, ${openingPose});
 requestAnimationFrame(() => requestAnimationFrame(() => {
     for (const entry of document.querySelector("#earth-entries").content.querySelectorAll("script")) {
         const script = document.createElement("script");
@@ -247,7 +251,14 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         };
         document.head.appendChild(script);
     }
-    (${drawOpeningSphere})(document.getElementById("earth-start"), ${JSON.stringify(atlas)});
+    const query = new URLSearchParams(location.search);
+    if (parent === window || query.get("backdrop") !== "1" || query.has("view")) {
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "script";
+        link.href = "${engine.name}";
+        document.head.appendChild(link);
+    }
 }));
 </script></body>`);
         } else {
