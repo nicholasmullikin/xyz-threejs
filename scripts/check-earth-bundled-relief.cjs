@@ -1,4 +1,4 @@
-// Exercise the last-resort, site-owned DEM with both external elevation services unavailable.
+// Exercise the last-resort, bundled DEM with both external elevation services unavailable.
 const assert = require("node:assert/strict")
 const { chromium, firefox } = require("playwright")
 const {

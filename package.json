@@ -47,7 +47,7 @@
         "format": "prettier --write \"@xyzmaps/*/lib/**/*.ts\" \"@xyzmaps/*/src/**/*.ts\" \"www/src/**/*.ts\"",
         "format:check": "prettier --check \"@xyzmaps/*/lib/**/*.ts\" \"@xyzmaps/*/src/**/*.ts\" \"www/src/**/*.ts\"",
         "build:earth": "node scripts/build-earth.cjs",
-        "test:maps": "node --test scripts/test-*.cjs && node scripts/test-maps.cjs",
+        "test:maps": "node --test scripts/test-*.cjs && node scripts/run-webpack-tests.cjs",
         "typecheck:earth": "tsc --project @xyzmaps/harp-examples/tsconfig.earth.json --noEmit",
         "lint:earth": "node scripts/lint-earth-source.cjs",
         "verify:earth": "node scripts/verify-earth-source.cjs",
