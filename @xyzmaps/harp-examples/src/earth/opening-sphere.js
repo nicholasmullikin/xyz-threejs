@@ -1,11 +1,11 @@
 // Inlined into the host page and the iframe, ahead of both bundles.
-function drawOpeningSphere(surface, atlas, openingPose) {
+function drawOpeningSphere(surface, atlas, openingPose, cameraPose) {
     if (!surface) return;
     const hostCanvas = surface.tagName === "CANVAS";
-    let canvas = hostCanvas ? surface : document.createElement("canvas");
+    const canvas = hostCanvas ? surface : document.createElement("canvas");
     const size = 224;
     canvas.width = canvas.height = size;
-    let ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const width = atlas.rows[0].length, height = atlas.rows.length;
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -22,12 +22,10 @@ function drawOpeningSphere(surface, atlas, openingPose) {
     }
 
     const params = new URLSearchParams(location.search);
-    const view = (params.get("view") || "").split(",").map(Number);
-    const hasTarget = view.length === 6 && view.every(Number.isFinite)
-        && Math.abs(view[0]) <= 85 && Math.abs(view[1]) <= 180;
+    const target = cameraPose(params.get("view"))?.target;
     const radians = Math.PI / 180;
-    const latitude = (hasTarget ? view[0] : 38.5) * radians;
-    const longitude = (hasTarget ? view[1] : -98.5) * radians;
+    const latitude = (target?.latitude ?? 38.5) * radians;
+    const longitude = (target?.longitude ?? -98.5) * radians;
     const sinLat = Math.sin(latitude), cosLat = Math.cos(latitude);
     // Local east/north/up sun vector. The opening flight begins at sunrise.
     const now = new Date();
@@ -42,8 +40,8 @@ function drawOpeningSphere(surface, atlas, openingPose) {
     const frame = ctx.createImageData(size, size);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     // Only the host of this iframe can hand over an opening flight.
-    const previous = frameElement?.parentElement?.querySelector("canvas[data-earth-opening]");
-    let elapsed = hasTarget ? 0 : Number(previous?.dataset.flightMs) || 0;
+    const previous = hostCanvas ? canvas : frameElement?.parentElement?.querySelector("canvas[data-earth-opening]");
+    let elapsed = target ? 0 : Number(previous?.dataset.flightMs) || 0;
 
     function paint() {
         // The host can reserve space for navigation above the iframe.
@@ -123,18 +121,34 @@ function drawOpeningSphere(surface, atlas, openingPose) {
     }
     paint();
     performance.mark("earth-opening-sphere");
-    if (parent !== window && params.get("backdrop") === "1")
-        parent.postMessage({ type: "earth-background-preview" }, location.origin);
+    const backdrop = parent !== window && params.get("backdrop") === "1";
+    if (backdrop) parent.postMessage({ type: "earth-background-preview" }, location.origin);
+    if (target || reduced.matches) return;
 
-    if (hasTarget || reduced.matches) return;
     let last = performance.now();
-    function tick(now) {
-        if (hostCanvas && !canvas.isConnected) {
-            canvas = document.querySelector("canvas[data-earth-opening]");
-            ctx = canvas?.getContext("2d");
+    let frameId = 0;
+    function message(event) {
+        if (event.source !== parent || event.origin !== location.origin ||
+            event.data?.type !== "earth-background-active") return;
+        if (!event.data.active) {
+            cancelAnimationFrame(frameId);
+            frameId = 0;
+        } else if (!frameId) {
+            last = performance.now();
+            frameId = requestAnimationFrame(tick);
         }
-        if (!ctx || !canvas.isConnected || canvas.dataset.flightDone || reduced.matches ||
-            canvas.closest('[data-earth-starting="false"]')) return;
+    }
+    function stop() {
+        cancelAnimationFrame(frameId);
+        window.removeEventListener("message", message);
+        canvas.removeEventListener("flightend", stop);
+    }
+    function tick(now) {
+        if (!canvas.isConnected || canvas.dataset.flightDone || reduced.matches ||
+            canvas.closest('[data-earth-starting="false"]')) {
+            stop();
+            return;
+        }
         if (document.hidden) last = now;
         if (now - last >= 65) {
             // Ease toward mid-flight if WebGL stalls. Leave the close approach
@@ -143,8 +157,15 @@ function drawOpeningSphere(surface, atlas, openingPose) {
             last = now;
             paint();
         }
-        if (elapsed < 2370) requestAnimationFrame(tick);
+        if (elapsed < 2370) frameId = requestAnimationFrame(tick);
+        else {
+            canvas.dataset.flightDone = "true";
+            stop();
+        }
     }
-    requestAnimationFrame(tick);
+    if (backdrop) {
+        window.addEventListener("message", message);
+        canvas.addEventListener("flightend", stop);
+    } else frameId = requestAnimationFrame(tick);
 }
 module.exports = { drawOpeningSphere };

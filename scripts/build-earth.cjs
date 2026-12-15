@@ -227,16 +227,18 @@ webpack(configs, (error, stats) => {
             const { drawOpeningSphere } = require(path.join(source, "opening-sphere.js"));
             const { openingPose } = require(path.join(source, "opening-pose.js"));
             const atlas = require(path.join(earth, "src/surface-preview.json"));
-            // Hosts can paint the same first frame before their app hydrates.
+            const { cameraPose } = require(path.join(earth, "src/share-view.js"));
+            const draw = `(${drawOpeningSphere})(surface, ${JSON.stringify(atlas)}, ${openingPose}, ${cameraPose})`;
             fs.writeFileSync(path.join(destination, "resources/earth/opening-preview.js"),
-                `(${drawOpeningSphere})(document.querySelector("canvas[data-earth-opening]"), ${JSON.stringify(atlas)}, ${openingPose});\n`);
+                `window.drawEarthOpening = surface => ${draw};\n`);
             // Keep the entry scripts inert until the browser has painted the
             // opening silhouette. Fetch both together, execute in source order.
             page = page.replace(scriptTag, "")
                 .replace("</body>", `<div id="earth-start" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:${surface}"></div>
 <template id="earth-entries">${scripts}</template>
 <script>
-(${drawOpeningSphere})(document.getElementById("earth-start"), ${JSON.stringify(atlas)}, ${openingPose});
+const surface = document.getElementById("earth-start");
+${draw};
 requestAnimationFrame(() => requestAnimationFrame(() => {
     for (const entry of document.querySelector("#earth-entries").content.querySelectorAll("script")) {
         const script = document.createElement("script");

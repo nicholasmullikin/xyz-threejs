@@ -120,8 +120,10 @@ export function attachBackdrop(map: MapView | OrbitView, controls: MapControls |
         document.removeEventListener("visibilitychange", schedule);
     });
     notify("earth-background-loaded");
+    if (controls) notify("earth-navigation-ready");
     return (navigation: MapControls) => {
         controls = navigation;
+        notify("earth-navigation-ready");
         controls.enabled = interactive;
         if (interactive && pendingZoom) controls.setZoomLevel(map.zoomLevel + pendingZoom);
     };

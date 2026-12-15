@@ -19,7 +19,10 @@ export function openingFlight(map: FlightView, fixedSun: boolean) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const preview = document.querySelector<HTMLCanvasElement>("#earth-start canvas");
     let elapsed = Number(preview?.dataset.flightMs) || 0;
-    if (preview) preview.dataset.flightDone = "true";
+    if (preview) {
+        preview.dataset.flightDone = "true";
+        preview.dispatchEvent(new Event("flightend"));
+    }
     let frame = 0, cancelled = false;
     function position() {
         const { distance, tilt, eased } = openingPose(reduced.matches ? Infinity : elapsed,
@@ -44,9 +47,13 @@ export function openingFlight(map: FlightView, fixedSun: boolean) {
         return !cancelled;
     }
     const initialHour = sunHour(position());
-    for (const type of inputs) window.addEventListener(type, stop, { capture: true, passive: true });
+    function enableInput() {
+        if (cancelled) return;
+        for (const type of inputs) window.addEventListener(type, stop, { capture: true, passive: true });
+    }
     return {
         stop,
+        enableInput,
         advance,
         initialHour,
         play(setSunHour: (hour: number) => void) {

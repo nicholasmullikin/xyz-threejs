@@ -41,6 +41,7 @@ export async function main() {
         if (map instanceof OrbitView) {
             active = module.createEarthMap(canvas, backdrop, map);
             const navigationControls = module.navigation(active);
+            flight?.enableInput();
             setControls?.(navigationControls);
         }
         const { addDetail } = await module.detail();
@@ -94,6 +95,7 @@ export async function main() {
             if (pose) map.lookAt(pose);
             else {
                 flight = openingFlight(map, fixedSun);
+                if (active) flight.enableInput();
                 if (!fixedSun) setSunHour(flight.initialHour);
             }
         }, (delta: number) => flight?.advance(delta, setSunHour), (active?.earth ?? orbit)!.performance,
