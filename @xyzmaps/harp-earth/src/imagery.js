@@ -40,7 +40,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
     const readmission = createReadmission(cacheBytes, cacheLimit, FADE_MS);
     let admissionDeadline = Infinity;
     const liveMaterials = new Set();
-    const loader = require("./textures").createTextureLoader(THREE);
+    const loader = options.initialSurface?.loader ?? require("./textures").createTextureLoader(THREE);
     const compressedPages = options.compressedPages ? require("./compressed-pages").createCompressedPages(THREE, map, options.compressedPages) : undefined;
     let measuredPageBytes = 1398100;
     const openPageBytes = openSource && estimatedBytes({
@@ -157,17 +157,13 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         THREE.RGBAFormat
     );
     neutral.needsUpdate = true;
-    const globalSurface = require("./global-surface").createGlobalSurface(
-        THREE,
-        loader,
-        map,
-        token,
-        options,
-        () => {
-            revision++;
-            map.update();
-        }
-    );
+    const changed = () => {
+        revision++;
+        map.update();
+    };
+    const globalSurface = options.initialSurface?.surface ??
+        require("./global-surface").createGlobalSurface(THREE, loader, map, token, options, changed);
+    if (options.initialSurface) globalSurface.setChanged(changed);
     const { base } = globalSurface;
     const oceanRelief =
         !options.orbital && sky.uniforms.oceanReliefWeight
@@ -786,12 +782,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         stats.providerStatus = provider?.reason || "ready";
         globalSurface.update(map.zoomLevel, mode === "a" && provider?.reason === "authentication");
         if (globe) globe.material.uniforms.earthMap.value = overview();
-        else {
-            sky.uniforms.fallbackSurface.value = overview();
-            sky.uniforms.fallbackLights.value = environment.uniforms.nightMap.value;
-            sky.uniforms.fallbackLightStrength.value = environment.uniforms.lightsEnabled.value;
-            sky.uniforms.fallbackRegionalNight.value = environment.uniforms.regionalNight.value;
-        }
+        else globalSurface.bind(sky, environment, overview());
         const entry = entries.find(e => e.dataSource === ds);
         if (!entry) return;
         const roadsActive = !!options.roads?.stats.active;

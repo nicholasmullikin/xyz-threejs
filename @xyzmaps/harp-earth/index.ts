@@ -1,10 +1,8 @@
 import * as THREE from "three";
-import { earthWorkerUrl } from "./src/worker-url";
-import { sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
-import { deviceBudgets } from "./src/device-budgets";
+export { createEarthMap, beginOrbit } from "./startup";
 import { EarthTerrainDataSource } from "./src/terrain-data-source";
-import { create, clipPlanes, EarthRuntime } from "./src/runtime";
+import { create, EarthRuntime } from "./src/runtime";
 import { createTerrainGeomorph } from "@xyzmaps/harp-terrain-datasource/geomorph/index.js";
 
 export { EarthTerrainDataSource, loadWorldTerrain, supportsWorldTerrain } from "./src/terrain-data-source";
@@ -17,29 +15,10 @@ export { sourceLevel as imageLevel } from "./src/imagery-provider";
 export type { EarthRuntime };
 
 export type EarthMap = MapView & { earth: EarthRuntime };
-export function createEarthMap(canvas: HTMLCanvasElement, backdrop = false): MapView {
-    const budget = deviceBudgets(navigator);
-    return new MapView({
-        canvas,
-        synchronousRendering: backdrop,
-        projection: sphereProjection,
-        theme: "resources/earth-theme.json",
-        decoderUrl: earthWorkerUrl("earth-decoder"),
-        clipPlanesEvaluator: clipPlanes(),
-        logarithmicDepthBuffer: true,
-        preferWebGL2: true,
-        sharpenDynamicRendering: true,
-        useTerrainFootprintLod: true,
-        addBackgroundDatasource: false,
-        enablePolarDataSource: false,
-        tileCacheSize: budget.terrainMiB,
-        maxVisibleDataSourceTiles: budget.visibleTiles
-    });
-}
-
 export function attachEarth(map: MapView, terrain: EarthTerrainDataSource, token: string,
-    createControls?: Parameters<typeof create>[4], reference?: Parameters<typeof create>[5]): EarthMap {
-    const earth = create(THREE, map, terrain, token, createControls, reference);
+    createControls?: Parameters<typeof create>[4], reference?: Parameters<typeof create>[5],
+    orbit?: Parameters<typeof create>[6]): EarthMap {
+    const earth = create(THREE, map, terrain, token, createControls, reference, orbit);
     const earthMap = map as EarthMap;
     earthMap.earth = earth;
     const reconcile = createTerrainGeomorph(THREE, map, terrain, map.maxVisibleDataSourceTiles <= 65 ? 80000 : 140000, {

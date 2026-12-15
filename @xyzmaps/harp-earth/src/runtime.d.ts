@@ -52,6 +52,7 @@ export function create(
         syncMode(mode: string): void;
         dispose(): void;
     },
-    reference?: { url: string; west: number; south: number; east: number; north: number }
+    reference?: { url: string; west: number; south: number; east: number; north: number },
+    orbit?: ReturnType<typeof import("../startup").beginOrbit>
 ): EarthRuntime;
 export function clipPlanes(): ClipPlanesEvaluator;

@@ -127,14 +127,21 @@ function createGlobalSurface(THREE, loader, map, token, options, changed) {
     else if (custom || !map.camera) select(4096, true);
     return {
         base,
+        bind(sky, environment, texture = base.texture) {
+            sky.uniforms.fallbackSurface.value = texture;
+            sky.uniforms.fallbackLights.value = environment.uniforms.nightMap.value;
+            sky.uniforms.fallbackLightStrength.value = environment.uniforms.lightsEnabled.value;
+            sky.uniforms.fallbackRegionalNight.value = environment.uniforms.regionalNight.value;
+        },
+        setChanged(callback) { changed = callback; },
         retry,
         get ready() {
             return displayed > 0;
         },
-        update(zoom, localOnly = false) {
+        update(zoom, localOnly = false, maxWidth = 4096) {
             if (disposed || custom) return;
             far = !streamed || localOnly || zoom < 6.5 ? true : zoom > 9 ? false : far;
-            select(far ? projectedTier(map, wanted) : 1024);
+            select(far ? Math.min(maxWidth, projectedTier(map, wanted)) : 1024);
         },
         dispose() {
             disposed = true;

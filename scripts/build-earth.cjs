@@ -221,6 +221,9 @@ webpack(configs, (error, stats) => {
             const surface = require(path.join(source, "resources/opening-surface.json")).background;
             const { drawOpeningSphere } = require(path.join(source, "opening-sphere.js"));
             const atlas = require(path.join(earth, "src/surface-preview.json"));
+            // Hosts can paint the same first frame before their app hydrates.
+            fs.writeFileSync(path.join(destination, "resources/earth/opening-preview.js"),
+                `(${drawOpeningSphere})(document.querySelector("canvas[data-earth-opening]"), ${JSON.stringify(atlas)});\n`);
             // Keep the entry scripts inert until the browser has painted the
             // opening silhouette. Fetch both together, execute in source order.
             page = page.replace(scriptTag, "")

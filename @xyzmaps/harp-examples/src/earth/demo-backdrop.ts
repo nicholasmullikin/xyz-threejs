@@ -1,11 +1,15 @@
 // The parent owns visibility. Keep the same map and camera through route changes.
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 import { MapControls } from "@xyzmaps/harp-map-controls";
+import { createQualityController } from "@xyzmaps/harp-earth/startup";
+import type { EarthRuntime } from "@xyzmaps/harp-earth";
 
 export function attachBackdrop(map: MapView, controls: MapControls, reset: () => void,
-    advance: (delta: number) => boolean | undefined) {
+    advance: (delta: number) => boolean | undefined, profiler: EarthRuntime["performance"],
+    resize: (pixels: number) => void, loadDetail?: () => Promise<void>) {
     let cached = false, active = false, interactive = false, ready = false, timer = 0;
     let rotating = true;
+    const quality = createQualityController();
     let orbit: {latitude: number; longitude: number; altitude: number; distance: number; tilt: number; heading: number} | undefined;
     let previousFrame: number | undefined;
     const notify = (type: string) => parent.postMessage({ type }, location.origin);
@@ -13,8 +17,9 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
         timer = 0;
         if (!active || cached || document.hidden || map.disposed) return;
         const start = performance.now();
-        const delta = previousFrame === undefined ? 0 : Math.min(100, start - previousFrame);
-        if (advance(delta) || interactive || !rotating) {
+        const delta = previousFrame === undefined ? 0 : Math.min(400, start - previousFrame);
+        const flying = advance(delta);
+        if (flying || interactive || !rotating) {
             orbit = undefined;
         } else {
             orbit ??= { latitude: map.target.latitude, longitude: map.target.longitude,
@@ -34,9 +39,13 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
             ready = true;
             notify("earth-background-ready");
         }
-        timer = window.setTimeout(tick, Math.max(0, 1000 / (interactive ? 30 : 15) - (performance.now() - start)));
+        if (!interactive && quality.observe({ now: start, cpuMs: performance.now() - start,
+            gpuMs: profiler.gpuFrameMs(), ready, active: false })) resize(quality.current.pixels);
+        const fps = interactive ? 30 : flying ? 15 : rotating ? quality.current.idleFps : 3;
+        timer = window.setTimeout(tick, Math.max(0, 1000 / fps - (performance.now() - start)));
     };
     const schedule = () => {
+        quality.suspend();
         previousFrame = undefined;
         clearTimeout(timer);
         if (active && !cached && !document.hidden) timer = window.setTimeout(tick, 0);
@@ -47,8 +56,20 @@ export function attachBackdrop(map: MapView, controls: MapControls, reset: () =>
             const changed = active !== !!e.data.active || interactive !== !!e.data.interactive;
             rotating = e.data.rotating !== false;
             active = !!e.data.active;
+            if (interactive !== !!e.data.interactive && quality.level)
+                resize(e.data.interactive ? 1100000 : quality.current.pixels);
             interactive = !!e.data.interactive;
             controls.enabled = interactive;
+            if (interactive && loadDetail) {
+                const load = loadDetail;
+                loadDetail = undefined;
+                load().catch(error => {
+                    if (!map.disposed) {
+                        console.error("Earth detail failed", error);
+                        notify("earth-background-failed");
+                    }
+                });
+            }
             if (changed) schedule();
         } else if (interactive && e.data?.type === "earth-background-command") {
             if (e.data.command === "reset") reset();

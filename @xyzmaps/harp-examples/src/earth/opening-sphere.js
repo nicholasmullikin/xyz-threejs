@@ -2,8 +2,9 @@
 // visible surface normals into the same longitude/latitude UVs as earthUv().
 function drawOpeningSphere(surface, atlas) {
     if (!surface) return;
-    const canvas = document.createElement("canvas");
-    const size = Math.min(224, Math.max(32, Math.ceil(.55 * Math.min(innerWidth, innerHeight))));
+    const hostCanvas = surface.tagName === "CANVAS";
+    const canvas = hostCanvas ? surface : document.createElement("canvas");
+    const size = hostCanvas ? canvas.width : Math.min(224, Math.max(32, Math.ceil(.55 * Math.min(innerWidth, innerHeight))));
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -83,10 +84,11 @@ function drawOpeningSphere(surface, atlas) {
         }
     }
     ctx.putImageData(frame, 0, 0);
+    performance.mark("earth-opening-sphere");
+    if (hostCanvas) return;
     canvas.style.cssText = "display:block;width:55vmin;height:55vmin";
     surface.style.cssText += ";display:grid;place-items:center;background:black";
     surface.appendChild(canvas);
-    performance.mark("earth-opening-sphere");
     if (parent !== window && params.get("backdrop") === "1")
         parent.postMessage({ type: "earth-background-preview" }, location.origin);
 }

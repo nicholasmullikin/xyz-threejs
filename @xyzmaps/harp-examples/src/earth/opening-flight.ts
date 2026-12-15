@@ -1,6 +1,6 @@
 import { MapView } from "@xyzmaps/harp-mapview";
 import { EarthConstants, GeoCoordinates } from "@xyzmaps/harp-geoutils";
-import { ephemeris, referenceLongitude, solarUtc } from "@xyzmaps/harp-earth";
+import { ephemeris, referenceLongitude, solarUtc } from "@xyzmaps/harp-earth/startup";
 
 const center = new GeoCoordinates(38.5, -98.5);
 const radians = Math.PI / 180;

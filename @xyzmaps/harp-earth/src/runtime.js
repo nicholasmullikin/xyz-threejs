@@ -1,12 +1,12 @@
-const { create: createAtmosphere } = require("./atmosphere");
-const { create: createEnvironment } = require("./environment");
+const { createPlanet } = require("./planet");
 const { create: createBuildings } = require("./buildings");
 const { createElevation } = require("./elevation");
 const { createImagery } = require("./imagery");
 const { clipPlanes } = require("./math");
 /** Coordinates source-owned subsystems. MapView owns tile geometry/material disposal. */
-function create(THREE, map, source, token, createControls, reference) {
-    const profiler = require("./performance").createProfiler(map);
+function create(THREE, map, source, token, createControls, reference, orbit) {
+    const planet = orbit ? orbit.takeOver(map) : createPlanet(THREE, map);
+    const { sky, environment, profiler, waterModel, waterDebug, orbitWater } = planet;
     const navigationQuality = require("./performance").createNavigationQuality(map, profiler);
     // The movement detector runs after tile preparation. Read the completed
     // frame here so a slow draw cannot expire the previous movement timer first.
@@ -14,19 +14,6 @@ function create(THREE, map, source, token, createControls, reference) {
     map.addEventListener("didrender", observeNavigation);
     const params = new URLSearchParams(location.search);
     const budget = require("./device-budgets").deviceBudgets(globalThis.navigator);
-    const requestedWater = params.get("reflection");
-    const waterDebug = requestedWater === "mask";
-    let waterModel = waterDebug ? "coastal" : requestedWater;
-    if (requestedWater === "auto") {
-        const caps = map.renderer.capabilities;
-        const conserve = globalThis.navigator?.connection?.saveData ||
-            require("./device-budgets").softwareRasterizer(map.renderer.getContext());
-        waterModel = conserve || caps.maxTextures < 16 ? "shared" :
-            !caps.isWebGL2 || budget.rasterMiB <= 48 || globalThis.matchMedia?.("(pointer: coarse)").matches ? "waves" : "coastal";
-    }
-    const orbitWater = ["waves","clouds","planar","coastal"].includes(waterModel) && map.renderer.capabilities.maxTextures >= 16;
-    const sky = createAtmosphere(THREE, map, { surfaceFallback: true, orbitWater }),
-        environment = createEnvironment(THREE, map, sky, { forecast: true });
     const cloudShadows = require("./cloud-shadow-cache").create(
         THREE,
         map,
@@ -65,6 +52,7 @@ function create(THREE, map, source, token, createControls, reference) {
         ? require("./deep-water").createDeepWater(THREE,map,sky,environment,cloudProbe,windScale,slopeGlint,waterDebug) : undefined;
     const imagery = createImagery(THREE, map, source, token, sky, environment, {
         reference,
+        initialSurface: orbit && planet,
         cacheBytes: budget.rasterMiB * 1024 * 1024,
         openImagery: new URLSearchParams(location.search).get("imagery"),
         compressedPages: new URLSearchParams(location.search).get("texture_cache"),
@@ -104,19 +92,15 @@ function create(THREE, map, source, token, createControls, reference) {
     let disposed = false,
         playing = false,
         mode = "a",
-        sunHour = 14,
+        sunHour = planet.getSunHour(),
         lastTime = performance.now(),
         controls;
     const sun = sky.uniforms.sunDirection.value;
-    const { solarUtc } = require("./ephemeris");
-    const today = new Date();
-    const midnight = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
     function setSunHour(hour) {
         if (disposed) return;
         sunHour = hour;
         controls?.updateSun(hour);
-        sky.setTime(solarUtc(midnight, hour));
-        map.update();
+        planet.setSunHour(hour);
     }
     const sharedHour = Number(params.get("sun"));
     const pose = require("./share-view").cameraPose(params.get("view"));
