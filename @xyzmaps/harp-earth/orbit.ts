@@ -22,11 +22,11 @@ export function createOrbitView(canvas: HTMLCanvasElement) {
 /** Start the global surface before detailed sources are available. attachEarth
  * takes over the same camera, lighting, textures and profiler on this MapView. */
 export function beginOrbit(map: MapView | OrbitView, token: string, backdrop = false) {
-    const planet = createPlanet(THREE, map, { orbitalCoverage: true, autonomousAnimation: !backdrop });
+    const planet = createPlanet(THREE, map, { orbitalCoverage: true, backdrop });
     const { sky, environment, profiler } = planet;
     const loader = createTextureLoader(THREE);
     const surface = createGlobalSurface(
-        THREE, loader, map, token, {}, () => map.update()
+        THREE, loader, map, token, { stageSurface: !backdrop }, () => map.update()
     );
     const update = () => {
         sky.update();
@@ -55,6 +55,7 @@ export function beginOrbit(map: MapView | OrbitView, token: string, backdrop = f
                 throw new Error("Expected an active orbit on this map");
             map.removeEventListener(MapViewEventNames.Dispose, dispose);
             target.prepareRenderTiles = undefined;
+            environment.loadCloudNoise();
             return { ...planet, loader, surface };
         }
     };

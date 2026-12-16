@@ -28,4 +28,29 @@ function screenVelocity(samples, previousClipFromEye, projection, aspect, millis
     speeds.sort((a, b) => a - b);
     return speeds[Math.floor(speeds.length * 0.6)];
 }
-module.exports = { screenVelocity };
+
+// During a fast descent the mesh can trail the camera by several levels.
+// One native parent near the center can cover many of the incoming meshes.
+function approachPage(samples, zoom, previousZoom, source) {
+    // One ordinary wheel tick advances at most 0.32 levels.
+    if (!(zoom >= 8 && zoom < 19 && zoom - previousZoom > 0.35)) return;
+    let center, nearest = 1;
+    for (const sample of samples) {
+        const d = sample.ndcX ** 2 + sample.ndcY ** 2;
+        if (d < nearest) {
+            nearest = d;
+            center = sample;
+        }
+    }
+    if (!center || source.isOpenOcean?.(center.tile.tileKey)) return;
+    // Slow transfers can span multiple zoom levels. Aim ahead at a stable target.
+    if (source.terrainHealth?.constrained) {
+        const z = Math.min(18, 2 * Math.ceil(zoom / 2));
+        const key = source.getTilingScheme().getTileKey(source.mapView.target, z);
+        if (key) return { z, x: key.column, y: key.row };
+    }
+    const z = Math.floor(zoom) - 1;
+    return { z, x: Math.floor(center.mx * 2 ** z), y: Math.floor(center.my * 2 ** z) };
+}
+
+module.exports = { screenVelocity, approachPage };

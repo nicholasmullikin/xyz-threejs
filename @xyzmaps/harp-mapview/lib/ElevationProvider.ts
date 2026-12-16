@@ -53,6 +53,9 @@ export interface ElevationProvider {
      */
     rayCast(x: number, y: number): THREE.Vector3 | undefined;
 
+    /** Optional surface altitude in meters to hold during a drag starting at CSS pixel (x, y). */
+    getPanAltitude?(x: number, y: number): number | undefined;
+
     /** Closest visible terrain on the camera center ray, if the provider supports mesh picking. */
     getCameraTarget?(camera: THREE.Camera): THREE.Vector3 | undefined;
 

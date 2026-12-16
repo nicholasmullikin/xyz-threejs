@@ -1,0 +1,16 @@
+<section id="arctic" class="still">
+<h2>A diagonal streak in the Arctic Ocean</h2>
+<p>Drag right to see the original wedge, then left to remove it. Switch to 88.5° N to see the same defect as a vertical line. Clouds are off throughout.</p>
+<label>View <select onchange="this.closest('section').querySelectorAll('img').forEach((img,i)=>img.src='/poles/'+this.value+(i?'-new':'-old')+'.png')">
+<option value="pole">North Pole · 30 km</option>
+<option value="edge">88.5° N · 110 km</option>
+<option value="turn">87° N · 40 km</option>
+<option value="outer">Arctic overview · 3,200 km</option>
+</select></label>
+<figure style="margin-top:1rem;--split:70%"><img src="/poles/pole-old.png" alt="Original Arctic surface"><img src="/poles/pole-new.png" alt="Arctic surface corrected before compression"></figure>
+<input type="range" value="70" aria-label="Reveal uncorrected ocean texture" oninput="this.previousElementSibling.style.setProperty('--split',this.value+'%')">
+<p>The bright strip was in the NASA Blue Marble source. The revised viewer uses textures prepared by interpolating across the damaged edge before WebP compression. The first latitude row uses one average color because all longitudes meet at the pole.</p>
+<details><summary>Measurements and alternatives</summary>
+<p>Across the northernmost 74 rows of the 4K texture, the largest red channel jump across the wrap fell from 123 to 9 on a 0–255 scale. The 4K file shrank by 328 bytes. The separate relief texture retains its original elevation channel.</p>
+<p>Recompressing the previous WebP grew the file by 13%. A browser patch avoided re-encoding but took extra work during upload. The selected approach starts from the original JPEG and adds no runtime work. Compression changes some pixels elsewhere. Outside the northern band the root mean square error against the resized source changed from 3.3243 to 3.3245.</p></details>
+</section>

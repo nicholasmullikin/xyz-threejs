@@ -14,21 +14,28 @@ function inspectCoverage() {
   const tiles = map.visibleTileSet.dataSourceTileList.find(
     e => e.dataSource.name === "terrain",
   ).renderedTiles
-  const drawn = new Set(
+  const drawn = new Map(
     [...tiles.values()]
       .filter(t => t.objects.some(o => o.isMesh && o.visible))
-      .map(t => t.tileKey.mortonCode()),
+      .map(t => [
+        t.tileKey.mortonCode(),
+        t.objects[0]?.userData.terrainCropLevel ?? t.tileKey.level,
+      ]),
   )
   const warm = selected.filter(e =>
     window.warmKeys?.has(e.tileKey.mortonCode()),
   )
-  const demoted = warm.filter(e => {
-    const t = [...tiles.values()].find(
-      t => t.tileKey.mortonCode() === e.tileKey.mortonCode(),
+  // A retreat keeps all four children visible until they reach the parent surface.
+  function covered(key, minLevel) {
+    const code = key.mortonCode()
+    return (
+      drawn.get(code) >= minLevel ||
+      [0, 1, 2, 3].every(i => drawn.get(code * 4 + i) >= minLevel)
     )
-    return !t || t.objects[0]?.userData.terrainCropLevel !== undefined
-  })
+  }
+  const demoted = warm.filter(e => !covered(e.tileKey, e.tileKey.level))
   const uncovered = entries.filter(e => {
+    if (covered(e.tileKey, 0)) return false
     for (let k = e.tileKey; ; k = k.parent()) {
       if (drawn.has(k.mortonCode())) return false
       if (k.level === 0) return true
@@ -102,7 +109,7 @@ async function main() {
     await installProbe(page)
     await page.goto(
       previewURL +
-        "/harp/rendering_globe-atmosphere.html?mapbox_token=" +
+        "/harp/rendering_globe-atmosphere.html?view=34.402,-119.841,8,1200,80,320&mapbox_token=" +
         (await mapboxToken()),
     )
     await page.waitForFunction(() =>

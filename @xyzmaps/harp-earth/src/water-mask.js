@@ -1,9 +1,17 @@
 // Scan-convert the water polygons already present in each OpenMapTiles city
 // tile. Even-odd parity preserves islands and holes; bits keep transfers small.
 const SIDE = 256;
+const WATER_BYTES = (SIDE * SIDE) / 8;
+// The trailing 32 × 32 bits classify the same cell centers as the offshore filter.
+const OCEAN_SIDE = 32;
+const STEP = SIDE / OCEAN_SIDE;
+function oceanAt(tile, x, y) {
+    const i = (y % OCEAN_SIDE) * OCEAN_SIDE + (x % OCEAN_SIDE);
+    return tile && (tile[WATER_BYTES + (i >> 3)] & (1 << (i & 7)));
+}
 function waterMask(layer, transportation) {
     if (!layer?.length) return;
-    const mask = new Uint8Array((SIDE * SIDE) / 8);
+    const mask = new Uint8Array(WATER_BYTES + (OCEAN_SIDE * OCEAN_SIDE) / 8);
     if (!paintPolygons(mask, layer, true)) return;
     if (transportation?.length) paintPolygons(mask, transportation, false);
     return mask;
@@ -43,6 +51,11 @@ function paintPolygons(mask, layer, wet) {
                     end = Math.min(SIDE, Math.ceil(spans[j + 1] - 0.5));
                 if (x >= end) continue;
                 marked = true;
+                if (wet && feature.properties.class === "ocean" && y % STEP === STEP / 2) {
+                    const oceanRow = WATER_BYTES + Math.floor(y / STEP) * (OCEAN_SIDE / 8);
+                    for (let col = Math.ceil(x / STEP - 0.5); (col + 0.5) * STEP < end; col++)
+                        paintBit(mask, oceanRow, col, true);
+                }
                 const row = y * (SIDE / 8);
                 for (; x < end && x & 7; x++) paintBit(mask, row, x, wet);
                 const full = end >> 3;
@@ -62,4 +75,4 @@ function paintBit(mask, row, x, wet) {
     if (wet) mask[index] |= bit;
     else mask[index] &= ~bit;
 }
-module.exports = { waterMask, SIDE };
+module.exports = { waterMask, oceanAt, SIDE, WATER_BYTES };

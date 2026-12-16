@@ -77,7 +77,7 @@ test("base imagery fits the shared page limit and covers every visible mesh", ()
     tiles.map(t => [t, { samples: t === close ? 100 : 1, demand: 15 }]),
   )
   for (const limit of [1, 4, 16, 38]) {
-    const levels = selectBase(tiles, coverage, limit)
+    const { levels, spare } = selectBase(tiles, coverage, limit)
     const pages = new Set()
     for (const t of tiles) {
       const level = levels.get(t),
@@ -90,7 +90,7 @@ test("base imagery fits the shared page limit and covers every visible mesh", ()
         ),
       )
     }
-    assert.ok(pages.size <= limit)
+    assert.ok(pages.size + spare <= limit)
     if (limit >= 16) assert.equal(levels.get(close), 15)
   }
 })
@@ -158,7 +158,8 @@ test("uniform water screening preserves coastal texture and neutral ice", () => 
 })
 
 test("borrowed roof imagery has correctly oriented ancestor and child transforms", () => {
-  const lookup = load("imagery-surface").createSurfaceLookup()
+  let frames = 0
+  const lookup = load("imagery-surface").createSurfaceLookup(() => frames++)
   const entry = (z, x, y) => ({
     z,
     x,
@@ -166,6 +167,7 @@ test("borrowed roof imagery has correctly oriented ancestor and child transforms
     key: [z, x, y].join("/"),
     texture: {},
     last: 7,
+    readyAt: 0,
   })
   const tileKey = { level: 14, column: 401, row: 503 }
   const parent = entry(13, 200, 251),
@@ -174,18 +176,19 @@ test("borrowed roof imagery has correctly oriented ancestor and child transforms
     [parent.key, parent],
     [child.key, child],
   ])
-  const state = {
-    from: { entry: parent },
-    to: { entry: parent },
-    mix: 1,
-    details: [{ entry: child, alpha: 0.5 }],
-  }
-  const get = () => lookup.get(tileKey, [state], [], cache)
+  child.readyAt = 100
+  const get = () => lookup.get(tileKey, [], [], cache, 4, 200)
   const r = get()
   assert.deepEqual(r.base.uv, [0.5, 0.5, 0.5, 0])
   assert.equal(r.base.texture, parent.texture)
   assert.deepEqual(r.details[0].uv, [4, 4, -1, -1])
   assert.equal(r.details[0].fade, 0.5)
+  assert.equal(frames, 1)
+  assert.equal(lookup.fading, true)
+  lookup.reset()
+  assert.equal(lookup.get(tileKey, [], [], cache, 4, 300).details[0].fade, 1)
+  assert.equal(lookup.fading, false)
+  assert.equal(frames, 1)
   assert.equal(r.details[0].texture, child.texture)
   assert.equal(parent.last, 7)
   assert.equal(child.last, 7)
@@ -195,6 +198,63 @@ test("borrowed roof imagery has correctly oriented ancestor and child transforms
   cache.delete(parent.key)
   lookup.reset()
   assert.equal(get().base, null)
+})
+
+test("roof pages keep the ancestor during arrival and skip cartography and duplicate previews", () => {
+  const lookup = load("imagery-surface").createSurfaceLookup(() => {})
+  const tile = { level: 14, column: 0, row: 0 }
+  const cache = new Map()
+  function add(z, prefix, readyAt) {
+    const key = prefix + z + "/0/0"
+    cache.set(key, { key, z, x: 0, y: 0, texture: { key }, compact: prefix === "s:", readyAt })
+  }
+  add(13, "", 0)
+  add(14, "", 300)
+  add(15, "s:", 200)
+  add(15, "", 350)
+  add(16, "c:", 0)
+  const weights = (time, slots) => {
+    lookup.reset()
+    const { base, details } = lookup.get(tile, [], [], cache, slots, time)
+    return [base, ...details].map(p => [p.texture.key, p.fade])
+  }
+  assert.deepEqual(weights(400, 0), [["14/0/0", 1]])
+  assert.deepEqual(weights(400, 1), [["13/0/0", 1], ["14/0/0", 0.5]])
+  assert.deepEqual(weights(400, 4), [["13/0/0", 1], ["14/0/0", 0.5], ["15/0/0", 0.15625]])
+  assert.deepEqual(weights(550, 4), [["14/0/0", 1], ["15/0/0", 1]])
+  cache.delete("15/0/0")
+  assert.deepEqual(weights(600, 4), [["14/0/0", 1], ["s:15/0/0", 1]])
+})
+
+test("earlier roof detail cannot evict the visible terrain image under slot pressure", () => {
+  const lookup = load("imagery-surface").createSurfaceLookup(() => {})
+  const tile = { level: 14, column: 0, row: 0 }
+  const entries = [15, 16, 17].map(z => ({
+    key: z + "/0/0", x: 0, y: 0, z, readyAt: 0, texture: {},
+  }))
+  const cache = new Map(entries.map(e => [e.key, e]))
+  const active = [{ mix: 1, to: { entry: entries[0] } }]
+  const get = n => lookup.get(tile, active, [{ mx: 0, my: 0 }], cache, n, 300).details.map(p => p.z)
+  assert.deepEqual(get(1), [15])
+  assert.deepEqual(get(2), [15, 17])
+  assert.deepEqual(get(3), [15, 16, 17])
+})
+
+test("roof draws share only as many resident pages as their shader can sample", () => {
+  const lookup = load("imagery-surface").createSurfaceLookup()
+  const key = { level: 14, column: 0, row: 0 }
+  const cache = new Map()
+  for (let i = 0; i < 10; ++i) {
+    const x = i % 4, y = Math.floor(i / 4)
+    const entry = { z: 16, x, y, key: `16/${x}/${y}`, readyAt: 0, texture: {} }
+    cache.set(entry.key, entry)
+  }
+  const samples = [{ mx: 1.5 / 65536, my: 2.5 / 65536 }]
+  const get = limit => lookup.get(key, [], samples, cache, limit, 300).details
+  assert.equal(get(0).length, 0)
+  assert.equal(get(8).length, 8)
+  assert.equal(get().length, 4)
+  assert.equal(get(1)[0].texture, cache.get("16/1/2").texture)
 })
 
 test("camera reprojection measures visible motion in viewport heights per second", () => {
@@ -208,8 +268,43 @@ test("camera reprojection measures visible motion in viewport heights per second
   assert.equal(screenVelocity(sample, moved, p, 1, 2000), 0)
 })
 
+test("rapid descent requests a shared page under the center of the visible terrain", () => {
+  const { approachPage } = load("imagery-motion")
+  const source = { isOpenOcean: () => false }
+  const samples = [
+    { ndcX: 0.6, ndcY: 0, mx: 0.1, my: 0.2 },
+    { ndcX: 0, ndcY: -0.05, mx: 0.75, my: 0.25, tile: { tileKey: {} } },
+  ]
+  assert.deepEqual(approachPage(samples, 11, 10.6, source), { z: 10, x: 768, y: 256 })
+  for (const previous of [undefined, 10.68, 10.9, 11, 12])
+    assert.equal(approachPage(samples, 11, previous, source), undefined)
+  const target = { latitude: 40.75, longitude: -73.98 }
+  source.terrainHealth = { constrained: true }
+  source.mapView = { target }
+  source.getTilingScheme = () => ({
+    getTileKey(point, z) {
+      assert.equal(point, target)
+      return z === 12 ? { column: 1206, row: 1539 } : null
+    },
+  })
+  for (const zoom of [10.25, 11.75, 12])
+    assert.deepEqual(approachPage(samples, zoom, zoom - 0.6, source), { z: 12, x: 1206, y: 1539 })
+  assert.deepEqual(approachPage(samples, 9, 8, source), { z: 8, x: 192, y: 64 })
+  source.isOpenOcean = () => true
+  assert.equal(approachPage(samples, 11, 10, source), undefined)
+  assert.equal(approachPage([], 11, 10, source), undefined)
+  assert.equal(approachPage(samples, 7, 6, source), undefined)
+  assert.equal(approachPage(samples, 19, 18, source), undefined)
+})
+
+test("small compressed pages bypass bitmap uniform detection", () => {
+  const { createUniformPages } = load("imagery-provider")
+  const page = { isCompressedTexture: true, userData: { encodedBytes: 2400 } }
+  assert.equal(createUniformPages().compact(page), undefined)
+})
+
 test("uniform texture reduction preserves even single-pixel features", () => {
-  const { uniformColor } = load("imagery-provider")
+  const { uniformColor } = load("uniform-color")
   const solid = new Uint8Array([8, 19, 36, 255, 8, 19, 36, 255])
   assert.deepEqual(uniformColor(solid), [8, 19, 36, 255])
   solid[5]++
@@ -315,6 +410,11 @@ test("anisotropic demand sharpens grazing surfaces and is rotation independent",
   const { pixelFootprint } = load("imagery-coverage")
   assert.equal(pixelFootprint(1, 0, 0, 8, 1), 8)
   assert.equal(pixelFootprint(1, 0, 0, 8, 4), 2)
+  // A high-angle base can sharpen by one level, but newly requested
+  // detail must stay within the ordinary 2x demand estimate.
+  assert.equal(pixelFootprint(1, 0, 0, 8, 4, 1), 2)
+  assert.equal(pixelFootprint(1, 0, 0, 8, 4, 3), 3)
+  assert.equal(pixelFootprint(1, 0, 0, 8, 4, 8), 4)
   assert.equal(pixelFootprint(0, 8, -1, 0, 4), 2)
   const q = Math.SQRT1_2
   assert.ok(Math.abs(pixelFootprint(q, 8 * q, -q, 8 * q, 4) - 2) < 1e-12)
@@ -720,7 +820,7 @@ test("a concentrated visible branch can refine even with siblings along its path
     })
   }
   const coverage = new Map([[focus, { samples: 300, demand: 15 }]])
-  const base = selectBase(tiles, coverage, 3)
+  const base = selectBase(tiles, coverage, 3).levels
   assert.equal(base.get(focus), 15)
   assert.equal(base.size, tiles.length)
 })
@@ -837,6 +937,9 @@ test("local page encoding bounds canceling jobs and releases every caller on fai
     assert.equal(createCompressedPages(THREE, map, "bc7"), undefined)
     const encoder = createCompressedPages(THREE, map, "auto")
     assert.equal(encoder.codec, "etc2")
+    assert.equal(encoder.capacity, 4)
+    const small = { size: 1500 }
+    assert.equal(encoder.prepare(small, new AbortController().signal), undefined)
     const bytes = { size: 10000 },
       jobs = Array.from({ length: 4 }, () => new AbortController())
     const results = jobs.map(j => encoder.prepare(bytes, j.signal))
@@ -860,7 +963,7 @@ test("local page encoding bounds canceling jobs and releases every caller on fai
       },
     })
     assert.equal(returnedBitmaps, 1)
-    const fifth = encoder.prepare(bytes, new AbortController().signal)
+    const fifth = encoder.prepare(small, new AbortController().signal)
     assert.ok(fifth instanceof Promise)
     worker.onerror(new Error("decoder crashed"))
     assert.deepEqual(
@@ -1013,7 +1116,7 @@ test("coarsening reserves bounded inherited slots for visible native detail", ()
   assert.equal([...plan.selected.values()][0].z, 20)
 })
 
-test("reused terrain material releases detail textures when the new cut has no pages", () => {
+function detailFixture() {
   const { createRefinement } = load("imagery-refinement")
   const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 1 }
   const refinement = createRefinement(
@@ -1036,11 +1139,143 @@ test("reused terrain material releases detail textures when the new cut has no p
     material: { uniforms },
     details: [{ entry, alpha: 1, uv: [2, 2, 0, 0] }],
   }
-  refinement.bind(state, [entry], "a", cache, new Set(), neutral, 0, true)
+  const bind = (now, wanted) =>
+    refinement.bind(state, wanted ? [entry] : [], "a", cache, new Set(), neutral, now, true)
+  bind(0, true)
   assert.equal(uniforms.detailMap0.value, texture)
+  return { bind, state, uniforms, neutral }
+}
+
+test("idle time cannot consume a new detail fade or a reversal", () => {
+  const { bind, uniforms, neutral } = detailFixture()
+  assert.equal(bind(2000, false), true)
+  assert.equal(uniforms.detailFade0.value, 1)
+  bind(2140, false)
+  assert.equal(uniforms.detailFade0.value, 0.5)
+  bind(2170, true)
+  assert.equal(uniforms.detailFade0.value, 0.5)
+  assert.equal(bind(2310, true), false)
+  assert.equal(uniforms.detailFade0.value, 1)
+  bind(4000, false)
+  assert.equal(bind(4280, false), false)
+  assert.equal(uniforms.detailMap0.value, neutral)
+})
+
+test("reused terrain material releases detail textures when the new cut has no pages", () => {
+  const { bind, state, uniforms, neutral } = detailFixture()
   // A new geometry cut can reuse this material after discarding its old plan.
   state.details = []
-  refinement.bind(state, [], "a", cache, new Set(), neutral, 300, true)
+  bind(300, false)
   assert.equal(uniforms.detailFade0.value, 0)
   assert.equal(uniforms.detailMap0.value, neutral)
+})
+
+test("zooming back out can draw cached children without requesting more detail", () => {
+  const { createRefinement } = load("imagery-refinement")
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.5, 1000)
+  camera.position.z = 10
+  camera.updateMatrixWorld()
+  const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 1 }
+  const map = { camera, canvas: { width: 1024, height: 1024 }, renderer: { capabilities }, zoomLevel: 15 }
+  const refinement = createRefinement(THREE, map, {}, {}, {}, { baseLimit: 38, pageLimit: 1 }, true)
+  const mesh = plane(15, 0)
+  refinement.update([mesh], "a", 0, 1)
+  const cache = new Set(["16/246/912", "16/246/913", "16/247/912", "16/247/913"])
+  assert.equal(refinement.residentPages(cache, 1).get(mesh).pages.length, 4)
+  assert.equal(refinement.plan.selected.size, 1)
+
+  map.cameraIsMoving = true
+  map.zoomLevel = 11
+  refinement.update([mesh], "a", 200, 2)
+  assert.equal(refinement.plan.selected.size, 0)
+  assert.equal(refinement.residentPages(cache, 1).get(mesh).pages.length, 4)
+  refinement.update([mesh], "c", 400, 3)
+  assert.equal(refinement.residentPages(cache, 1), undefined)
+})
+
+test("starting a drag keeps the same close oblique imagery demand", () => {
+  const { createRefinement } = load("imagery-refinement")
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.5, 1000)
+  camera.position.z = 10
+  camera.updateMatrixWorld()
+  const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 4 }
+  const map = { camera, canvas: { width: 650, height: 650 }, renderer: { capabilities }, zoomLevel: 13 }
+  const refinement = createRefinement(THREE, map, {}, {}, {}, { baseLimit: 38, pageLimit: 12 }, true)
+  const mesh = plane(13, 0, 0.7)
+  refinement.update([mesh], "a", 0, 1)
+  const levels = refinement.plan.samples.map(s => s.z)
+  assert.ok(new Set(levels).size > 1)
+  map.cameraIsMoving = true
+  refinement.update([mesh], "a", 200, 2)
+  assert.deepEqual(refinement.plan.samples.map(s => s.z), levels)
+})
+
+test("a tight local cache can spend idle detail capacity on visible base images", () => {
+  const { createRefinement } = load("imagery-refinement")
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.5, 1000)
+  camera.position.z = 10
+  camera.updateMatrixWorld()
+  const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 1 }
+  const map = { camera, canvas: { width: 200, height: 200 }, renderer: { capabilities }, zoomLevel: 15 }
+  const budget = { baseLimit: 2, pageLimit: 1 }
+  const refinement = createRefinement(THREE, map, { localCompression: true }, {}, {}, budget, true)
+  const left = plane(15, 0)
+  const right = plane(15, 0)
+  left.center.x = -17
+  right.center.x = 17
+  right.tileKey.column++
+  refinement.update([left, right], "a", 0, 1)
+  assert.equal(refinement.plan.selected.size, 0)
+  assert.deepEqual([...refinement.plan.base.values()], [15, 15])
+  assert.equal(refinement.plan.residentLimit, 0)
+})
+
+test("spare imagery slots count a shared base once and reserve the root", () => {
+  const tiles = [0, 1].map(column => ({ tileKey: { level: 3, row: 0, column } }))
+  const coverage = new Map(tiles.map(tile => [tile, { samples: 10, demand: 2 }]))
+  const { levels, spare } = selectBase(tiles, coverage, 6)
+  assert.deepEqual([...levels.values()], [2, 2])
+  assert.equal(spare, 4)
+  assert.equal(selectBase(tiles, coverage, 1).spare, 0)
+})
+
+test("a parent no longer used by any mesh frees its slot for the next visible page", () => {
+  const tiles = [0, 1, 6].map(column => ({ tileKey: { level: 3, row: 0, column } }))
+  const coverage = new Map(tiles.map((tile, i) => [tile, { samples: i < 2 ? 10 : 1, demand: 3 }]))
+  // Two siblings share a high-scoring parent before either child wins.
+  // With the root reserved, three slots remain for three distinct leaves.
+  assert.deepEqual([...selectBase(tiles, coverage, 4).levels.values()], [3, 3, 3])
+})
+
+test("a shared parent still covering a lower-demand mesh keeps its slot", () => {
+  const tiles = [0, 1, 6].map(column => ({ tileKey: { level: 3, row: 0, column } }))
+  const parent = { tileKey: { level: 2, row: 0, column: 0 } }
+  const coverage = new Map(tiles.map((tile, i) => [tile, { samples: i < 2 ? 10 : 1, demand: 3 }]))
+  coverage.set(parent, { samples: 1, demand: 1 })
+  const levels = selectBase([...tiles, parent], coverage, 4).levels
+  assert.deepEqual([...levels.values()], [3, 3, 0, 2])
+})
+
+test("the final mesh using a parent can sharpen within the same page budget", () => {
+  const tiles = [0, 1].map(column => ({ tileKey: { level: 3, row: 0, column } }))
+  const coverage = new Map(tiles.map(tile => [tile, { samples: 10, demand: 3 }]))
+  for (const order of [tiles, [...tiles].reverse()]) {
+    assert.deepEqual([...selectBase(order, coverage, 2).levels.values()], [2, 2])
+    assert.deepEqual([...selectBase(order, coverage, 3).levels.values()], [3, 3])
+  }
+})
+
+test("Blue Marble has no bright Arctic seam at the longitude wrap", async () => {
+  const sharp = require("sharp")
+  const { example } = require("./lib/earth-source.cjs")
+  for (const suffix of ["-medium", "-2k", "", "-relief"]) {
+    const file = example + "/resources/background/surface" + suffix + ".webp"
+    const { width, height } = await sharp(file).metadata()
+    const rows = Math.ceil(height * 0.036)
+    const red = await sharp(file).extract({ left: 0, top: 0, width, height: rows })
+      .extractChannel(0).raw().toBuffer()
+    for (let y = 0; y < rows; y++) {
+      assert.ok(Math.abs(red[y * width] - red[(y + 1) * width - 1]) < 30, file + " row " + y)
+    }
+  }
 })

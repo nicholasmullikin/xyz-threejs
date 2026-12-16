@@ -56,11 +56,6 @@ const MAPCONTROL_EVENT_END_INTERACTION: THREE.Event = {
 } as any;
 
 /**
- * The number of user's inputs to consider for panning inertia, to reduce erratic inputs.
- */
-const USER_INPUTS_TO_CONSIDER = 5;
-
-/**
  * The default maximum for the camera tilt. This value avoids seeing the horizon.
  */
 const DEFAULT_MAX_TILT_ANGLE = THREE.MathUtils.degToRad(89);
@@ -269,26 +264,12 @@ export class MapControls extends EventDispatcher {
     private m_needsRenderLastFrame: boolean = true;
 
     // Internal variables for animating panning (planar + spherical panning).
-    private m_panIsAnimated: boolean = false;
-    private readonly m_panDistanceFrameDelta: THREE.Vector3 = new THREE.Vector3();
-    private m_panAnimationTime: number = 0;
-    private m_panAnimationStartTime: number = 0;
-    private m_lastAveragedPanDistanceOrAngle: number = 0;
-    private m_currentInertialPanningSpeed: number = 0;
-    private readonly m_lastPanVector: THREE.Vector3 = new THREE.Vector3();
-    private readonly m_rotateGlobeQuaternion: THREE.Quaternion = new THREE.Quaternion();
-    private readonly m_lastRotateGlobeAxis: THREE.Vector3 = new THREE.Vector3();
-    private m_lastRotateGlobeAngle: number = 0;
-    private readonly m_lastRotateGlobeFromVector: THREE.Vector3 = new THREE.Vector3();
-    private m_recentPanDistancesOrAngles: [number, number, number, number, number] = [
-        0,
-        0,
-        0,
-        0,
-        0
-    ];
-
-    private m_currentPanDistanceOrAngleIndex: number = 0;
+    private readonly m_panVelocity = new THREE.Vector3();
+    private readonly m_rotateGlobeQuaternion = new THREE.Quaternion();
+    private m_lastPanTime = 0;
+    private m_panAltitude?: number;
+    private m_panAnimationStartTime = 0;
+    private m_panIntegral = 0;
 
     // Internal variables for animating zoom.
     private m_zoomIsAnimated: boolean = false;
@@ -727,112 +708,61 @@ export class MapControls extends EventDispatcher {
         this.m_currentZoom = undefined;
     };
 
-    /**
-     * Method to flip crêpes.
-     */
-    private handlePan() {
-        if (this.m_state === State.NONE && this.m_lastAveragedPanDistanceOrAngle === 0) {
+    private releasePan(time: number) {
+        // Count time held still before release as part of the velocity estimate.
+        const held = Math.max(0, time - this.m_lastPanTime);
+        this.m_panVelocity.multiplyScalar(Math.max(0, 1 - held / 100));
+        if (
+            !this.inertiaEnabled ||
+            this.panInertiaDampingDuration <= 0 ||
+            this.m_panVelocity.lengthSq() === 0
+        ) {
+            this.stopPan();
             return;
         }
+        this.m_panAnimationStartTime = performance.now();
+        this.m_panIntegral = 0;
+        this.mapView.addEventListener(MapViewEventNames.AfterRender, this.handlePan);
+    }
 
-        if (this.inertiaEnabled && !this.m_panIsAnimated) {
-            this.m_panIsAnimated = true;
-            this.mapView.addEventListener(MapViewEventNames.AfterRender, this.handlePan);
+    private handlePan() {
+        const duration = this.panInertiaDampingDuration;
+        if (!this.enabled || !this.inertiaEnabled || duration <= 0) {
+            this.stopPan();
+            return;
         }
-
-        const applyInertia =
-            this.inertiaEnabled &&
-            this.panInertiaDampingDuration > 0 &&
-            this.m_state === State.NONE &&
-            this.m_lastAveragedPanDistanceOrAngle > 0;
-
-        if (applyInertia) {
-            const currentTime = performance.now();
-            this.m_panAnimationTime = (currentTime - this.m_panAnimationStartTime) / 1000;
-            const panFinished = this.m_panAnimationTime > this.panInertiaDampingDuration;
-
-            if (panFinished) {
-                if (this.m_needsRenderLastFrame) {
-                    this.m_needsRenderLastFrame = false;
-                    this.m_panAnimationTime = this.panInertiaDampingDuration;
-                    this.stopPan();
-                }
-            } else {
-                this.m_needsRenderLastFrame = true;
-            }
-
-            const animationTime = this.m_panAnimationTime / this.panInertiaDampingDuration;
-            this.m_currentInertialPanningSpeed = this.easeOutCubic(
-                this.m_lastAveragedPanDistanceOrAngle,
-                0,
-                Math.min(1, animationTime)
-            );
-            if (this.m_currentInertialPanningSpeed === 0) {
-                this.m_lastAveragedPanDistanceOrAngle = 0;
-            }
-            if (this.mapView.projection.type === geoUtils.ProjectionType.Planar) {
-                this.m_panDistanceFrameDelta
-                    .copy(this.m_lastPanVector)
-                    .setLength(this.m_currentInertialPanningSpeed);
-            } else if (this.mapView.projection.type === geoUtils.ProjectionType.Spherical) {
-                this.m_rotateGlobeQuaternion
-                    .setFromAxisAngle(
-                        this.m_lastRotateGlobeAxis,
-                        this.m_currentInertialPanningSpeed
-                    )
-                    .normalize();
-            }
-        } else {
-            let panDistanceOrAngle: number = 0;
-            if (this.mapView.projection.type === geoUtils.ProjectionType.Planar) {
-                panDistanceOrAngle = this.m_lastPanVector
-                    .copy(this.m_panDistanceFrameDelta)
-                    .length();
-            } else if (this.mapView.projection.type === geoUtils.ProjectionType.Spherical) {
-                panDistanceOrAngle = this.m_lastRotateGlobeAngle;
-                this.m_rotateGlobeQuaternion.setFromAxisAngle(
-                    this.m_lastRotateGlobeAxis,
-                    this.m_lastRotateGlobeAngle
-                );
-                this.m_rotateGlobeQuaternion.normalize();
-            }
-            this.m_currentPanDistanceOrAngleIndex =
-                (this.m_currentPanDistanceOrAngleIndex + 1) % USER_INPUTS_TO_CONSIDER;
-            this.m_recentPanDistancesOrAngles[
-                this.m_currentPanDistanceOrAngleIndex
-            ] = panDistanceOrAngle;
-            this.m_lastAveragedPanDistanceOrAngle =
-                this.m_recentPanDistancesOrAngles.reduce((a, b) => a + b) / USER_INPUTS_TO_CONSIDER;
+        const elapsed = (performance.now() - this.m_panAnimationStartTime) / 1000;
+        const t = Math.min(1, elapsed / duration);
+        // Integrate cubic velocity decay so dropped frames do not shorten the glide.
+        const integral = duration * (1 - (1 - t) ** 4) / 4;
+        this.applyPan(this.m_panVelocity, integral - this.m_panIntegral);
+        this.m_panIntegral = integral;
+        if (t === 1) {
+            this.stopPan();
         }
-
-        if (this.mapView.projection.type === geoUtils.ProjectionType.Planar) {
-            MapViewUtils.panCameraAboveFlatMap(
-                this.mapView,
-                this.m_panDistanceFrameDelta.x,
-                this.m_panDistanceFrameDelta.y
-            );
-        } else if (this.mapView.projection.type === geoUtils.ProjectionType.Spherical) {
-            MapViewUtils.panCameraAroundGlobe(
-                this.mapView,
-                this.m_lastRotateGlobeFromVector,
-                this.m_tmpVector3
-                    .copy(this.m_lastRotateGlobeFromVector)
-                    .applyQuaternion(this.m_rotateGlobeQuaternion)
-            );
-        }
-        if (!applyInertia) {
-            this.m_panDistanceFrameDelta.set(0, 0, 0);
-            this.m_lastRotateGlobeAngle = 0;
-        }
-
         this.updateMapView();
+    }
+
+    private applyPan(delta: THREE.Vector3, scale: number) {
+        if (this.mapView.projection.type === geoUtils.ProjectionType.Planar) {
+            MapViewUtils.panCameraAboveFlatMap(this.mapView, delta.x * scale, delta.y * scale);
+        } else {
+            const angle = delta.length();
+            if (angle === 0) {
+                return;
+            }
+            const rotation = this.m_rotateGlobeQuaternion.setFromAxisAngle(
+                this.m_tmpVector3.copy(delta).divideScalar(angle), angle * scale
+            );
+            this.camera.position.applyQuaternion(rotation);
+            this.camera.quaternion.premultiply(rotation);
+            this.camera.updateMatrixWorld();
+        }
     }
 
     private stopPan() {
         this.mapView.removeEventListener(MapViewEventNames.AfterRender, this.handlePan);
-        this.m_panIsAnimated = false;
-        this.m_panDistanceFrameDelta.set(0, 0, 0);
-        this.m_lastAveragedPanDistanceOrAngle = 0;
+        this.m_panVelocity.set(0, 0, 0);
     }
 
     private bindInputEvents(domElement: HTMLCanvasElement) {
@@ -850,6 +780,7 @@ export class MapControls extends EventDispatcher {
         domElement.addEventListener("wheel", onMouseWheel, false);
         domElement.addEventListener("touchstart", onTouchStart, false);
         domElement.addEventListener("touchend", onTouchEnd, false);
+        domElement.addEventListener("touchcancel", onTouchEnd, false);
         domElement.addEventListener("touchmove", onTouchMove, false);
 
         this.dispose = () => {
@@ -862,6 +793,7 @@ export class MapControls extends EventDispatcher {
             domElement.removeEventListener("wheel", onMouseWheel, false);
             domElement.removeEventListener("touchstart", onTouchStart, false);
             domElement.removeEventListener("touchend", onTouchEnd, false);
+            domElement.removeEventListener("touchcancel", onTouchEnd, false);
             domElement.removeEventListener("touchmove", onTouchMove, false);
         };
     }
@@ -905,11 +837,15 @@ export class MapControls extends EventDispatcher {
             return;
         }
 
-        this.stopZoom();
+        this.stopExistingAnimations();
+        this.m_lastPanTime = event.timeStamp;
         this.dispatchEvent(MAPCONTROL_EVENT_BEGIN_INTERACTION);
 
         const mousePos = this.getPointerPosition(event);
         this.m_lastMousePosition.copy(mousePos);
+        this.m_panAltitude = this.m_state === State.PAN
+            ? this.mapView.elevationProvider?.getPanAltitude?.(mousePos.x, mousePos.y)
+            : undefined;
         if (event.altKey === true) {
             const { width, height } = utils.getWidthAndHeightFromCanvas(this.domElement);
             this.m_initialMousePosition.copy(
@@ -953,7 +889,7 @@ export class MapControls extends EventDispatcher {
                 return;
             }
             const { fromWorld, toWorld } = vectors;
-            this.panFromTo(fromWorld, toWorld);
+            this.panFromTo(fromWorld, toWorld, event.timeStamp);
         } else if (this.m_state === State.ROTATE) {
             this.stopExistingAnimations();
             MapViewUtils.rotate(
@@ -993,6 +929,9 @@ export class MapControls extends EventDispatcher {
         event.preventDefault();
         event.stopPropagation();
 
+        if (this.m_state === State.PAN) {
+            this.releasePan(event.timeStamp);
+        }
         this.m_state = State.NONE;
 
         if (this.m_cleanupMouseEventListeners) {
@@ -1141,7 +1080,7 @@ export class MapControls extends EventDispatcher {
                 width,
                 height
             );
-            const result = MapViewUtils.rayCastWorldCoordinates(this.mapView, to.x, to.y);
+            const result = MapViewUtils.rayCastWorldCoordinates(this.mapView, to.x, to.y, this.m_panAltitude);
             const toWorld = result === null ? new THREE.Vector3() : result;
             // Unless the user is tilting, considering a finger losing the surface as a touchEnd
             // event. Inertia will get triggered.
@@ -1169,6 +1108,11 @@ export class MapControls extends EventDispatcher {
 
     private setTouchState(touches: TouchList) {
         this.m_touchState.touches = [];
+        this.m_panAltitude = undefined;
+        if (touches.length === 1 && this.panEnabled && this.mapView.elevationProvider?.getPanAltitude) {
+            const point = this.getPointerPosition(touches[0]);
+            this.m_panAltitude = this.mapView.elevationProvider.getPanAltitude(point.x, point.y);
+        }
 
         // TouchList doesn't conform to iterator interface so we cannot use 'for of'
         for (let i = 0; i < touches.length; ++i) {
@@ -1211,7 +1155,8 @@ export class MapControls extends EventDispatcher {
             return;
         }
 
-        this.stopZoom();
+        this.stopExistingAnimations();
+        this.m_lastPanTime = event.timeStamp;
         this.m_tapStartTime = performance.now();
         this.m_fingerMoved = false;
 
@@ -1240,7 +1185,8 @@ export class MapControls extends EventDispatcher {
         ) {
             this.panFromTo(
                 this.m_touchState.touches[0].initialWorldPosition,
-                this.m_touchState.touches[0].currentWorldPosition
+                this.m_touchState.touches[0].currentWorldPosition,
+                event.timeStamp
             );
         }
 
@@ -1318,9 +1264,17 @@ export class MapControls extends EventDispatcher {
         if (this.enabled === false) {
             return;
         }
+        const cancelled = event.type === "touchcancel";
+        if (!cancelled && event.touches.length === 0 && this.m_touchState.touches.length === 1) {
+            this.releasePan(event.timeStamp);
+        } else {
+            this.stopPan();
+        }
         this.m_state = State.NONE;
 
-        this.handleDoubleTap();
+        if (!cancelled) {
+            this.handleDoubleTap();
+        }
 
         this.setTouchState(event.touches);
 
@@ -1384,57 +1338,37 @@ export class MapControls extends EventDispatcher {
         const from = utils.calculateNormalizedDeviceCoordinates(fromX, fromY, width, height);
         const to = utils.calculateNormalizedDeviceCoordinates(toX, toY, width, height);
 
-        let toWorld: THREE.Vector3 | null;
-        let fromWorld: THREE.Vector3 | null;
-
-        let elevationProviderResult: THREE.Vector3 | undefined;
-
-        if (this.mapView.elevationProvider !== undefined) {
-            elevationProviderResult = this.mapView.elevationProvider.rayCast(fromX, fromY);
-        }
-
-        if (elevationProviderResult === undefined) {
-            fromWorld = MapViewUtils.rayCastWorldCoordinates(this.mapView, from.x, from.y);
-            toWorld = MapViewUtils.rayCastWorldCoordinates(this.mapView, to.x, to.y);
-        } else {
-            fromWorld = elevationProviderResult;
-            const fromGeoAltitude = this.mapView.projection.unprojectAltitude(fromWorld);
-
-            // We can ensure that points under the mouse stay there by projecting the to point onto
-            // a plane with the altitude based on the initial point.
-            toWorld = MapViewUtils.rayCastWorldCoordinates(
-                this.mapView,
-                to.x,
-                to.y,
-                fromGeoAltitude
-            );
-        }
+        // Hold the initially grabbed surface even if the pointer crosses a roof edge.
+        const hit = this.m_panAltitude === undefined
+            ? this.mapView.elevationProvider?.rayCast(fromX, fromY)
+            : undefined;
+        const altitude = hit ? this.mapView.projection.unprojectAltitude(hit) : this.m_panAltitude;
+        const fromWorld = hit ?? MapViewUtils.rayCastWorldCoordinates(this.mapView, from.x, from.y, altitude);
+        const toWorld = MapViewUtils.rayCastWorldCoordinates(this.mapView, to.x, to.y, altitude);
         if (fromWorld === null || toWorld === null) {
             return;
         }
         return { fromWorld, toWorld };
     }
 
-    private panFromTo(fromWorld: THREE.Vector3, toWorld: THREE.Vector3): void {
-        this.stopExistingAnimations();
-
-        // Assign the new animation start time.
-        this.m_panAnimationStartTime = performance.now();
-
+    private panFromTo(fromWorld: THREE.Vector3, toWorld: THREE.Vector3, time: number): void {
+        const delta = this.m_tmpVector3;
         if (this.mapView.projection.type === geoUtils.ProjectionType.Planar) {
-            this.m_panDistanceFrameDelta.subVectors(fromWorld, toWorld);
-        } else if (this.mapView.projection.type === geoUtils.ProjectionType.Spherical) {
-            this.m_lastRotateGlobeFromVector.copy(fromWorld);
-            this.m_lastRotateGlobeAxis.crossVectors(fromWorld, toWorld).normalize();
-            this.m_lastRotateGlobeAngle = fromWorld.angleTo(toWorld);
-            // When fromWorld and toWorld are too close, there is a risk of getting an NaN
-            // value. The following ensures that the controls don't break.
-            if (isNaN(this.m_lastRotateGlobeAngle)) {
-                this.m_lastRotateGlobeAngle = 0;
-            }
+            delta.subVectors(fromWorld, toWorld);
+        } else {
+            // Rotation vector in radians. atan2 retains precision for street-level drags.
+            delta.crossVectors(toWorld, fromWorld);
+            delta.setLength(Math.atan2(delta.length(), fromWorld.dot(toWorld)));
         }
-
-        this.handlePan();
+        const dt = Math.max(0, time - this.m_lastPanTime);
+        this.m_lastPanTime = time;
+        // Smooth signed velocity over 100 ms of input, independent of render cadence.
+        const weight = -Math.expm1(-dt / 100);
+        this.m_panVelocity
+            .multiplyScalar(1 - weight)
+            .addScaledVector(delta, dt === 0 ? 10 : (weight * 1000) / dt);
+        this.applyPan(delta, 1);
+        this.updateMapView();
     }
 
     /**

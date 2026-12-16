@@ -70,3 +70,18 @@ test("forecast texture puts southern rows first and crosses Greenwich continuous
   assert.equal(pixel(10,10,2),17)
   assert.equal(pixel(10,10,3),255)
 })
+
+test("polar coverage wraps in longitude without crossing latitude bands", () => {
+  const { filterPolarClouds } = require("./build-earth-environment.cjs")
+  const w = 2048, h = 1024
+  const coverage = Buffer.alloc(w * h)
+  coverage[0] = 255
+  coverage[w * h - 1] = 255
+  coverage[w * h / 2] = 255
+  filterPolarClouds(coverage, w, h)
+  assert.ok(coverage[0] > 0 && coverage[0] < 255)
+  assert.equal(coverage[w - 1], coverage[0])
+  assert.equal(coverage[w * (h - 1)], coverage[0])
+  assert.equal(coverage[w], 0)
+  assert.equal(coverage[w * h / 2], 255)
+})

@@ -40,4 +40,6 @@ const common = {
     optimization: { minimize: true },
     stats: { all: false, errors: true, warnings: true, assets: true }
 };
-module.exports = { common, aliases, req };
+const { DefinePlugin } = req("webpack");
+const withoutLabels = new DefinePlugin({ HARP_FEATURE_LABELS: false });
+module.exports = { common, aliases, req, withoutLabels };

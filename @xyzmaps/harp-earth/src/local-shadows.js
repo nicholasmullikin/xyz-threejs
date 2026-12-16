@@ -3,8 +3,9 @@ const { getTerrainMorph } = require("@xyzmaps/harp-terrain-datasource/geomorph/t
 // night-light sampler, preserving the number of fine imagery pages per draw.
 const glsl = `
 #ifdef EARTH_SUN_SHADOW
+uniform float localShadowStrength;
 uniform mat4 localShadowMatrix;
-uniform vec3 localShadowOrigin;
+uniform vec3 localShadowOffset;
 uniform vec2 localShadowSize;
 uniform vec3 regionalSunOrigin;
 uniform vec3 regionalSunEast;
@@ -30,17 +31,25 @@ float groundSun(vec3 worldKm,vec3 normal){
    }
  }
  float texel=localShadowSize.y;
- vec3 relative=(worldKm-localShadowOrigin)*1000.+normal*(.45+.35*texel);
+ vec3 relative=localMeters+localShadowOffset+normal*(.45+.35*texel);
+ #ifdef EARTH_WATER_CAPTURE
+ relative-=waterEye;
+ #endif
  vec3 p=(localShadowMatrix*vec4(relative,1.)).xyz*.5+.5;
  float edge=max(max(abs(p.x-.5),abs(p.y-.5)),abs(p.z-.5));
- if(edge>=.498)return farLight;
- float bias=(.38+.60*texel*(1.-abs(dot(normal,sunDirection))))/9000.;
+ if(edge>=.498)return mix(1.,farLight,localShadowStrength);
+ float facing=dot(normal,sunDirection);
+ float bias=(.38+.60*texel*(1.-abs(facing)))/9000.;
  vec2 grid=p.xy*localShadowSize.x-.5,uv=(floor(grid)+.5)/localShadowSize.x,f=fract(grid);
  vec2 stepUv=vec2(1./localShadowSize.x,0.);
- float d=p.z-bias;
- float light=mix(mix(shadowTest(uv,d),shadowTest(uv+stepUv.xy,d),f.x),
-                 mix(shadowTest(uv+stepUv.yx,d),shadowTest(uv+stepUv.xx,d),f.x),f.y);
- return min(farLight,mix(light,1.,smoothstep(.40,.49,edge)));
+ // Compare each tap at its own depth on the receiving plane. The orthographic
+ // matrix scales XY by 2 / atlas width. Limit extrapolation at grazing angles.
+ vec2 slope=(mat3(localShadowMatrix)*normal).xy;
+ vec2 gradient=slope*(.5*localShadowSize.x*texel*texel/9000.)/max(.16,facing);
+ float d=p.z-bias-dot(gradient,f);
+ float light=mix(mix(shadowTest(uv,d),shadowTest(uv+stepUv.xy,d+gradient.x),f.x),
+                 mix(shadowTest(uv+stepUv.yx,d+gradient.y),shadowTest(uv+stepUv.xx,d+gradient.x+gradient.y),f.x),f.y);
+ return mix(1.,min(farLight,mix(light,1.,smoothstep(.40,.49,edge))),localShadowStrength);
 }
 #endif
 `;
@@ -64,11 +73,12 @@ function createShadows(THREE, map, sky, elevation, lowMemory) {
     scene.userData.earthPass = "localShadows";
     const atlas = { value: null },
         matrix = { value: new THREE.Matrix4() },
-        origin = { value: new THREE.Vector3() },
+        offset = { value: new THREE.Vector3() },
         size = { value: new THREE.Vector2() };
     const uniforms = {
+        localShadowStrength: { value: 0 },
         localShadowMatrix: matrix,
-        localShadowOrigin: origin,
+        localShadowOffset: offset,
         localShadowSize: size,
         ...regional.uniforms
     };
@@ -156,7 +166,6 @@ function createShadows(THREE, map, sky, elevation, lowMemory) {
         light.updateProjectionMatrix();
         light.updateMatrixWorld();
         matrix.value.multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse);
-        origin.value.copy(focus).multiplyScalar(0.001);
         size.value.set(resolution, (2 * range) / resolution);
         for (const { mesh, tile, urban } of items) {
             let copy = proxies.get(mesh);
@@ -212,18 +221,22 @@ function createShadows(THREE, map, sky, elevation, lowMemory) {
         const ground = altitude < 12000 ? elevation(camGeo) : 0;
         radial.copy(cam).normalize();
         const sun = sky.uniforms.sunDirection.value;
+        const day = radial.dot(sun), height = altitude - ground;
+        // Fade before returning the shared sampler to the night lights.
+        const strength = THREE.MathUtils.smoothstep(day, 0.035, 0.065) *
+            (1 - THREE.MathUtils.smoothstep(height, 3000, 3600));
         if (
             mode !== "a" ||
             document.hidden ||
-            altitude - ground > 3600 ||
-            radial.dot(sun) < 0.035 ||
+            strength === 0 ||
             renderer.getContext().isContextLost()
         ) {
             clear();
             return;
         }
+        uniforms.localShadowStrength.value = strength;
         regional.update(camGeo, sun);
-        const range = altitude - ground > 600 ? 2304 : 1152;
+        const range = height > 600 ? 2304 : 1152;
         focus.copy(radial).multiplyScalar(6378137 + ground);
         map.camera.getWorldDirection(diff);
         diff.addScaledVector(radial, -diff.dot(radial));
@@ -292,6 +305,8 @@ function createShadows(THREE, map, sky, elevation, lowMemory) {
                 }, delay + 1);
             }
         }
+        // The atlas stays fixed while the renderer rebases meshes on each camera move.
+        offset.value.copy(cam).sub(lastFocus);
         regional.upload(renderer, target, resolution);
         for (const mat of bound.keys()) if (!materials.has(mat)) unbind(mat);
         for (const mat of materials)

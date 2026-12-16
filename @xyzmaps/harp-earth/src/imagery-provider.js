@@ -1,3 +1,4 @@
+const { uniformColor } = require("./uniform-color");
 // Once a provider reports a missing tile, move down its available pyramid.
 // A miss at one zoom neither hides its neighbours nor permanently rules out
 // finer source coverage after the provider publishes newer imagery.
@@ -66,15 +67,6 @@ function residentPage(cache, key) {
 function sourceLevel(entry) {
     return entry.z - (entry.compact ? 1 : 0);
 }
-// The small thumbnail rejects most candidates. Verify every native RGBA
-// texel before replacing a source image, including tiny islands and vessels.
-function uniformColor(rgba) {
-    if (!rgba.length || rgba.byteOffset % 4 || rgba.byteLength % 4) return;
-    const words = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.byteLength / 4);
-    const first = words[0];
-    for (let i = 1; i < words.length; i++) if (words[i] !== first) return;
-    return [...rgba.subarray(0, 4)];
-}
 function createUniformPages() {
     let thumbnail, full;
     const make = size => {
@@ -83,7 +75,7 @@ function createUniformPages() {
         return canvas.getContext("2d", { willReadFrequently: true });
     };
     function compact(texture) {
-        if (!texture.userData.encodedBytes || texture.userData.encodedBytes > 8000) return;
+        if (texture.isCompressedTexture || !texture.userData.encodedBytes || texture.userData.encodedBytes > 8000) return;
         thumbnail ||= make(16);
         if (!thumbnail) return;
         const image = texture.image;
@@ -120,7 +112,6 @@ module.exports = {
     residentPage,
     sourceLevel,
     isUniformWater,
-    uniformColor,
     createUniformPages,
     createFormatPolicy
 };

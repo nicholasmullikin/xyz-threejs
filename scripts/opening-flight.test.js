@@ -44,3 +44,106 @@ test("the live camera and sun resume the displayed preview without replaying the
         assert.equal(interactive.advance(60, () => {}), false);
     }
 });
+
+function backdropFixture(t) {
+    const { attachBackdrop } = require("../@xyzmaps/harp-examples/src/earth/demo-backdrop");
+    const parent = { postMessage() {} }, events = new EventTarget();
+    let next, delay;
+    const browser = {
+        parent, document: new EventTarget(), location: { origin: "https://fixture.test" },
+        addEventListener: events.addEventListener.bind(events),
+        removeEventListener: events.removeEventListener.bind(events),
+        window: { setTimeout(fn, ms) { next = fn; delay = ms; return 1; } }
+    };
+    for (const [key, value] of Object.entries(browser)) {
+        const old = globalThis[key];
+        t.after(() => old === undefined ? delete globalThis[key] : globalThis[key] = old);
+        globalThis[key] = value;
+    }
+    function activate(rotating = false) {
+        events.dispatchEvent(Object.assign(new Event("message"), {
+            source: parent, origin: location.origin,
+            data: { type: "earth-background-active", active: true, rotating }
+        }));
+    }
+    return {
+        attach(map) { attachBackdrop(map, undefined, null, null, () => false, { gpuFrameMs() {} }, () => {}); },
+        activate,
+        pending: () => !!next,
+        tick() { const run = next; next = undefined; run(); return delay; }
+    };
+}
+
+test("a still orbital backdrop sleeps until invalidated and coalesces asset updates", t => {
+    const { attach, activate, pending, tick } = backdropFixture(t);
+    let frames = 0;
+    const map = Object.assign(new EventTarget(), {
+        mapView: undefined, canvas: { style: {} },
+        renderSync() { if (++frames === 1) this.dispatchEvent(new Event("update")); }
+    });
+    attach(map);
+    activate();
+    tick();
+    assert.ok(pending(), "an update during rendering needs one more draw");
+    tick();
+    assert.ok(!pending());
+    map.dispatchEvent(new Event("update"));
+    map.dispatchEvent(new Event("update"));
+    tick();
+    assert.equal(frames, 3);
+    assert.ok(!pending());
+    activate(true);
+    assert.ok(pending(), "rotation must wake the globe");
+    map.dispatchEvent(new Event("dispose"));
+});
+
+test("the ground backdrop warms its tile queue only while loading and within its frame budget", t => {
+    const { attach, activate, tick } = backdropFixture(t);
+    for (const loadFrames of [2, 100]) {
+        let frames = 0;
+        const map = Object.assign(new EventTarget(), {
+            canvas: { style: {} },
+            renderSync() { frames++; },
+            getDataSourceByName: () => ({}),
+            getDataSourceTiles: () => ({ allVisibleTileLoaded: frames >= loadFrames })
+        });
+        attach(map);
+        activate();
+        let delay = tick();
+        assert.ok(delay <= 1000 / 15);
+        while (frames < Math.min(30, loadFrames)) delay = tick();
+        assert.ok(delay > 300);
+        map.dispatchEvent(new Event("dispose"));
+    }
+});
+
+test("a timed ground reveal requests a frame after loading stops", t => {
+    const { revealGround } = require("../@xyzmaps/harp-examples/src/earth/opening-ground");
+    let timeout, updates = 0;
+    const browser = {
+        document: { createElement: () => ({ style: {}, setAttribute() {}, remove() {} }) },
+        window: new EventTarget(),
+        matchMedia: () => ({ matches: false }),
+        setTimeout(fn) { timeout = fn; }
+    };
+    for (const [key, value] of Object.entries(browser)) {
+        const old = globalThis[key];
+        t.after(() => old === undefined ? delete globalThis[key] : globalThis[key] = old);
+        globalThis[key] = value;
+    }
+    const target = { latitude: 34.405, longitude: -119.844 };
+    const map = Object.assign(new EventTarget(), {
+        canvas: { style: { opacity: "0" }, parentElement: { appendChild() {} } },
+        camera: {}, projection: { unprojectPoint: () => target },
+        update() {
+            assert.equal(this.canvas.style.opacity, "1");
+            updates++;
+        }
+    });
+    revealGround(map, {}, { target, distance: 1409 });
+    timeout();
+    assert.equal(updates, 1);
+    revealGround(map, {}, { target, distance: 1409 });
+    map.dispatchEvent(new Event("dispose"));
+    assert.equal(updates, 1);
+});

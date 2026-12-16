@@ -6,6 +6,25 @@ const { createRequire } = require("node:module");
 const atlasRequire = createRequire(require.resolve("../@xyzmaps/harp-atlas-tools/package.json"));
 const sharp = atlasRequire("sharp");
 
+// Near either pole, many longitudes fit within a kilometre. Filter only
+// along each parallel so nearby latitude bands retain their own coverage.
+function filterPolarClouds(data, width, height) {
+    for (let y = 0; y < height / 2; y++) {
+        const circumferenceKm = 40075 * Math.sin(Math.PI * (y + .5) / height);
+        const radius = Math.round(.5 * width / circumferenceKm);
+        if (!radius) break;
+        for (const row of [y, height - 1 - y]) {
+            const start = row * width;
+            const source = Buffer.from(data.subarray(start, start + width));
+            for (let x = 0; x < width; x++) {
+                let sum = 0;
+                for (let i = -radius; i <= radius; i++) sum += source[(x + i + width) % width];
+                data[start + x] = Math.round(sum / (2 * radius + 1));
+            }
+        }
+    }
+}
+
 async function build(source, destination) {
     const night = path.join(source, "night-lights.jpg");
     const output = path.join(destination, "night");
@@ -21,10 +40,14 @@ async function build(source, destination) {
         .webp({ quality: 87 })
         .toFile(path.join(output, "global.webp"));
     const clouds = sharp(path.join(source, "clouds.jpg")).extractChannel(0);
+    const {data: coverage, info: raw} = await clouds.clone().raw().toBuffer({resolveWithObject: true});
+    if (raw.width !== 2048 || raw.height !== 1024 || raw.channels !== 1)
+        throw Error("Unexpected cloud coverage raster dimensions");
+    filterPolarClouds(coverage, raw.width, raw.height);
     await Promise.all([
-        clouds.clone().webp({ quality: 70, effort: 6 })
+        sharp(coverage, {raw}).webp({ quality: 70, effort: 6 })
             .toFile(path.join(destination, "cloud-coverage.webp")),
-        clouds.clone().resize(1024, 512).webp({ quality: 80, effort: 6 })
+        clouds.clone().resize(1024, 512).webp({ quality: 60, effort: 6 })
             .toFile(path.join(destination, "cloud-coverage-orbit.webp"))
     ]);
     // Noise channels are independent data, not a photograph: lossless encoding
@@ -57,7 +80,7 @@ async function build(source, destination) {
         }
     }
 }
-module.exports = { build };
+module.exports = { build, filterPolarClouds };
 if (require.main === module)
     build(process.argv[2], process.argv[3]).catch(e => {
         console.error(e);

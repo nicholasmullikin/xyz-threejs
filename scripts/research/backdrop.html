@@ -1,0 +1,53 @@
+<section id="backdrop">
+<h2>Blog background startup and idle rendering</h2>
+<p>Start the fly-in and let it settle over the US. With rotation off, the orbital renderer waits for a resize, a new texture or camera input. Turn rotation on to resume the slow orbit.</p>
+<nav>
+<button type="button" id="replayOrbit">Start fly-in</button>
+<label><input type="checkbox" id="spinOrbit"> Rotate Earth</label>
+<span role="status" id="orbitStatus"></span>
+</nav>
+<iframe title="Live blog background" hidden style="width:100%;height:clamp(260px,52vh,650px);border:0;background:black"></iframe>
+<h3>Frames drawn in three seconds after settling</h3>
+<table style="text-align:left;border-spacing:1em .4em">
+<thead><tr><th>Layout</th><th>Earlier</th><th>Revised</th><th>After resume, 1.3 s</th></tr></thead>
+<tbody><tr><td>1440 × 900</td><td>10</td><td>0</td><td>8</td></tr>
+<tr><td>390 × 844 at 3×</td><td>10</td><td>0</td><td>8</td></tr></tbody>
+</table>
+<p>These counts come from a local copy of the homepage in Chromium on a desktop GPU. The phone layout uses emulation. The live example uses the same embedded renderer with a smaller viewport. Default rotation remains enabled on the site. The optimization applies before Explore loads detailed terrain.</p>
+<h3>First frame with ground, night lights and clouds</h3>
+<p>The orbital cloud image went from 126,366 to 89,564 bytes at the same 1024 × 512 resolution. The higher resolution cloud map for exploration is unchanged.</p>
+<table style="text-align:left;border-spacing:1em .4em">
+<thead><tr><th>Simulated connection</th><th>Earlier</th><th>Revised</th></tr></thead>
+<tbody><tr><td>Phone · 500 kB/s · 150 ms</td><td>1,334 ms</td><td>1,272 ms</td></tr>
+<tr><td>Desktop · 2 MB/s · 50 ms</td><td>593 ms</td><td>596 ms</td></tr></tbody>
+</table>
+<p>Measured from fixture navigation in fresh Chromium sessions with a desktop GPU. Medians of three runs per phone variant with 4× CPU slowdown and two per desktop variant. The interactive globe appears earlier. The smaller image saves time on slow connections and loses some fine cloud detail. Over seven phone views, average color error against the uncompressed cloud texture rose from 0.29 to 0.45 on a 255-point scale.</p>
+<script>
+{
+    const frame = document.querySelector('#backdrop iframe')
+    const spin = document.querySelector('#spinOrbit')
+    const start = document.querySelector('#replayOrbit')
+    const status = document.querySelector('#orbitStatus')
+    function sendState() {
+        if (!frame.hidden) frame.contentWindow.postMessage({
+            type:'earth-background-active',active:true,interactive:false,rotating:spin.checked
+        }, location.origin)
+    }
+    function receive(event) {
+        if (event.origin !== location.origin || event.source !== frame.contentWindow) return
+        if (event.data?.type === 'earth-background-loaded' || event.data?.type === 'earth-background-preview') sendState()
+        if (event.data?.type === 'earth-background-ready') status.textContent = 'Live'
+        if (event.data?.type === 'earth-background-failed') status.textContent = 'Renderer unavailable'
+    }
+    start.onclick = () => {
+        status.textContent = 'Loading…'
+        start.textContent = 'Replay fly-in'
+        frame.hidden = false
+        frame.contentWindow.location.replace('/forecast/viewer/rendering_globe-atmosphere.html?backdrop=1')
+    }
+    spin.onchange = sendState
+    addEventListener('message',receive)
+    addEventListener('hashchange',()=>removeEventListener('message',receive),{once:true})
+}
+</script>
+</section>

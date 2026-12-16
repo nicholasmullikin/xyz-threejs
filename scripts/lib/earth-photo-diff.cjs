@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict")
 const size = 1080
 const earth = 6378137
-function align(photo, { distance, focal }, km) {
+function align(photo, { distance, focal }, km, [cx, cy, limb] = [542, 542, 433]) {
   const reference = Buffer.alloc(size * size * 3)
   const q = earth / (km * 1000)
   const radius = (focal * earth) / Math.sqrt(distance ** 2 - earth ** 2)
@@ -10,7 +10,7 @@ function align(photo, { distance, focal }, km) {
     "Globe does not fit the comparison frame",
   )
   // Intersect the viewer ray with the globe, then project the same surface
-  // angle into EPIC's much more distant camera. Its JPEG limb is at ~433 px.
+  // angle into EPIC's much more distant camera.
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const dx = x - 539.5,
@@ -20,11 +20,11 @@ function align(photo, { distance, focal }, km) {
       const a = Math.atan(r / focal)
       const theta = Math.asin(Math.min(1, (distance * Math.sin(a)) / earth)) - a
       const scale =
-        (433 * Math.sin(theta) * Math.sqrt(1 - q * q)) /
+        (limb * Math.sin(theta) * Math.sqrt(1 - q * q)) /
         (1 - q * Math.cos(theta)) /
         r
       const i =
-        (Math.round(542 + dy * scale) * size + Math.round(542 + dx * scale)) * 3
+        (Math.round(cy + dy * scale) * size + Math.round(cx + dx * scale)) * 3
       reference.set(photo.subarray(i, i + 3), (y * size + x) * 3)
     }
   return { reference, radius }

@@ -7,6 +7,7 @@ const { R, transform } = require("./math");
 const { drawRaster, estimatedBytes } = require("./textures");
 const { createSurfaceLookup, neighbourTransform } = require("./imagery-surface");
 const { createReadmission, coversPreviousSample } = require("./imagery-admission");
+const { approachPage } = require("./imagery-motion");
 const { carriedPages } = require("./imagery-coverage");
 const {
     firstAvailable,
@@ -33,7 +34,6 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
     if (options.waterDebug) waterDefines.EARTH_WATER_DEBUG = 1;
     const openSource = require("./open-imagery").sources[options.openImagery];
     const openImagery = !!openSource;
-    const maxRequests = openImagery ? 4 : MAX_REQUESTS;
     const lifetime = require("./lifetime").createLifetime();
     const cacheBytes = options.cacheBytes ?? CACHE_BYTES,
         cacheLimit = options.cacheLimit ?? CACHE_LIMIT;
@@ -41,7 +41,10 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
     let admissionDeadline = Infinity;
     const liveMaterials = new Set();
     const loader = options.initialSurface?.loader ?? require("./textures").createTextureLoader(THREE);
-    const compressedPages = options.compressedPages ? require("./compressed-pages").createCompressedPages(THREE, map, options.compressedPages) : undefined;
+    const codec = options.localCompression ? "auto" : options.compressedPages;
+    const compressedPages = codec
+        ? require("./compressed-pages").createCompressedPages(THREE, map, codec)
+        : undefined;
     let measuredPageBytes = 1398100;
     const openPageBytes = openSource && estimatedBytes({
         image: { width: openSource.tileSize, height: openSource.tileSize },
@@ -53,6 +56,11 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         // navigation and on metered data-saving connections.
         const refineSurvey = openSource && !map.cameraIsMoving && !globalThis.navigator?.connection?.saveData;
         const bytesPerPage = refineSurvey ? openPageBytes : compressedPages ? measuredPageBytes : undefined;
+        // Automatic compression can grow the local request set only to twice its uncompressed size.
+        if (options.localCompression && compressedPages) {
+            if (map.zoomLevel < 13) return pageBudgets(cacheBytes, cacheLimit);
+            return pageBudgets(cacheBytes, Math.min(cacheLimit, 48), bytesPerPage);
+        }
         return pageBudgets(cacheBytes, cacheLimit, bytesPerPage, refineSurvey);
     }
     const cache = new Map(),
@@ -105,6 +113,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         screenPixelsAtTarget: 0,
         meanMissingLevels: 0,
         idleSkips: 0,
+        matchedSamples: 0,
         feedbackSamples: 0
     };
     const { createRefinement, pageBudgets } = require("./imagery-refinement");
@@ -118,9 +127,10 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         !!token || openImagery,
         compressedPages || openSource ? workingBudget : undefined
     );
-    const surface = createSurfaceLookup();
+    const surface = createSurfaceLookup(() => map.update());
     const uniformPages = createUniformPages();
     const preview = require("./imagery-preview").createPreview(map);
+    let previousZoom, approach;
     let previousBias = 0,
         previousRoadActive = false,previousWaterRevision=-1,
         previousWarm,
@@ -239,7 +249,11 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
             existing.detail = existing.detail && detail;
         } else queue.set(k, { z, x, y, key: k, score, detail, preview, compact, wanted: now });
     }
+    let requestLimit = MAX_REQUESTS;
     function pump() {
+        // A burst beyond the worker queue would bypass compression and fill the small cache.
+        const maxRequests = Math.min(requestLimit, options.localCompression && compressedPages && map.zoomLevel >= 13
+            ? compressedPages.capacity : openImagery ? 4 : MAX_REQUESTS);
         if (
             diagnostic?.holdImagery || !queue.size ||
             pending.size >= maxRequests ||
@@ -364,7 +378,11 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                     map.update();
                     pump();
                 },
-                { bitmap: true, compress: entry.key.startsWith("c:") || openImagery ? undefined : compressedPages }
+                {
+                    bitmap: true,
+                    compress: entry.key.startsWith("c:") || openImagery ||
+                        (options.localCompression && map.zoomLevel < 13) ? undefined : compressedPages
+                }
             );
         }
     }
@@ -442,6 +460,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 parentUv: { value: new THREE.Vector4(1, 1, 0, 0) },
                 parentBase: { value: 1 },
                 parentCoversTile: { value: 0 },
+                regionalTint: { value: new THREE.Vector4(0, 0, 0, 0) },
                 edgeMask: { value: new THREE.Vector4() },
                 fromMap: { value: neutral },
                 toMap: { value: neutral },
@@ -539,6 +558,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         }
         state.to = target;
         state.start = state.detailTime = now;
+        state.approaching = !!approach;
         state.details = [];
         if (!parent) {
             state.from = oldView(state, fallback, samples, pages);
@@ -551,6 +571,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
             state.from = retainFrom(parent.from.entry, tile);
             state.to = makeRef(parent.to.entry, tile);
             state.start = parent.start;
+            state.approaching = parent.approaching;
         } else {
             const baseRef = parent.mix >= 0.5 ? parent.to : parent.from;
             state.from = retainFrom(baseRef.entry, tile);
@@ -562,6 +583,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 state.from = makeRef(entry, tile);
                 state.to = target;
                 state.start = now;
+                state.approaching = !!approach;
                 state.details = [];
             } else if (contains(tile, entry) || contains(entry, tile)) {
                 state.details.push({ entry, alpha, uv: transform(tile, entry) });
@@ -660,8 +682,11 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
     }
     function bind(state, now) {
         const u = state.material.uniforms;
+        // A long queue of coarse fades can outlast the entire descent.
+        const duration = state.approaching && state.to.entry.z - state.from.entry.z >= 2
+            ? 160 : FADE_MS;
         const progress =
-            state.from.entry === state.to.entry ? 1 : Math.min(1, (now - state.start) / FADE_MS);
+            state.from.entry === state.to.entry ? 1 : Math.min(1, (now - state.start) / duration);
         state.mix = progress * progress * (3 - 2 * progress);
         const f = state.mix;
         u.fromMap.value = state.from.entry.z < 0 ? overview() : state.from.entry.texture;
@@ -750,8 +775,13 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         }
         return true;
     }
-    function update(entries, surfaceRevision = 0) {
+    function update(entries, surfaceRevision = 0, shareBandwidth = false) {
         if (lifetime.disposed) return;
+        const limit = shareBandwidth ? 4 : MAX_REQUESTS;
+        if (limit !== requestLimit) {
+            requestLimit = limit;
+            revision++;
+        }
         const now = performance.now();
         if (sky.uniforms.oceanReliefWeight) {
             const height = map.camera.position.length() * 0.001 - 6378.137;
@@ -816,6 +846,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
             previousWarm === warm?.key &&
             previousMoving === map.cameraIsMoving
         ) {
+            if (surface.fading) surface.reset();
             stats.idleSkips++;
             return;
         }
@@ -833,6 +864,15 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
         stats.fading = stats.fallback = stats.untextured = 0;
         stats.detailBindings = stats.detailHighestZoom = 0;
         const { plan } = refinement;
+        if (!motionBias || mode !== "a" || openImagery || !token ||
+            diagnostic?.prefetchOff || globalThis.navigator?.connection?.saveData) {
+            approach = undefined;
+        } else if (replanned) {
+            approach = approachPage(plan.samples, map.zoomLevel, previousZoom, ds);
+        }
+        if (replanned) previousZoom = map.zoomLevel;
+        if (approach)
+            request(approach.z, approach.x, approach.y, stats.feedbackSamples, false, now);
         const resident = refinement.residentPages(cache, revision);
         if (preview.activeKey) pinned.add(preview.activeKey);
         if (warm)
@@ -954,6 +994,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                     state.from = state.to;
                     state.to = target;
                     state.start = now;
+                    state.approaching = !!approach;
                 }
                 mesh.visible = true;
                 bind(state, now);
@@ -979,13 +1020,14 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 if(state.material.defines.EARTH_DETAIL_SLOTS!==slots){
                     state.material.defines.EARTH_DETAIL_SLOTS=slots;state.material.needsUpdate=true;
                 }
-                if (state.to.entry !== target.entry) map.update();
                 // Continuity skirts use the same shader and transition state as their parent.
                 for (const child of mesh.children)
                     if (child.isMesh) child.material = state.material;
                 activeStates.push(state);
                 current.set(k, state);
-                if (state.mix < 1) stats.fading++;
+                // A sharper page can arrive mid-fade. Keep the next frame out of
+                // the idle fast path until it starts the queued transition.
+                if (state.mix < 1 || state.to.entry !== target.entry) stats.fading++;
                 if (sourceLevel(target.entry) < tk.z) stats.fallback++;
                 if (target.entry.z < 0) stats.untextured++;
             }
@@ -999,6 +1041,11 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
             if (!state) continue;
             const level = sourceLevel(state.mix > 0.5 ? state.to.entry : state.from.entry);
             const mask = [0, 0, 0, 0];
+            const u = state.material.uniforms;
+            const tint = u.regionalTint.value.setScalar(0);
+            // The satellite provider switches photographic composites at z8.
+            const regional = mode === "a" && !openImagery && state.to.entry.z === 8 &&
+                !state.to.entry.owned && !state.to.entry.compact && state.mix > 0.5;
             let lowest = level,
                 source;
             seamMap.get(tile).sides.forEach((neighbours, side) => {
@@ -1008,6 +1055,9 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                     const n = ns.mix > 0.5 ? ns.to.entry : ns.from.entry;
                     const neighborLevel = sourceLevel(n);
                     if (n.owned || neighborLevel >= level) continue;
+                    // The dominant neighbour switches halfway through a fade.
+                    if (regional && n.z === 7 && !n.compact)
+                        tint.setComponent(side, (2 * state.mix - 1) * Math.abs(2 * ns.mix - 1));
                     if (neighborLevel < lowest) {
                         lowest = neighborLevel;
                         source = n;
@@ -1015,7 +1065,6 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                     mask[side] = Math.max(mask[side], level - neighborLevel);
                 }
             });
-            const u = state.material.uniforms;
             if (source) {
                 // Prefer a matching ancestor on this tile's side if it is
                 // already in the active working set. Otherwise extend the
@@ -1038,6 +1087,7 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 const ref = makeRef(ancestor || source, info.tk);
                 if (!ancestor && source !== base)
                     ref.uv = neighbourTransform(info.tk, source, mask);
+                if (ref.entry.z !== 7 || ref.entry.compact) tint.setScalar(0);
                 u.parentMap.value = ref.entry.z < 0 ? overview() : ref.entry.texture;
                 u.parentCoversTile.value = ancestor || source === base ? 1 : 0;
                 u.parentUv.value.fromArray(ref.uv);
@@ -1049,11 +1099,13 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 u.edgeMask.value.set(0, 0, 0, 0);
             }
         }
-        let deficit = 0,
+        let count = 0,
+            deficit = 0,
             satisfied = 0;
         for (const sample of plan.samples || []) {
             const state = visible.get(sample.tile)?.state;
             if (!state) continue;
+            count++;
             const from = state.from.entry,
                 to = state.to.entry;
             if (state.mix < 0.99) from.drawn = true;
@@ -1077,7 +1129,8 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
             deficit += d;
             if (d < 0.25) satisfied++;
         }
-        const count = plan.samples?.length || 0;
+        // A mesh can retire between coverage passes. Its old samples have no measurable level.
+        stats.matchedSamples = count;
         stats.screenPixelsAtTarget = count ? Math.round((100 * satisfied) / count) : 0;
         stats.meanMissingLevels = count ? deficit / count : 0;
         refinement.updateEdges(activeStates);
@@ -1187,9 +1240,9 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 if(state)return state;
             }
         },
-        getSurfacePages(tileKey) {
+        getSurfacePages(tileKey, limit) {
             if (lifetime.disposed || mode !== "a") return surface.empty;
-            return surface.get(tileKey, activeStates, refinement.plan.samples || [], cache);
+            return surface.get(tileKey, activeStates, refinement.plan.samples || [], cache, limit);
         },
         get ready() {
             return globalSurface.ready;
@@ -1268,6 +1321,9 @@ function createImagery(THREE, map, ds, token, sky, environment, options = {}) {
                 updateReference(material);
             }
             map.update();
+        },
+        get approaching() {
+            return !!approach;
         },
         get cacheSize() {
             return cache.size;

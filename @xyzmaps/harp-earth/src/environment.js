@@ -54,39 +54,14 @@ uniform float cloudTime;
 vec2 earthUv(vec3 p){vec3 n=normalize(p);return vec2(atan(n.y,n.x)/6.283185307+.5,asin(clamp(n.z,-1.,1.))/3.141592654+.5);}
 float nightWeight(vec3 p){return 1.-smoothstep(-.12,.025,dot(normalize(p),sunDirection));}
 float localLights(float km){return buildingLightBlend*(1.-smoothstep(3.,13.,km));}
-#ifdef EARTH_LOCAL_LIGHTS
-uniform sampler2D nightDetailMap;
-uniform vec2 nightCenter;
-uniform float nightDetailFade;
-uniform float nightPilotBlend;
-#endif
+${require("./night-emission").detail}
 float citySignal(vec3 p){
  vec2 uv=earthUv(p);float base=cityExposure(texture2D(nightMap,uv).r);
  #ifdef EARTH_LOCAL_LIGHTS
- vec2 pageUv=vec2(fract(uv.x-nightCenter.x+.5)-.5,uv.y-nightCenter.y)*vec2(8.,4.)+.5;
- vec2 edge=min(pageUv,1.-pageUv);
- float fade=nightDetailFade*smoothstep(0.,.04,min(edge.x,edge.y));
- if(fade>0.){
-  if(nightPilotBlend>0.)pageUv.y*=.5;
-  base=mix(base,cityExposure(texture2D(nightDetailMap,pageUv).r),fade);
-  if(nightPilotBlend>0.){
-   float s=clamp(normalize(p).z,-.99999,.99999);
-   vec2 tile=vec2(uv.x,.5-log((1.+s)/(1.-s))/12.566370614)*256.-vec2(43.,101.);
-   vec2 boundary=min(tile,2.-tile);
-   float weight=smoothstep(0.,.05,min(boundary.x,boundary.y))*nightPilotBlend*fade;
-   if(weight>0.){
-    float fine=texture2D(nightDetailMap,vec2(tile.x*.25,1.-tile.y*.125)).r;
-    vec2 low=clamp(tile*32.,vec2(.5),vec2(63.5));
-    float broad=texture2D(nightDetailMap,vec2(.5+low.x/1024.,1.-low.y/2048.)).r;
-    // Compress the broad glow before adding detail so the emission
-    // curve retains contrast in the brightest parts of the basin.
-    float glow=mix(base,cityExposure(broad),.32);
-    base=mix(base,clamp(glow+(fine-broad)*.78,0.,1.),weight);
-   }
-  }
- }
- #endif
+ return refineCitySignal(uv,normalize(p).z,base);
+ #else
  return base;
+ #endif
 }
 ${noiseGLSL}
 float cloudCover(vec3 p){
@@ -100,7 +75,10 @@ float cloudCover(vec3 p){
  else if(cloudPreset<3.5){threshold=.30;strength=.14;}
  else if(cloudPreset<6.5||cloudPreset>7.5&&cloudPreset<8.5){q*=.2;threshold=.24;strength=.65;}
  float column=1.;
- if(cloudPreset>8.5&&cloudPreset<9.5)column=smoothstep(.52,.65,cloudNoise3((normalize(p)*planetRadius+cloudWind(2.))*.035).g);
+ if(cloudPreset>8.5&&cloudPreset<9.5){
+  vec4 cell=cloudNoise3((normalize(p)*planetRadius+cloudWind(.9))*.035);
+  column=smoothstep(.42,.61,cumulusFootprint(cell));
+ }
  return weather*smoothstep(threshold-.06,threshold+.18,cloudNoise3(q).r)*strength*column;
 }
 float cloudShadow(vec3 p){
@@ -143,7 +121,10 @@ function create(THREE, map, sky, options = {}) {
         nightMap: { value: black },
         nightDetailMap: { value: null },
         nightCenter: { value: new THREE.Vector2() },
+        nightOverlap: { value: new THREE.Vector3() },
         nightDetailFade: { value: 0 },
+        nightRegionOverlap: { value: new THREE.Vector3() },
+        nightRegion: { value: new THREE.Vector2(0, -1) },
         nightPilotBlend: { value: 0 },
         cloudMap: { value: black },
         cloudsEnabled: { value: 1 },
@@ -154,6 +135,11 @@ function create(THREE, map, sky, options = {}) {
         cloudNoise: { value: emptyVolume || black },
         cloudPreset: { value: 0 }
     };
+    if (sky.uniforms.fallbackRoadUv) {
+        for (const name of ["nightDetailMap", "nightCenter", "nightOverlap", "nightRegion", "nightRegionOverlap", "nightDetailFade", "nightPilotBlend"]) {
+            sky.uniforms[name] = uniforms[name];
+        }
+    }
     const status = {
         nightReady: false,
         nightPageRequests: 0,
@@ -162,7 +148,7 @@ function create(THREE, map, sky, options = {}) {
         noiseReady: false,
         errors: []
     };
-    let historical, forecast, refineCoverage;
+    let historical, forecast, refineCoverage, startNoise;
     const loader = require("./textures").createTextureLoader(THREE);
     const localLights =
         !options.nightMapUrl && map.renderer.capabilities.maxTextures >= 12
@@ -234,14 +220,26 @@ function create(THREE, map, sky, options = {}) {
                 name === "cloudMap" && options.orbitalCoverage && !customUrl ?
                     "resources/earth/cloud-coverage.webp" : undefined
         );
-        if (name === "cloudNoise" && volume && !customUrl) {
+        if (name !== "cloudNoise") {
+            loadRaster();
+            continue;
+        }
+        startNoise = () => {
+            if (!volume || customUrl) return loadRaster();
             volume.generate(THREE,lifetime,texture=>{
                 uniforms.cloudNoise.value = texture;
                 status.noiseReady = true;
                 map.update();
             },loadRaster);
-        } else loadRaster();
+        };
     }
+    function loadCloudNoise() {
+        if (!startNoise || lifetime.disposed) return;
+        const load = startNoise;
+        startNoise = undefined;
+        load();
+    }
+    if (!options.deferCloudNoise) loadCloudNoise();
     const cloudSystem = createClouds(THREE, map, sky, uniforms, glsl);
     if (options.forecast) forecast = require("./cloud-forecast").createForecast(THREE, map, uniforms, status, cloudSystem, () => historical, black);
     let last = performance.now(),
@@ -254,6 +252,7 @@ function create(THREE, map, sky, options = {}) {
             () => enabled && uniforms.cloudsEnabled.value && status.cloudReady && status.noiseReady
         );
     return {
+        loadCloudNoise,
         dispose() {
             if (lifetime.disposed) return;
             lifetime.dispose();
@@ -296,12 +295,7 @@ function create(THREE, map, sky, options = {}) {
             last = now;
             uniforms.cloudTime.value = elapsed / 1000;
             enabled = mode === "a";
-            cloudSystem.update(
-                enabled &&
-                    uniforms.cloudsEnabled.value > 0 &&
-                    status.cloudReady &&
-                    status.noiseReady
-            );
+            cloudSystem.update(enabled && uniforms.cloudsEnabled.value > 0 && status.cloudReady, status.noiseReady);
         },
         setClouds(value) {
             uniforms.cloudsEnabled.value = value ? 1 : 0;

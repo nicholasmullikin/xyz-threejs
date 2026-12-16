@@ -2,6 +2,7 @@ import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { surveyErrorTarget } from "./survey-budget.js";
 import { surveyTransform } from "./survey-region.js";
 import { GLTFCesiumRTCExtension } from "3d-tiles-renderer/plugins";
 import styles from "./survey-buildings.js";
@@ -401,21 +402,23 @@ export function createSurveyMesh(
                 Math.max(1700, 4.8 * map.targetDistance)
             );
             const now = performance.now();
-            if (source.continuous && tiles.visibleTiles.size) {
+            if (source.continuous && tiles.visibleTiles.size && tiles.errorTarget !== fineError) {
                 firstContent ||= now;
                 const age = now - firstContent;
-                const goal = age < 1900 ? 50 : age < 5200 ? 23 : fineError;
+                const goal = surveyErrorTarget(tiles, age, fineError);
                 if (tiles.errorTarget !== goal) {
                     tiles.errorTarget = goal;
                     needsTraversal = true;
+                    clearTimeout(qualityTimer);
+                    qualityTimer = undefined;
                 }
-                if (!qualityTimer && age < 5200)
+                if (!qualityTimer && goal !== fineError)
                     qualityTimer = setTimeout(
                         () => {
                             qualityTimer = undefined;
                             wake();
                         },
-                        Math.min(5200 - age, age < 1900 ? 1900 - age : 5200 - age) + 10
+                        (goal === 50 ? 1900 : 5200) - age + 10
                     );
             }
             if (lastTraversalTime) {

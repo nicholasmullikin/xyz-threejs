@@ -1,0 +1,36 @@
+<section id="dateline" class="still">
+<h2>Clouds crossing the international date line</h2>
+<p>Find the thin, broken line just right of center in the South Pacific. Slide right for the earlier view or left for the corrected one. Switch to opacity to isolate the cloud layer.</p>
+<nav>
+<label>View <select>
+<option value="west">South Pacific · 26° S</option>
+<option value="east">North Pacific · 15° N</option>
+<option value="north">Bering Sea · 64° N</option>
+<option value="south">Southern Ocean · 66° S</option>
+<option value="fiji">Fiji region · 18° S</option>
+</select></label>
+<label>Layer <select><option value="-full">Viewer</option><option value="">Cloud opacity</option></select></label>
+</nav>
+<figure>
+<img src="/dateline/west-full-old.png" alt="Earlier sampling across 180° longitude">
+<img src="/dateline/west-full-new.png" alt="Corrected sampling across 180° longitude">
+</figure>
+<input type="range" aria-label="Reveal earlier cloud sampling" oninput="this.previousElementSibling.style.setProperty('--split',this.value+'%')">
+<p>At 180° longitude the horizontal texture coordinate jumps from one end of the map to the other. The GPU interpreted that jump as a full map crossing inside one pixel and substituted a blurred average. The new sampler measures the shorter distance around the globe.</p>
+<details><summary>How we checked the seam</summary>
+<p>Both builds replay the December 16, 2026 NOAA GFS forecast for 18:00 UTC. The camera and weather are fixed for each pair. The opacity view shows a separate 960 × 580 render with black for clear air and white for opaque clouds.</p>
+<p>For a control, we moved the coordinate jump to the opposite side of the globe. Across five regions, six poses and two quality settings, 83,465 pixels differed from that control by more than two levels in at least one channel. The revised version had 107 such pixels among 3.84 million tested at 320 × 200. This checks continuity of sampling. Forecast accuracy is a separate question.</p>
+</details>
+<script>
+{
+    const section = document.getElementById("dateline")
+    const [view, layer] = section.querySelectorAll("select")
+    const [left, right] = section.querySelectorAll("img")
+    view.onchange = layer.onchange = () => {
+        const path = "/dateline/" + view.value + layer.value
+        left.src = path + "-old.png"
+        right.src = path + "-new.png"
+    }
+}
+</script>
+</section>

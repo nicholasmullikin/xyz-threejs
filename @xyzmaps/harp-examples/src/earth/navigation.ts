@@ -6,6 +6,12 @@ export { createEarthMap } from "@xyzmaps/harp-earth/startup";
 export function navigation(map: MapView) {
     const controls = new MapControls(map, false);
     controls.maxTiltAngle = 89;
+    // A fifth of the viewport should orbit about 30 degrees, independent of display density.
+    const resize = () => {
+        controls.orbitingMouseDeltaFactor = (150 * Math.PI / 180) / Math.max(1, map.canvas.clientHeight);
+    };
+    resize();
+    map.addEventListener(MapViewEventNames.Resize, resize);
     controls.continuousWheelZoom = true;
     controls.zoomLevelDeltaOnMouseWheel = 0.32;
     controls.zoomInertiaDampingDuration = 0.15;
@@ -18,6 +24,7 @@ export function navigation(map: MapView) {
     });
     map.canvas.parentElement!.appendChild(ui.domElement);
     map.addEventListener(MapViewEventNames.Dispose, () => {
+        map.removeEventListener(MapViewEventNames.Resize, resize);
         controls.dispose();
         ui.domElement.remove();
     });

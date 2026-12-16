@@ -302,7 +302,7 @@ export class Tile implements CachedResource {
     // List of owned textures for disposal
     private readonly m_ownedTextures: WeakSet<THREE.Texture> = new WeakSet();
 
-    private readonly m_textStyleCache: TileTextStyleCache;
+    private m_textStyleCache?: TileTextStyleCache;
     private m_uniqueKey: number;
     private m_offset: number;
     /**
@@ -326,7 +326,6 @@ export class Tile implements CachedResource {
         this.updateBoundingBox();
         this.m_worldCenter.copy(this.boundingBox.position);
         this.m_localTangentSpace = localTangentSpace ?? false;
-        this.m_textStyleCache = new TileTextStyleCache(this);
         this.m_offset = offset;
         this.m_uniqueKey = TileKeyUtils.getKeyForTileKeyAndOffset(this.tileKey, this.offset);
         if (dataSource.useGeometryLoader) {
@@ -915,7 +914,7 @@ export class Tile implements CachedResource {
      * @hidden
      */
     get textStyleCache(): TileTextStyleCache {
-        return this.m_textStyleCache;
+        return this.m_textStyleCache ??= new TileTextStyleCache(this);
     }
 
     /**
@@ -974,7 +973,7 @@ export class Tile implements CachedResource {
             this.preparedTextPaths = [];
         }
 
-        this.m_textStyleCache.clear();
+        this.m_textStyleCache?.clear();
         this.clearTextElements();
         this.invalidateResourceInfo();
     }

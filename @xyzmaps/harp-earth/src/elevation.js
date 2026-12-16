@@ -11,22 +11,36 @@ function createElevation(THREE, map, source) {
     let survey,collision,
         lastGroundSample = null,
         epoch = 0,
-        maxLevel = 0;
+        maxScale = 0, minScale = Infinity;
     // Each level occupies a disjoint integer range in the bounded DEM pyramid.
     const key = (n, x, y) => n * n + y * n + x;
     let geometryRevision = 0;
     function invalidate(record) {
         geometryRevision++;
         for (const region of watchedRegions.values()) {
-            if (region.version === epoch) continue;
+            if (region.version === epoch && region.dirty === 0xffff) continue;
             if (
                 ((record.left <= region.right && record.right >= region.left) ||
                     (record.left === 0 && region.right === 1) ||
                     (record.right === 1 && region.left === 0)) &&
                 record.top <= region.bottom &&
                 record.bottom >= region.top
-            )
-                region.version = epoch;
+            ) {
+                if (region.version !== epoch) {
+                    region.previous = region.version;
+                    region.version = epoch;
+                    region.dirty = 0;
+                }
+                const step = 4 / (region.right - region.left);
+                const x0 = Math.max(0, Math.floor((record.left - region.left) * step));
+                const x1 = Math.min(3, Math.floor((record.right - region.left) * step));
+                const y0 = Math.max(0, Math.floor((record.top - region.top) * step));
+                const y1 = Math.min(3, Math.floor((record.bottom - region.top) * step));
+                if (x0 <= x1) {
+                    const row = (2 << x1) - (1 << x0);
+                    for (let y = y0; y <= y1; y++) region.dirty |= row << (4 * y);
+                }
+            }
         }
     }
     const visibleRecords = [];
@@ -46,13 +60,12 @@ function createElevation(THREE, map, source) {
             my >= lastRecord.top &&
             my < lastRecord.bottom
         ) {
-            const n = 2 ** lastRecord.tile.tileKey.level;
+            const n = lastRecord.scale;
             return sampledHeight(lastRecord, (mx - lastRecord.left) * n, (my - lastRecord.top) * n);
         }
         let sample, fallback, u, v, fallbackU, fallbackV;
-        for (let level = maxLevel; level >= 0 && !sample; level--) {
-            const n = 2 ** level,
-                x = mx * n,
+        for (let n = maxScale; n >= minScale && !sample; n /= 2) {
+            const x = mx * n,
                 y = my * n,
                 col = Math.floor(x),
                 row = Math.floor(y);
@@ -172,10 +185,16 @@ function createElevation(THREE, map, source) {
         watchedRegions.set(id, region);
         const measured=survey?.regionRevision(x,y,level);
         if(region.measured!==measured){
+            region.previous = undefined;
             region.measured=measured;
             region.version=++epoch;
         }
         return region.version;
+    };
+    // A tile contains 4 × 4 dirty cells. Missed revisions need a full refresh.
+    terrainHeight.dirtyCells = ({ level, column, row }, previous) => {
+        const region = watchedRegions.get(key(2 ** level, column, row));
+        return region && region.previous === previous ? region.dirty : 0xffff;
     };
     function clearCache() {
         groundCache.clear();
@@ -184,7 +203,8 @@ function createElevation(THREE, map, source) {
         watchedRegions.clear();
         lastGroundSample = null;
         collision = undefined;
-        maxLevel = 0;
+        maxScale = 0;
+        minScale = Infinity;
     }
     const terrainPicker = new THREE.Raycaster();
     const pickVisible = createTerrainPicker(THREE);
@@ -325,6 +345,7 @@ function createElevation(THREE, map, source) {
                         diagonal: mesh.geometry.userData?.attributeMetadata?.position?.terrainDiagonal,
                         positions: position.array,
                         matrix: tile.boundingBox.getRotationMatrix().setPosition(tile.center),
+                        scale: n,
                         left: column / n,
                         right: (column + 1) / n,
                         top: row / n,
@@ -348,13 +369,21 @@ function createElevation(THREE, map, source) {
                 record.lastVisible = renderFrame;
                 visibleRecords.push(record);
                 groundCache.set(id, record);
-                maxLevel = Math.max(maxLevel, level);
             }
-            // Tile disposal can occur outside this frame's visible set.
+            // Bound foundation lookups by the live cache, including offscreen fallbacks.
+            maxScale = 0;
+            minScale = Infinity;
             for (const [id, record] of groundCache) {
                 if (record.tile.disposed || groundCache.size > 256) {
                     invalidate(record);
                     groundCache.delete(id);
+                    continue;
+                }
+                maxScale = Math.max(maxScale, record.scale);
+                minScale = Math.min(minScale, record.scale);
+                if (record.lastVisible === renderFrame - 1) {
+                    // Leaving the draw cut can expose a finer cached fallback.
+                    invalidate(record);
                 }
             }
             return geometryRevision;

@@ -1,6 +1,6 @@
 import { earthWorkerUrl } from "./worker-url";
 import { DataProvider, TileDataSource, TileFactory } from "@xyzmaps/harp-mapview-decoder";
-import { Tile } from "@xyzmaps/harp-mapview";
+import { Tile, TileLoaderState } from "@xyzmaps/harp-mapview";
 import { DecodedTile, IndexedTechnique } from "@xyzmaps/harp-datasource-protocol";
 import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import * as THREE from "three";
@@ -271,6 +271,10 @@ class BuildingProvider extends DataProvider {
     }
 }
 class BuildingTile extends Tile {
+    get loadingFootprint(): boolean {
+        return this.tileLoader?.state === TileLoaderState.Loading;
+    }
+
     waterMask?: Uint8Array;
     get decodedTile(): DecodedTile | undefined {
         return super.decodedTile;
@@ -281,7 +285,8 @@ class BuildingTile extends Tile {
     }
 }
 export class BuildingsDataSource extends TileDataSource {
-    readonly stationaryTileSelectionRevision = 0;
+    stationaryTileSelectionRevision = 0;
+    approachFilter?: (key: TileKey) => boolean;
     readonly enableObjectFrustumCulling = true;
     readonly stats: BuildingStats;
     private readonly buildingProvider: BuildingProvider;
@@ -330,6 +335,16 @@ export class BuildingsDataSource extends TileDataSource {
         this.buildingProvider = provider;
         this.enabled = false;
     }
+    warmCenter(column: number, row: number) {
+        const map = this.mapView, n = 2 ** 14;
+        for (let y = Math.max(0, row); y <= Math.min(n - 1, row + 1); ++y)
+            for (const x of [column, column + 1]) {
+                const key = TileKey.fromRowColumnLevel(y, (x + n) % n, 14);
+                const tile = map.visibleTileSet.getTile(this, key, 0, map.frameNumber);
+                // Match the priority of a full-screen tile while the center is approaching.
+                if (tile?.tileLoader) tile.tileLoader.priority = Math.max(1, tile.tileLoader.priority);
+            }
+    }
     shouldSubdivide(_zoom: number, key: TileKey) {
         return key.level < 14;
     }
@@ -347,7 +362,10 @@ export class BuildingsDataSource extends TileDataSource {
                 n;
         const dx = Math.abs(key.column + 0.5 - x),
             wrapped = Math.min(dx, n - dx);
-        return wrapped <= 2 && Math.abs(key.row + 0.5 - y) <= 2;
+        if (wrapped > 2 || Math.abs(key.row + 0.5 - y) > 2) return false;
+        // Narrow new work only. Never drop a resident block or interrupt an existing transfer.
+        return !this.approachFilter || this.approachFilter(key) ||
+            !!this.mapView.visibleTileSet.peekCachedTile(this, key, 0);
     }
     createTileMaterial(tile: Tile, _technique: IndexedTechnique) {
         return this.style.create(tile);

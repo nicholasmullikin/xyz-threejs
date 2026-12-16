@@ -1,6 +1,7 @@
 // Estimate upwind open-water distance from the resident shoreline mask. West
 // and south neighbours lie upwind of the simulated prevailing wind. Unknown
 // cells remain exposed until a survey supplies a shoreline.
+const { oceanAt } = require("./water-mask");
 const SIDE = 128;
 function fillFetch(mask, stride, present, metres, out) {
     const distance = new Float32Array(SIDE);
@@ -25,4 +26,24 @@ function fillFetch(mask, stride, present, metres, out) {
         }
     }
 }
-module.exports = { SIDE, fillFetch };
+// Distance to the nearest non-ocean or unknown cell in two-metre units. Two
+// sweeps of the coarse shoreline grid keep the work bounded as tiles arrive.
+function fillOffshore(mask, stride, present, metres, out) {
+    const step = Math.max(1, Math.round(metres / 2));
+    const scale = stride / SIDE;
+    for (let y = 0; y < SIDE; y++) {
+        const row = Math.floor((y + 0.5) * scale) * stride;
+        for (let x = 0; x < SIDE; x++) {
+            const i = y * SIDE + x;
+            const wet = oceanAt(present[(y >> 5) * 4 + (x >> 5)], x, y) &&
+                mask[row + Math.floor((x + 0.5) * scale)];
+            out[i] = wet ? Math.min(255, step + Math.min(x ? out[i - 1] : 0, y ? out[i - SIDE] : 0)) : 0;
+        }
+    }
+    for (let i = out.length - 1; i >= 0; i--) {
+        const east = (i + 1) % SIDE ? out[i + 1] : 0;
+        const south = i + SIDE < out.length ? out[i + SIDE] : 0;
+        out[i] = Math.min(out[i], step + Math.min(east, south));
+    }
+}
+module.exports = { SIDE, fillFetch, fillOffshore };

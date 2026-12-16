@@ -111,6 +111,7 @@ function survey({ noiseGLSL, densityGLSL, fields }) {
     pixelsPerPeriod = 32
   const renderer = map.renderer
   const material = new THREE.ShaderMaterial({
+    extensions: { derivatives: true, shaderTextureLOD: true },
     defines: { EARTH_REGIONAL_CLOUDS: 1 },
     uniforms: {
       ...map.earth.environment.uniforms,
@@ -153,7 +154,9 @@ function survey({ noiseGLSL, densityGLSL, fields }) {
           }else density=cloudGenus(p,h,genus,.83,distanceToEye);
           tau+=density*dh*climate;
         }
-        gl_FragColor=vec4(vec3(1.-exp(-tau)),1.);
+        // Compare opacity against the broad nearest-cell field that can stamp out domes.
+        float seed=cloudNoise3((ground+cloudWind(.9))*.035).g;
+        gl_FragColor=vec4(1.-exp(-tau),seed,0.,1.);
       }`,
     depthTest: false,
     depthWrite: false,
@@ -203,7 +206,7 @@ function survey({ noiseGLSL, densityGLSL, fields }) {
       )
       // Same central patch for all translations. Sweep a disc in 2D so merely
       // rotating a finite tile can still be detected. Never wrap map edges.
-      function correlation(dx, dy) {
+      function correlation(dx, dy, other = values) {
         let a = 0,
           b = 0,
           aa = 0,
@@ -214,7 +217,7 @@ function survey({ noiseGLSL, densityGLSL, fields }) {
           for (let x = 66; x < width - 66; x += 4) {
             const i = y * width + x,
               v = values[i],
-              w = values[i + dy * width + dx]
+              w = other[i + dy * width + dx]
             a += v
             b += w
             aa += v * v
@@ -239,6 +242,9 @@ function survey({ noiseGLSL, densityGLSL, fields }) {
         }
       result.push({
         field: field.name,
+        seedCorrelation: field.genus === 9
+          ? correlation(0, 0, pixels.filter((_, i) => i % 4 === 1))
+          : undefined,
         periodKm: 1 / field.frequency,
         mean: mean / 255,
         sd: deviation / 255,
@@ -303,8 +309,13 @@ async function main() {
       for (const row of rows) {
         const label = version + " " + row.field
         assert.ok(row.sd > 0.012, label + " lost variation")
-        if (version === "current")
+        if (version === "current") {
           assert.ok(row.peak < 0.6, label + " has a strong translated copy")
+          if (row.field === "cumulus") {
+            assert.ok(row.mean > 0.26 && row.mean < 0.42, label + " coverage drift")
+            assert.ok(Math.abs(row.seedCorrelation) < 0.55, label + " tracks individual noise cells")
+          }
+        }
       }
     }
     assert.deepEqual(errors, [])

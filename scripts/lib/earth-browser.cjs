@@ -23,6 +23,16 @@ function reportFailure(error) {
   console.error(redact(error.stack || error.message))
   process.exitCode = 1
 }
+async function configurePhotoTest(page, params) {
+  const memory = Number(process.env.EARTH_PHOTO_MEMORY_GIB || 0)
+  const codec = process.env.EARTH_PHOTO_CACHE
+  assert.ok(Number.isFinite(memory) && memory >= 0, "invalid EARTH_PHOTO_MEMORY_GIB")
+  assert.ok(!codec || ["off", "auto", "bc7", "etc2"].includes(codec), "invalid EARTH_PHOTO_CACHE")
+  if (codec) params.set("texture_cache", codec)
+  if (memory) await page.addInitScript(value => {
+    Object.defineProperty(navigator, "deviceMemory", { get: () => value })
+  }, memory)
+}
 async function installProbe(page) {
   await page.addInitScript(() =>
     window.addEventListener("earth-ready", event => {
@@ -34,11 +44,14 @@ function browserErrors(page) {
   const errors = []
   page.on("pageerror", e => errors.push(redact(e.message)))
   page.on("console", m => {
+    // Chromium reports an unlinked production shader as a repeated WebGL warning.
+    if (m.type() !== "error" && m.type() !== "warning") return
+    const message = redact(m.text())
     if (
-      m.type() === "error" &&
-      /Shader Error|WebGLProgram|initialization failed/.test(m.text())
-    )
-      errors.push(redact(m.text()))
+      ((m.type() === "error" && /Shader Error|WebGLProgram|initialization failed/.test(message)) ||
+        /INVALID_OPERATION: useProgram: program not valid/.test(message)) &&
+      !errors.includes(message)
+    ) errors.push(message)
   })
   return errors
 }
@@ -77,13 +90,22 @@ async function openControls(page, name) {
   if ((await button.getAttribute("aria-expanded")) !== "true")
     await button.click()
 }
+// Average over one imagery planning interval on either side of each reversal.
+function arrivalDetail(frames, t) {
+  const near = frames.filter(f => Math.abs(f.t - t) < 0.17 && f.matchedSamples)
+  const samples = near.reduce((n, f) => n + f.matchedSamples, 0)
+  const missing = near.reduce((n, f) => n + f.meanMissingLevels * f.matchedSamples, 0)
+  return { t, samples, meanMissingLevels: samples ? missing / samples : null }
+}
 module.exports = {
+  arrivalDetail,
   openControls,
   previewURL,
   mapboxToken,
   redact,
   reportFailure,
   installProbe,
+  configurePhotoTest,
   browserErrors,
   settleImagery,
 }

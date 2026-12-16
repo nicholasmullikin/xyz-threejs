@@ -1,0 +1,40 @@
+<section id="canopy" class="still">
+<h2>Light and texture across tree crowns</h2>
+<p>Drag to compare the earlier canopy on the left with the revised lighting on the right. Switch the left side to satellite imagery to see what the tree layer adds.</p>
+<nav>
+<label>View <select>
+<option value="amazon">Amazon · riverbank</option>
+<option value="lake">Central Park · overhead</option>
+<option value="park">Central Park · tilted</option>
+<option value="near">Olympic · close</option>
+<option value="olympic">Olympic · river bend</option>
+<option value="coast">Campus Point</option>
+<option value="sunset">Central Park · low sun</option>
+<option value="dark">Central Park · night</option>
+</select></label>
+<label>Left side <select><option value="old">Earlier trees</option><option value="off">Satellite only</option></select></label>
+</nav>
+<figure>
+<img src="/crowns/amazon-old.png" width="1440" height="900" style="height:auto" alt="Reference canopy">
+<img src="/crowns/amazon-new.png" width="1440" height="900" style="height:auto" alt="Revised canopy lighting">
+</figure>
+<input type="range" aria-label="Reveal reference canopy" oninput="this.previousElementSibling.style.setProperty('--split',this.value+'%')">
+<p>At a distance, texture filtering averages many leaves together. The new shader keeps the centers of crowns brighter than their edges and cools shaded foliage. Look at the texture of the far riverbank and the trees over the paths in Central Park.</p>
+<p>Measured heights guide tree placement. Individual species, shapes and foliage colors are estimates. The underlying imagery can show a different season. Each set uses one loaded scene with the same sun and camera throughout.</p>
+<details><summary>How stable is the shading in motion?</summary>
+<p>In a slow turn, the first brighter version increased rapid pixel changes in Central Park from 0.0208% to 0.0561%. Softening leaf edges brought that back to 0.0212%. Olympic fell from 0.0033% to 0.0014%, and the Amazon fell from 0.0033% to 0.0025%.</p>
+<p>These are median pixel shares over 13 Chromium views spaced 0.012° apart. We count a pixel when the change in its green channel between frames shifts by more than 40 levels on a 255-point scale. This catches flashing edges, though camera motion can also trigger it.</p>
+</details>
+<script>
+{
+    const section = document.getElementById("canopy")
+    const [view, reference] = section.querySelectorAll("select")
+    const [left, right] = section.querySelectorAll("img")
+    view.onchange = reference.onchange = () => {
+        const path = "/crowns/" + view.value + "-"
+        left.src = path + reference.value + ".png"
+        right.src = path + "new.png"
+    }
+}
+</script>
+</section>

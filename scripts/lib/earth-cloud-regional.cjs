@@ -1,7 +1,7 @@
 // This runs in the browser so it exercises both the WebGL 1 noise atlas and the
 // native WebGL 2 volume. A constant coverage map isolates the old genus-switch
 // contour from real geographic cloud boundaries.
-function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL }) {
+function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL, forecast }) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const coverage = new THREE.DataTexture(
@@ -12,11 +12,12 @@ function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL }) {
   coverage.needsUpdate = true
   const band = new THREE.Vector2()
   const material = new THREE.ShaderMaterial({
-    defines: { EARTH_REGIONAL_CLOUDS: 1 },
+    extensions: { derivatives: true, shaderTextureLOD: true },
+    defines: { EARTH_REGIONAL_CLOUDS: 1, EARTH_FORECAST_COLUMNS: Number(forecast === "columns") },
     uniforms: {
       cloudNoise: map.earth.environment.uniforms.cloudNoise,
       cloudMap: { value: coverage },
-      cloudPreset: { value: 0 },
+      cloudPreset: { value: forecast ? -1 : 0 },
       cloudTime: { value: 12 },
       cloudPixelAngle: { value: 0.060 * 6378.137 / (480 * 480) },
       band: { value: band },
@@ -34,9 +35,15 @@ function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL }) {
       void main(){
         vec2 location=band+(.5-uvv)*vec2(.060,.016);
         vec3 n=vec3(cos(location.x)*cos(location.y),cos(location.x)*sin(location.y),sin(location.x));
+        #if EARTH_FORECAST_COLUMNS == 1
+        vec4 c=sampleRegionalColumn(n*planetRadius,480.);
+        gl_FragColor=.5*vec4(columnDensity(c,.92),columnDensity(c,1.83),
+                            columnDensity(c,4.),columnDensity(c,8.5));
+        #else
         vec4 radius=planetRadius+vec4(.92,1.83,4.,8.5)*cloudClimate(n);
         gl_FragColor=.5*vec4(cloudDensity(n*radius.r,480.),cloudDensity(n*radius.g,480.),
                             cloudDensity(n*radius.b,480.),cloudDensity(n*radius.a,480.));
+        #endif
       }`,
   })
   const width = 480
@@ -107,12 +114,13 @@ function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL }) {
 }
 module.exports = { sampleRegionalCloudGradients }
 
-// Integrate the same columns at three viewing distances. Equal-area sampling
+// Integrate the same columns at four viewing distances. Equal-area sampling
 // gives the polar caps their true weight in the geographic comparison.
 function sampleCloudDescent({ noiseGLSL, densityGLSL }) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const material = new THREE.ShaderMaterial({
+    extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
       ...map.earth.environment.uniforms,
       cloudPreset: { value: 0 },
@@ -137,7 +145,10 @@ function sampleCloudDescent({ noiseGLSL, densityGLSL }) {
           vec3 p=n*(planetRadius+.35*cloudClimate(n)+(float(i)+.5)*stepKm);
           tau+=cloudDensity(p,distanceToEye)*stepKm;
         }
-        gl_FragColor=vec4(vec3(1.-exp(-tau)),1.);
+        // At nadir the thin shell has no slant-path opacity correction.
+        vec2 uv=earthUv(n)+vec2(cloudTime*.000002,0.);
+        float shell=smoothstep(.018,.95,texture2D(cloudMap,uv).r);
+        gl_FragColor=vec4(1.-exp(-tau),shell,0.,1.);
       }`,
   })
   const size = 128
@@ -150,23 +161,25 @@ function sampleCloudDescent({ noiseGLSL, densityGLSL }) {
   const previous = renderer.getRenderTarget()
   try {
     renderer.setRenderTarget(target)
-    const fields = [0, 800, 16000].map(distance => {
+    const fields = [0, 800, 16000, 1900].map(distance => {
       material.uniforms.distanceToEye.value = distance
       renderer.render(scene, map.camera)
       const pixels = new Uint8Array(size * size * 4)
       renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
-      return pixels.filter((_, i) => i % 4 === 0)
+      return pixels
     })
     const mean = field => field.reduce((sum, x) => sum + x, 0) / field.length
-    const near = fields[0]
-    const nearMean = mean(near)
-    return fields.slice(1).map(field => {
+    const near = fields[0].filter((_, i) => i % 4 === 0)
+    return fields.slice(1).map((pixels, i) => {
+      const field = pixels.filter((_, j) => j % 4 === 0)
+      const reference = i === 2 ? pixels.filter((_, j) => j % 4 === 1) : near
+      const nearMean = mean(reference)
       const farMean = mean(field)
       let cross = 0,
         nearVariance = 0,
         farVariance = 0
       for (let i = 0; i < field.length; i++) {
-        const a = near[i] - nearMean,
+        const a = reference[i] - nearMean,
           b = field[i] - farMean
         cross += a * b
         nearVariance += a * a
@@ -188,7 +201,7 @@ module.exports.sampleCloudDescent = sampleCloudDescent
 
 // Moving the viewport by whole pixels sends the same rays through the cloud at
 // different framebuffer coordinates. Their integrated opacity should agree.
-async function measureCloudPan() {
+async function measureCloudPan({ pose, quality }) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const original = renderer.render
@@ -232,7 +245,13 @@ async function measureCloudPan() {
               samples++
             }
           }
-          resolve({ samples, rms: Math.sqrt(squaredError / samples) })
+          resolve({
+            samples,
+            rms: Math.sqrt(squaredError / samples),
+            latitude: map.target.latitude,
+            longitude: map.target.longitude,
+            steps: map.earth.environment.cloudStats.steps,
+          })
         } catch (error) {
           reject(error)
         } finally {
@@ -241,12 +260,8 @@ async function measureCloudPan() {
         return original.call(renderer, scene, camera)
       }
       map.earth.environment.setCloudPreset(0)
-      map.lookAt({
-        target: { latitude: 49.25, longitude: -37, altitude: 0 },
-        distance: 1100000,
-        tilt: 8,
-        heading: 15,
-      })
+      map.earth.environment.setCloudQuality(quality)
+      map.lookAt(pose)
       map.update()
     })
   } finally {

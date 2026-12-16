@@ -307,23 +307,16 @@ export class TileGeometryCreator {
         };
         this.createObjects(tile, decodedTile, onNewTexture, filter);
 
-        this.preparePois(tile, decodedTile);
-
-        // TextElements do not get their geometry created by Tile, but are managed on a
-        // higher level.
-        const textFilter = (technique: IndexedTechnique): boolean => {
-            if (
-                !isPoiTechnique(technique) &&
-                !isLineMarkerTechnique(technique) &&
-                !isTextTechnique(technique)
-            ) {
-                return false;
+        if (tile.mapView.textElementsRenderer) {
+            this.preparePois(tile, decodedTile);
+            if (decodedTile.textPathGeometries || decodedTile.textGeometries) {
+                this.createTextElements(tile, decodedTile, technique =>
+                    (isPoiTechnique(technique) || isLineMarkerTechnique(technique) ||
+                        isTextTechnique(technique)) && filter(technique)
+                );
             }
-            return filter(technique);
-        };
-        this.createTextElements(tile, decodedTile, textFilter);
-
-        this.createLabelRejectionElements(tile, decodedTile);
+            this.createLabelRejectionElements(tile, decodedTile);
+        }
 
         // HARP-7899, disable ground plane for globe
         if (tile.dataSource.addGroundPlane && tile.projection.type === ProjectionType.Planar) {

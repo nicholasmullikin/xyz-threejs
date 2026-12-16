@@ -12,13 +12,20 @@ export function attachBackdrop(map: MapView | OrbitView, controls: MapControls |
     resize: (pixels: number) => void, loadDetail?: () => Promise<void>) {
     let cached = false, active = false, interactive = false, ready = false, timer = 0;
     let rotating = true, pendingZoom = 0;
+    let sleeping = false, requested = false;
     const quality = createQualityController();
     let orbit: {latitude: number; longitude: number; altitude: number; distance: number; tilt: number; heading: number} | undefined;
+    // A shared ground view advances its terrain request queue once per draw.
+    // Give it up to two seconds at flight cadence. The ordinary blog globe
+    // starts in OrbitView and never needs this extra work.
+    const terrain = "getDataSourceByName" in map && map.getDataSourceByName("terrain");
+    let warmupFrames = terrain ? 30 : 0;
     let previousFrame: number | undefined;
     const notify = (type: string) => parent.postMessage({ type }, location.origin);
     const tick = () => {
         timer = 0;
         if (!active || cached || document.hidden || map.disposed) return;
+        sleeping = requested = false;
         const start = performance.now();
         const delta = previousFrame === undefined ? 0 : Math.min(400, start - previousFrame);
         // Apply toolbar input during the engine download. Only deeper zoom needs terrain.
@@ -51,9 +58,25 @@ export function attachBackdrop(map: MapView | OrbitView, controls: MapControls |
             notify("earth-background-ready");
         }
         if (!interactive && quality.observe({ now: start, cpuMs: performance.now() - start,
-            gpuMs: profiler.gpuFrameMs(), ready, active: false })) resize(quality.current.pixels);
-        const fps = interactive ? 30 : flying ? 15 : rotating ? quality.current.idleFps : 3;
+            gpuMs: profiler.gpuFrameMs(), gpuSample: profiler.gpuSample, ready, active: false })) resize(quality.current.pixels);
+        if (warmupFrames && terrain && "getDataSourceTiles" in map) {
+            if (map.getDataSourceTiles(terrain)?.allVisibleTileLoaded) warmupFrames = 0;
+            else warmupFrames--;
+        }
+        // The bare globe has no streaming terrain. Once rotation stops, new
+        // textures and camera changes wake it through the normal update event.
+        if (!interactive && !rotating && !flying && !requested && ready &&
+            "mapView" in map && !map.mapView) {
+            sleeping = true;
+            return;
+        }
+        const fps = interactive ? 30 : flying || warmupFrames ? 15 : rotating ? quality.current.idleFps : 3;
         timer = window.setTimeout(tick, Math.max(0, 1000 / fps - (performance.now() - start)));
+    };
+    const wake = () => {
+        requested = true;
+        if (sleeping && !timer && active && !cached && !document.hidden)
+            timer = window.setTimeout(tick, 0);
     };
     const schedule = () => {
         quality.suspend();
@@ -64,7 +87,8 @@ export function attachBackdrop(map: MapView | OrbitView, controls: MapControls |
     const message = (e: MessageEvent) => {
         if (e.source !== parent || e.origin !== location.origin) return;
         if (e.data?.type === "earth-background-active") {
-            const changed = active !== !!e.data.active || interactive !== !!e.data.interactive;
+            const changed = active !== !!e.data.active || interactive !== !!e.data.interactive ||
+                rotating !== (e.data.rotating !== false);
             rotating = e.data.rotating !== false;
             active = !!e.data.active;
             if (interactive !== !!e.data.interactive && quality.level)
@@ -111,7 +135,9 @@ export function attachBackdrop(map: MapView | OrbitView, controls: MapControls |
     addEventListener("message", message);
     addEventListener("keydown", key);
     document.addEventListener("visibilitychange", schedule);
+    map.addEventListener(MapViewEventNames.Update, wake);
     map.addEventListener(MapViewEventNames.Dispose, () => {
+        map.removeEventListener(MapViewEventNames.Update, wake);
         clearTimeout(timer);
         removeEventListener("pagehide", hide);
         removeEventListener("pageshow", show);

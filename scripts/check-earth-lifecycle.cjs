@@ -41,6 +41,38 @@ async function main() {
       await page.goto(url)
       await page.waitForFunction(() => !!window.probe?.map.earth)
       await settleImagery(page)
+      if (!cycle) {
+        const result = await page.evaluate(async () => {
+          const { map } = window.probe
+          if (!map.renderer.capabilities.isWebGL2) return
+          const gl = map.renderer.getContext()
+          const wait = gl.clientWaitSync
+          let polls = 0
+          try {
+            gl.clientWaitSync = function (sync, flags, timeout) {
+              if (timeout !== 0) throw Error("Blocking GPU wait")
+              polls++
+              return gl.TIMEOUT_EXPIRED
+            }
+            const frame = map.frameNumber
+            for (let i = 0; i < 4; i++) {
+              map.update()
+              await new Promise(requestAnimationFrame)
+            }
+            const queued = map.frameNumber - frame
+            const start = performance.now()
+            while (map.frameNumber === frame + queued && performance.now() - start < 2500)
+              await new Promise(requestAnimationFrame)
+            return { polls, queued, resumed: map.frameNumber > frame + queued }
+          } finally {
+            gl.clientWaitSync = wait
+          }
+        })
+        if (result) {
+          assert.ok(result.polls > 0 && result.queued <= 2, "limit pending frames")
+          assert.ok(result.resumed, "a stale fence cannot prevent redraw")
+        }
+      }
       await page.keyboard.press("2")
       await settleImagery(page)
       assert.equal(

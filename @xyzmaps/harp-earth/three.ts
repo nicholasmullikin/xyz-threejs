@@ -8,7 +8,7 @@ export {
     LinearFilter, LinearMipmapLinearFilter, LuminanceFormat, Material, MathUtils, Matrix3, Matrix4,
     Mesh, NoBlending, NormalBlending, NotEqualStencilFunc, OneFactor, OrthographicCamera,
     PerspectiveCamera, PlaneGeometry, Points, Quaternion, RGBAFormat, RGBA_BPTC_Format,
-    RGB_ETC2_Format, Ray, Raycaster, RedFormat, RepeatWrapping, ReplaceStencilOp, Scene,
+    RGB_ETC2_Format, Ray, Raycaster, Triangle, RedFormat, RepeatWrapping, ReplaceStencilOp, Scene,
     ShaderMaterial, Sphere, SphereGeometry, Texture, UnsignedByteType, UnsignedShort5551Type,
     UnsignedShortType, Vector2, Vector3, Vector4, WebGLRenderTarget, ZeroFactor
 } from "three";

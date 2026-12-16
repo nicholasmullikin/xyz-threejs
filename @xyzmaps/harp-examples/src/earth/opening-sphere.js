@@ -36,14 +36,14 @@ function drawOpeningSphere(surface, atlas, openingPose, cameraPose) {
     const fixedSun = sun !== null && Number.isFinite(hour) && hour >= 0 && hour <= 24;
     const sunrise = -Math.acos(Math.max(-1, Math.min(1, -Math.tan(latitude) * Math.tan(declination))));
     // Fit to the first orbital shader frame before high-resolution maps arrive.
-    const sky = [41, 84, 145], transmission = [.65, .40, .28], limb = [217, 246, 265];
+    const sky = [14, 28, 60], shift = [9, 0, -16], transmission = [.76, .61, .43], limb = [84, 112, 167];
     const frame = ctx.createImageData(size, size);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     // Only the host of this iframe can hand over an opening flight.
     const previous = hostCanvas ? canvas : frameElement?.parentElement?.querySelector("canvas[data-earth-opening]");
     let elapsed = target ? 0 : Number(previous?.dataset.flightMs) || 0;
 
-    function paint() {
+    function paint(source) {
         // The host can reserve space for navigation above the iframe.
         const w = canvas.parentElement.clientWidth || innerWidth;
         const h = canvas.parentElement.clientHeight || innerHeight;
@@ -64,6 +64,15 @@ function drawOpeningSphere(surface, atlas, openingPose, cameraPose) {
         const scale = 2 * radius * pixels / (.55 * Math.min(innerWidth, innerHeight));
         canvas.style.transform = `translateY(${-center * pixels}px) scale(${scale})`;
         canvas.dataset.flightMs = String(elapsed);
+        // Reuse the host's sunrise frame only for the same camera and UTC day.
+        if (!target && !fixedSun && (hostCanvas || source)) {
+            const pose = [elapsed, w, h, Math.floor(now.getTime() / 86400000)].join();
+            if (hostCanvas) canvas.dataset.flightPose = pose;
+            else if (source.dataset.flightPose === pose && source.width === size && source.height === size) {
+                ctx.drawImage(source, 0, 0);
+                return;
+            }
+        }
         for (let y = 0; y < size; y++) {
             const q = center + (1 - 2 * (y + .5) / size) * radius;
             const dot = d + c - q * s;
@@ -101,11 +110,12 @@ function drawOpeningSphere(surface, atlas, openingPose, cameraPose) {
                     const direct = axial + sign * east * lightEast;
                     const day = Math.min(1, Math.max(0, (direct + .11) / .27));
                     const haze = .68 + .48 * Math.max(0, direct);
+                    const neutral = Math.min(1, Math.max(0, direct / .35)) * Math.min(1, incidence / .55);
                     for (let ch = 0; ch < 3; ch++) {
                         const lo = texels[a+ch] * (1-fx) + texels[b+ch] * fx;
                         const hi = texels[a+next+ch] * (1-fx) + texels[b+next+ch] * fx;
                         const color = lo * (1-fy) + hi * fy;
-                        const lit = color * transmission[ch] + haze * sky[ch];
+                        const lit = color * transmission[ch] + haze * (sky[ch] + shift[ch] * neutral);
                         frame.data[pixel+ch] = .04 * color + day * (lit + rim * (limb[ch] - lit));
                     }
                     frame.data[pixel+3] = 255 * coverage;
@@ -119,7 +129,7 @@ function drawOpeningSphere(surface, atlas, openingPose, cameraPose) {
         surface.style.cssText += ";display:grid;place-items:center;background:black;overflow:hidden";
         surface.appendChild(canvas);
     }
-    paint();
+    paint(previous);
     performance.mark("earth-opening-sphere");
     const backdrop = parent !== window && params.get("backdrop") === "1";
     if (backdrop) parent.postMessage({ type: "earth-background-preview" }, location.origin);

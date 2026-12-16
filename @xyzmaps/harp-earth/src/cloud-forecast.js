@@ -30,7 +30,7 @@ function createForecast(THREE, map, uniforms, status, cloudSystem, historical, p
         status.forecast = "Loading global forecast…";
         function unavailable() {
             stop();
-            status.forecast = historical() ? "Forecast unavailable. Showing historical coverage." : "Cloud coverage unavailable.";
+            status.forecast = "NOAA unavailable. Historical coverage selected.";
             map.update();
         }
         try {worker = new Worker(require("./worker-url").earthWorkerUrl("earth-weather"));} catch {unavailable();return;}

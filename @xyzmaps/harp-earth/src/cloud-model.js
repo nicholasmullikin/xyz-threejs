@@ -22,11 +22,17 @@ const quality = {
     high: { steps: 64, pixels: 560000, scale: 0.65 }
 };
 const defaultQuality = "high";
-function renderBudget(width, height, name = defaultQuality, depthTexture = true, limit) {
+function renderBudget(width, height, name = defaultQuality, depthTexture = true, limit, sceneScale = 1) {
     const q = quality[name] || quality[defaultQuality];
     const steps = Math.min(q.steps, limit?.steps || q.steps);
-    if (!depthTexture) return { width, height, steps: Math.min(24, steps), lowResolution: false };
-    const scale = Math.min(
+    if (!depthTexture) return {
+        width: Math.max(1, Math.floor(width * sceneScale)),
+        height: Math.max(1, Math.floor(height * sceneScale)),
+        steps: Math.min(24, steps),
+        lowResolution: false
+    };
+    // Apply navigation scaling after the cap, or 4K targets never get cheaper in motion.
+    const scale = sceneScale * Math.min(
         q.scale,
         Math.sqrt(Math.min(q.pixels, limit?.pixels || q.pixels) / Math.max(1, width * height))
     );
@@ -63,10 +69,16 @@ vec4 cloudNoise3(vec3 p){
               +.25*sin(coord.zxy*1.900660+vec3(.3,6.61,1.63)));
  return cloudTileNoise(p+offset);
 }
+// Mix broad moisture with small lobes so a single Worley seed cannot define the whole silhouette.
+float cumulusFootprint(vec4 cell){return cell.r-.045+.27*(cell.b-.46);}
 vec3 cloudWind(float height){return vec3(1.,.35,.12)*cloudTime*(.012+height*.002);}
 float cloudClimate(vec3 p){return mix(.72,1.22,sqrt(max(0.,1.-abs(normalize(p).z))));}
 `;
 const densityGLSL = `
+${require("./panorama-sampling").cloudGLSL}
+#ifndef EARTH_FORECAST_COLUMNS
+#define EARTH_FORECAST_COLUMNS 0
+#endif
 uniform float cloudPixelAngle;
 // Noise rates below are in cycles/km. Fade an octave as its period falls
 // below roughly two cloud-buffer pixels; the regional coverage stays intact.
@@ -104,15 +116,14 @@ float cloudGenus(vec3 p,float h,float kind,float coverage,float distanceToEye){
  vec3 q=(surface+wind)*scale+radial*(h-base)*.11;
  if(kind>8.5){
   bool storm=kind>9.5;
-  // One coherent footprint for each updraft. The nearest-cell distance
-  // rounds its sides; broad value noise varies how high neighbouring towers rise.
+  // Keep the same column through the updraft, even as its top shears downwind.
   vec4 cell=vec4(.55,.56,.45,.52);
   float footprintFade=smoothstep(150.,680.,distanceToEye);
   if(footprintFade<.999)cell=cloudNoise3(ground*(storm?.018:.035));
   float height=(h-base)/(top-base);
   float anvil=storm?smoothstep(.65,.88,height):0.;
   float edge=mix(.40,.49,height)-.19*anvil+.12*(1.-amount);
-  float footprint=cell.g+.18*(cell.a-.5);
+  float footprint=storm?cell.g+.18*(cell.a-.5):cumulusFootprint(cell);
   column=mix(smoothstep(edge-.075,edge+.12,footprint),(storm?.28:.23)*clamp(1.+(storm?3.8:6.)*anomaly,.015,2.3),footprintFade);
   if(column<.005)return 0.;
   // Moist updraft cores condense first. The weaker perimeter starts a
@@ -120,7 +131,7 @@ float cloudGenus(vec3 p,float h,float kind,float coverage,float distanceToEye){
   float edgeLifting=1.-smoothstep(.36,.70,footprint);
   condensation+=.05+.40*(1.-amount)+(.06+.38*edgeLifting)*(1.-footprintFade);
   if(!storm){
-   float tower=clamp(.08+1.32*(cell.g-.30)+.72*(cell.a-.30),.12,1.);
+   float tower=clamp(.54+.85*(cell.a-.5)+.66*(cell.b-.45)+.53*(cell.g-.46),.12,1.);
    cap=base+(top-base)*mix(tower,.64+.45*anomaly,footprintFade);
   }
   // Leave room for the smaller lobes that displace the boundary below.
@@ -240,7 +251,9 @@ vec4 regionalCloudColumn(vec3 ground,vec3 radial,float h,float cover,vec4 weathe
          *(1.-smoothstep(.75,.98,amount)) * smoothstep(25.,80.,cloudCameraAltitude);
   if(broken>.001){
    vec4 cluster=cloudNoise3(ground*.024+cell.arg*.62);
-   float crown=.72*cluster.g+.28*cluster.a;
+   // Drop the small lobes first on long, oblique paths through a cloud pixel.
+   float lobes=cloudBandWeight(footprintRange,.024*12.);
+   float crown=mix(cluster.r-.025,cumulusFootprint(cluster)+.02,lobes);
    float threshold=mix(.64,.38,amount)+.34*(.50-deck);
    occupancy=smoothstep(threshold-.095,threshold+.12,crown);
    capRelief+=broken*(crown-.45)*.65;
@@ -284,6 +297,15 @@ vec4 regionalCloudColumn(vec3 ground,vec3 radial,float h,float cover,vec4 weathe
  low=mix(low,occupancy*group*(.38+1.75*body)*sqrt(amount),.68*broken);
  float middle=amount*(.04+.30*body)*smoothstep(.30,.78,weather.b+.33*front);
  float ice=amount*(.003+.085*smoothstep(.53,.80,iceShape+.15*front));
+ // Match the orbital column's optical depth as individual cells become
+ // unresolved. Remove the middle and ice contributions before assigning
+ // the remainder to the low deck (about 71% of its height after tapering).
+ if(cloudCameraAltitude>350.){
+  float tau=-log(max(.01,1.-amount));
+  float remaining=max(0.,tau-2.*(middle+ice));
+  float column=remaining*(.45+clamp(structure,0.,1.))/max(.75,.71*(top-.7));
+  low=mix(low,column,.75*smoothstep(350.,1800.,cloudCameraAltitude));
+ }
  return vec4(top,low,middle,ice);
 }
 float columnDensity(vec4 column,float h){
@@ -300,12 +322,46 @@ float columnDensity(vec4 column,float h){
        +layerProfile(h,7.2,11.4)*column.a;
 }
 float regionalWeight(float distanceToEye){
+ #if EARTH_FORECAST_COLUMNS == 1
+ return smoothstep(55.,115.,cloudCameraAltitude);
+ #else
  return smoothstep(20.,38.,cloudCameraAltitude)*smoothstep(35.,110.,distanceToEye);
+ #endif
 }
 float historicCoverage(vec2 uv){
  uv.x+=cloudTime*.000002;
- return smoothstep(.07,.90,texture2D(cloudMap,uv).r);
+ float raw=samplePanorama(cloudMap,uv).r;
+ return mix(smoothstep(.07,.90,raw),raw,smoothstep(350.,1800.,cloudCameraAltitude));
 }
+#if EARTH_FORECAST_COLUMNS == 1
+// Keep the three GFS decks independent. Blend optical depths across weather
+// systems so a change of cloud genus cannot cut a hole through the whole bank.
+vec4 sampleRegionalColumn(vec3 p,float distanceToEye){
+ vec3 fraction=samplePanorama(cloudMap,earthUv(p)).rgb;
+ if(max(max(fraction.r,fraction.g),fraction.b)<.035)return vec4(1.,0.,0.,0.);
+ vec3 radial=normalize(p),ground=radial*planetRadius+cloudWind(0.);
+ vec4 weather=cloudNoise3(ground*.0013);
+ vec3 along=vec3(.938,.328,.113);
+ vec3 air=ground-along*dot(ground,along)*.70;
+ vec4 ribbon=cloudNoise3(air*.0045+weather.gba*.40);
+ vec3 shape=mix(weather.rab,ribbon.ara,.7);
+ float resolved=cloudBandWeight(distanceToEye,.016*4.);
+ if(resolved>.001){
+  vec4 cell=cloudNoise3(ground*.016+ribbon.gba*.34);
+  shape+=resolved*(cell.raa-.5)*vec3(.85,.85,.68);
+  float detail=cloudBandWeight(distanceToEye,.055*4.);
+  if(detail>.001){
+   vec4 fine=cloudNoise3(mix(ground,air,.26)*.055+cell.agr*.32);
+   shape+=detail*(fine.rab-.5)*.72;
+  }
+ }
+ vec3 edge=.73-.36*fraction;
+ vec3 body=smoothstep(edge-.15,edge+.19,shape);
+ vec3 extinction=(body+.045)*fraction*vec3(1.18,.54,.085);
+ float top=1.8+2.6*smoothstep(.27,.78,weather.a);
+ return vec4(top,extinction);
+}
+#else
 vec4 sampleRegionalColumn(vec3 p,float distanceToEye){
  float cover=historicCoverage(earthUv(p));
  if(cover<.035)return vec4(1.,0.,0.,0.);
@@ -313,25 +369,62 @@ vec4 sampleRegionalColumn(vec3 p,float distanceToEye){
  float h=clamp((length(p)-planetRadius)/cloudClimate(p),0.,14.);
  return regionalCloudColumn(ground,radial,h,cover,cloudNoise3(ground*.0013),distanceToEye);
 }
+#endif
 float forecastCloudDensity(vec3 p,float h,float distanceToEye,vec3 fraction,vec4 weather){
- // Deep convection needs cloud cover at all levels. GFS supplies the
- // layer fractions; the weather noise selects individual cloud forms.
+ // Blend layer densities at fronts. Choosing one genus for the entire
+ // column creates abrupt walls wherever the weather field crosses a cutoff.
  float depth=min(min(fraction.r,fraction.g),fraction.b);
  float storm=smoothstep(.62,.82,depth)*smoothstep(.48,.66,weather.a);
- if(storm>.12)return cloudGenus(p,h,10.,depth,distanceToEye)*storm;
- float density=0.;
- if(h<4.6 && fraction.r>.035){float kind=weather.g<.28?8.:(weather.g<.53?7.:9.);density=cloudGenus(p,h,kind,fraction.r,distanceToEye);}
- if(h<7.){float kind=weather.b<.3?6.:(weather.b<.57?5.:4.);density+=cloudGenus(p,h,kind,fraction.g,distanceToEye)*smoothstep(.18,.42,fraction.g);return density;}
- float kind=weather.r<.40?3.:(weather.r<.53?2.:1.);
- return cloudGenus(p,h,kind,fraction.b,distanceToEye)*smoothstep(.12,.35,fraction.b);
+ float towers=storm>.001?cloudGenus(p,h,10.,depth,distanceToEye)*storm:0.;
+ if(storm>.999)return towers;
+ if(h>7.){
+  float ice=smoothstep(.33,.61,weather.r);
+  float thin=ice>.001?cloudGenus(p,h,1.,fraction.b,distanceToEye):0.;
+  float veil=cloudProfile(h,8.,10.5)*.078*smoothstep(.1,.92,fraction.b);
+  float patches=cloudBandWeight(distanceToEye,.24*4.)*smoothstep(.30,.46,weather.r);
+  if(patches>.001&&veil>0.){
+   vec4 iceCell=cloudNoise3((p+cloudWind(h))*.24);
+   veil*=mix(1.,2.*smoothstep(.38,.61,.5*(iceCell.r+iceCell.b)),patches);
+  }
+  return towers+(1.-storm)*mix(veil,thin,ice);
+ }
+ float lift=smoothstep(.40,.64,weather.g);
+ float cumulus=lift>.001&&h<4.6?cloudGenus(p,h,9.,fraction.r,distanceToEye):0.;
+ // Let the low and middle decks share detail where their heights overlap.
+ float flatness=smoothstep(.18,.38,weather.g);
+ float low=cloudProfile(h,.46,mix(2.4,1.2,flatness));
+ float mid=cloudProfile(h,mix(.6,3.,smoothstep(.18,.40,weather.b)),mix(6.9,5.5,smoothstep(.44,.72,weather.b)));
+ float compact=1.-smoothstep(.38,.64,weather.b);
+ vec2 amount=smoothstep(.05,.94,fraction.rg);
+ vec2 sheets=vec2((1.-lift)*low*1.5,mid*(.8+.6*compact))*amount;
+ float density=lift*cumulus;
+ if(max(sheets.x,sheets.y)>.001){
+  vec3 radial=normalize(p),q=radial*planetRadius+cloudWind(h);
+  vec4 bank=cloudNoise3(q*.018+radial*h*.11);
+  vec2 shape=bank.ra;
+  float detail=cloudBandWeight(distanceToEye,.125*6.);
+  if(detail>.001){
+   vec4 cell=cloudNoise3(q*.125+bank.abr*.42+radial*h*.21);
+   shape+=detail*(cell.ar-.5)*.68;
+  }
+  vec2 threshold=.60-.26*amount+vec2(.08*(1.-flatness),.16*(1.-compact));
+  density+=dot(sheets,smoothstep(threshold-.12,threshold+.12,shape));
+ }
+ return towers+(1.-storm)*density;
 }
 float cloudDensity(vec3 p,float distanceToEye){
  float h=(length(p)-planetRadius)/cloudClimate(p);
  if(h<.35||h>14.)return 0.;
  if(cloudPreset>.5)return cloudGenus(p,h,cloudPreset,.83,distanceToEye);
  if(cloudPreset<-.5){
-  vec3 fraction=texture2D(cloudMap,earthUv(p)).rgb;
+  vec3 fraction=samplePanorama(cloudMap,earthUv(p)).rgb;
   if(max(max(fraction.r,fraction.g),fraction.b)<.035)return 0.;
+  // Skip empty heights before the procedural weather lookup. Deep
+  // convection is the only profile that can span all three layers.
+  if(min(min(fraction.r,fraction.g),fraction.b)<=.62){
+   if(h>11.5||(h>6.9&&h<8.))return 0.;
+   if(h>=8.?fraction.b<.035:(fraction.g<.05&&(h>=4.6||fraction.r<.035)))return 0.;
+  }
   vec3 ground=normalize(p)*planetRadius+cloudWind(0.);
   return forecastCloudDensity(p,h,distanceToEye,fraction,cloudNoise3(ground*.0013));
  }

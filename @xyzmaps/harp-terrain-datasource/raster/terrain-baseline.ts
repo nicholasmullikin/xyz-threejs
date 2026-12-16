@@ -7,6 +7,7 @@ export type ReliefPayload = {
     x: number;
     y: number;
     scale: number;
+    level: number;
     size: number;
 };
 
@@ -75,7 +76,7 @@ export class TerrainBaseline {
         }
     }
 
-    async read(key: TileKey, signal?: AbortSignal, repair = false): Promise<ReliefPayload | undefined> {
+    async read(key: TileKey, signal?: AbortSignal, repair = false, maxLevel = 4): Promise<ReliefPayload | undefined> {
         this.controller.signal.throwIfAborted();
         signal?.throwIfAborted();
         this.coverage ??= this.readFile("coverage.json", repair, async response => {
@@ -90,7 +91,7 @@ export class TerrainBaseline {
         });
         const coverage = await waitFor(this.coverage, signal);
         signal?.throwIfAborted();
-        const level = Math.min(4, key.level);
+        const level = Math.min(maxLevel, 4, key.level);
         const scale = 2 ** (key.level - level);
         const x = Math.floor(key.column / scale), y = Math.floor(key.row / scale);
         const index = y * 2 ** level + x, offset = (index >>> 3) * 2;
@@ -120,7 +121,7 @@ export class TerrainBaseline {
         signal?.throwIfAborted();
         this.stats.tiles++;
         return {
-            kind: "bundled-relief", page, raster,
+            kind: "bundled-relief", page, raster, level,
             x: key.column % scale, y: key.row % scale,
             scale, size: level === 4 ? 1024 : 128
         };

@@ -26,6 +26,7 @@ async function main() {
   const base = process.env.EARTH_PREVIEW_URL || "http://127.0.0.1:8014"
   const url = new URL("/harp/rendering_globe-atmosphere.html", base)
   url.searchParams.set("mapbox_token", await mapboxToken())
+  url.searchParams.set("view", poses[0].slice(1).join(","))
   const browser = await chromium.launch({
     args: process.env.EARTH_FLIGHT_SOFTWARE
       ? []

@@ -315,9 +315,9 @@ function createControls({
     quality.value = environment.cloudStats.quality;
     const cloudParam=new URLSearchParams(location.search).get("cloud");
     if(cloudParam==="off")setCloudEnabled(false);
-    else if(cloudParam!==null && environment.cloudPresets.some(p=>String(p.id)===cloudParam)){
+    else if (cloudParam === "forecast" || environment.cloudPresets.some(p => String(p.id) === cloudParam)) {
         cloudTypes.value=cloudParam;
-        environment.setCloudPreset(Number(cloudParam));
+        environment.setCloudPreset(cloudParam === "forecast" ? cloudParam : Number(cloudParam));
         setCloudEnabled(true);
     }
     const layers = section(settings, "On the ground");

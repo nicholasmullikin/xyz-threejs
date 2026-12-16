@@ -194,6 +194,7 @@ describe("MapView Picking", async function () {
         });
 
         await waitForEvent(mapView, MapViewEventNames.ThemeLoaded);
+        if (!mapView.textElementsRenderer) throw Error("Picking fixture needs label support");
         if (mapView.textElementsRenderer.loading) {
             await mapView.textElementsRenderer.waitLoaded();
         }

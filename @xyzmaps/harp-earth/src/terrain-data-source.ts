@@ -11,7 +11,7 @@ import { GeoCoordinates, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-
 import type { TileKeyEntry } from "@xyzmaps/harp-mapview";
 import { setTerrainRetreat } from "@xyzmaps/harp-terrain-datasource/geomorph/index.js";
 import { createTerrainStream } from "./terrain-stream";
-import { regionalFallbackCut, selectTerrainTiles } from "./terrain-selection";
+import { regionalFallbackCut, selectTerrainTiles, surveyWindow } from "./terrain-selection";
 import { getTerrainMorph, getNativeTerrainSurface, terrainTopology } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample";
 import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid";
 import { fetchTerrain } from "./math";
@@ -52,6 +52,18 @@ class TerrainProvider extends DataProvider {
     }
     readonly endpoint = new TerrainEndpoint();
     readonly baseline = new TerrainBaseline();
+    // A failed regional page can finish before its parent mesh. Reuse the
+    // coarser page in that case so the first ready tile still has relief.
+    private async parentOrCoarse(key: TileKey, signal?: AbortSignal) {
+        const parent = this.fallback?.(key) as { kind: string; terrainProvider?: number } | undefined;
+        if (parent?.kind === "parent-terrain-surface" && parent.terrainProvider !== 5) return parent;
+        if (key.level >= 4) {
+            const coarse = await this.baseline.read(key, signal, false, 3).catch(() => undefined);
+            this.guard(signal);
+            if (coarse) return coarse;
+        }
+        return parent ?? { kind: "sea-level-fallback" };
+    }
     private async availableSurface(key: TileKey, signal?: AbortSignal, repair = false, remoteFailure = false) {
         this.guard(signal);
         const surface = this.fallback?.(key) as { sourceLevel?: number } | undefined;
@@ -65,7 +77,7 @@ class TerrainProvider extends DataProvider {
         } catch {
             this.guard(signal);
             if (!remoteFailure) this.repairs.failed(key.mortonCode());
-            return surface ?? { kind: "sea-level-fallback" };
+            return this.parentOrCoarse(key, signal);
         }
     }
     private heldSurface(key: TileKey, signal: AbortSignal | undefined, repair: boolean) {
@@ -96,20 +108,24 @@ class TerrainProvider extends DataProvider {
     createDecoder(): ITileDecoder {
         const worker = ConcurrentDecoderFacade.getTileDecoder(PNG_DECODER_SERVICE_TYPE, earthWorkerUrl("earth-decoder"));
         const decodeFallback = async (...args: Parameters<ITileDecoder["decodeTile"]>) => {
-            const [payload, key, projection, controller] = args;
-            if (!("kind" in payload) || payload.kind !== "bundled-relief")
-                return worker.decodeTile(payload, key, projection, controller);
-            try {
-                return await worker.decodeTile(payload, key, projection, controller);
-            } catch (error) {
-                this.guard(controller?.signal);
-                if (!isRasterError(error)) throw error;
-                await this.baseline.rejectPage(payload as ReliefPayload);
-                this.guard(controller?.signal);
-                this.repairs.failed(key.mortonCode());
-                const parent = this.fallback?.(key) ?? { kind: "sea-level-fallback" };
-                return worker.decodeTile(parent, key, projection, controller);
+            const [, key, projection, controller] = args;
+            let payload = args[0];
+            while ("kind" in payload && payload.kind === "bundled-relief") {
+                try {
+                    return await worker.decodeTile(payload, key, projection, controller);
+                } catch (error) {
+                    this.guard(controller?.signal);
+                    if (!isRasterError(error)) throw error;
+                    const page = payload as ReliefPayload;
+                    await this.baseline.rejectPage(page);
+                    this.guard(controller?.signal);
+                    this.repairs.failed(key.mortonCode());
+                    payload = page.level === 4
+                        ? await this.parentOrCoarse(key, controller?.signal)
+                        : this.fallback?.(key) ?? { kind: "sea-level-fallback" };
+                }
             }
+            return worker.decodeTile(payload, key, projection, controller);
         };
         return {
             connect: () => worker.connect(),
@@ -397,7 +413,7 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
     private foregroundFrame = -1;
     private foregroundZoom = 0;
     private foregroundActive = false;
-    private surveyRange = false;
+    private survey?: (key: TileKey, split: boolean) => boolean;
     private foregroundFocus?: GeoCoordinates;
     private readonly lookDirection = new THREE.Vector3();
     getDataZoomLevel(zoomLevel: number) {
@@ -406,9 +422,6 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
         const map = this.mapView;
         if (this.foregroundFrame !== map.frameNumber) {
             this.foregroundFrame = map.frameNumber;
-            // Reserve cross-provider detail for close inspection. A grazing
-            // camera can request high zooms several kilometres from its target.
-            this.surveyRange = map.targetDistance < (this.surveyRange ? 2200 : 1800);
             const previousZoom = this.foregroundZoom;
             const wasActive = this.foregroundActive;
             this.foregroundActive = false;
@@ -435,9 +448,13 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
                     );
                 }
             }
+            this.survey = this.maxDataLevel > DETAIL_BASE
+                ? surveyWindow(this.foregroundFocus ?? map.target, map.targetDistance,
+                    this.projection.unitScale, DETAIL_BASE, !!this.survey)
+                : undefined;
         }
         const wanted = Math.max(level, super.getDataZoomLevel(this.foregroundZoom));
-        return this.surveyRange ? wanted : Math.min(DETAIL_BASE, wanted);
+        return this.survey ? wanted : Math.min(DETAIL_BASE, wanted);
     }
     shouldSubdivide(zoom: number, key: TileKey) {
         const source = this.terrainProvider;
@@ -448,6 +465,7 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
         return (
             key.level < zoom &&
             key.level < 17 &&
+            !!this.survey?.(key, this.previousSplits.has(key.mortonCode())) &&
             (!!source.pack?.canRefine(key) || !!source.world?.canRefine(key))
         );
     }
@@ -593,16 +611,6 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
             survey,
             this.previousSplits
         );
-        this.previousSplits.clear();
-        if (prioritize) for (const entry of tiles) {
-            let key = entry.tileKey;
-            while (key.level > 0) {
-                key = key.parent();
-                const id = key.mortonCode();
-                if (this.previousSplits.has(id)) break;
-                this.previousSplits.add(id);
-            }
-        }
         this.selection = { entries, limit, tiles, usedFeedback: !!visibleShare };
         return tiles;
     }
@@ -694,6 +702,17 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
             ? provider.globalBase && provider.world.endpoint.paused
             : provider.endpoint.paused;
         const cut = limited && !provider.pack ? regionalFallbackCut(desired, state, 13) : desired;
+        // Even an under-budget cut needs hysteresis on the next traversal.
+        this.previousSplits.clear();
+        for (const entry of cut) {
+            if (entry.tileKey.level < 13) continue;
+            let id = entry.tileKey.mortonCode();
+            while (id > 1) {
+                id = Math.floor(id / 4);
+                if (this.previousSplits.has(id)) break;
+                this.previousSplits.add(id);
+            }
+        }
         const last = Array.from(previous);
         const plan = this.stream.update(this.mapView, cut, state, last, undefined, !limited && !this.diagnostic?.prefetchOff, limited ? undefined : this.openingTiles);
         const debug = this.diagnostic;

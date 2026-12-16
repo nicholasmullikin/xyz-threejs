@@ -43,10 +43,25 @@ function createClouds(THREE, map, sky, uniforms, environmentGLSL) {
         fragmentShader: `precision highp float;varying vec2 ndc;uniform float cloudSteps,cloudStepRefinement;uniform bool cloudLayerLighting;uniform float cloudCameraAltitude;uniform vec2 cloudBounds;uniform mat4 inverseProjection;uniform mat3 cameraRotation;
 #include <logdepthbuf_pars_fragment>
 ${Atmosphere.glsl}
+#define EARTH_LOCAL_LIGHTS
 ${environmentGLSL}
 ${densityGLSL}
 ${cloudDepthGLSL}
 ${require("./cloud-lighting").glsl}
+float lightDensity(vec3 p,float distanceToEye){
+ #if EARTH_FORECAST_COLUMNS == 1
+ float blend=regionalWeight(distanceToEye);
+ float density=0.;
+ if(blend>.001){
+  float h=(length(p)-planetRadius)/cloudClimate(p);
+  density=columnDensity(sampleRegionalColumn(p,distanceToEye),h);
+  if(blend>.999)return density;
+ }
+ return mix(cloudDensity(p,distanceToEye),density,blend);
+ #else
+ return cloudDensity(p,distanceToEye);
+ #endif
+}
 vec3 cloudLightingAt(vec3 dir,vec2 moment,float sampleDistance,float opacity){
  vec3 p=cameraKm+dir*moment.x,up=normalize(p);
  float meanDensity=moment.y;
@@ -54,11 +69,16 @@ vec3 cloudLightingAt(vec3 dir,vec2 moment,float sampleDistance,float opacity){
  vec3 lightDir=cloudLightDirection(dot(up,sunDirection)+sqrt(2.*height/planetRadius));
  // Spread the second sample for the long slant paths near sunrise/sunset.
  float farStep=mix(3.6,2.1,smoothstep(.04,.55,abs(dot(up,lightDir))));
- float nearDensity=cloudDensity(p+lightDir*.55,sampleDistance);
- float farDensity=cloudDensity(p+lightDir*farStep,sampleDistance);
+ // In close cumulus, a scattering centroid can fall in a clear gap.
+ // Give the measured column more weight as the probes cross separate lobes.
+ float bank=cloudPreset==9.?(1.-smoothstep(18.,50.,sampleDistance))*(1.-smoothstep(0.,.3,dot(dir,up))):0.;
+ float nearDensity=lightDensity(p+lightDir*.55,sampleDistance);
+ float farDensity=lightDensity(p+lightDir*(farStep*(1.-.4*bank)),sampleDistance);
  float lightDepth=nearDensity*.85+farDensity*(farStep-.55);
+ lightDepth=mix(lightDepth,.40*(meanDensity+nearDensity)+.25*farDensity,bank*.78);
+ nearDensity=mix(nearDensity,meanDensity,.75*bank);
  vec3 radiance=cloudRadiance(p,dir,lightDir,meanDensity,nearDensity,lightDepth,opacity);
- #if EARTH_REGIONAL_CLOUDS == 1
+ #if EARTH_REGIONAL_CLOUDS == 1 && EARTH_FORECAST_COLUMNS == 0
  // Upward-facing opaque crowns intercept direct sun. Reuse the two light
  // probes so shaded banks and thin ice keep their softer illumination.
  float cap=smoothstep(.08,.70,-dot(dir,up))*smoothstep(.28,.88,opacity);
@@ -113,7 +133,8 @@ void main(){
  // stamps the half-resolution pixel lattice into thin cloud edges.
  float trans=1.,first=-1.,weight=0.,rearWeight=0.;
  vec2 scattering=vec2(0.),rearScattering=vec2(0.);
- float orbitalDensity=mix(1.,.65,smoothstep(100.,1000.,length(cameraKm)-planetRadius));
+ // The historic column already accounts for unresolved cloud cover.
+ float orbitalDensity=cloudPreset==0.?1.:mix(1.,.65,smoothstep(100.,1000.,cloudCameraAltitude));
  // A regional deck varies much faster horizontally than vertically. Reuse its
  // properties along the ray, while evaluating the vertical profiles at every
  // integration sample. Fixed kilometre spacing avoids rings when the slant changes.
@@ -132,7 +153,10 @@ void main(){
  float grazingRefinement=smoothstep(3.,14.,end-start)
      *(1.-smoothstep(.45,.80,abs(dot(dir,normalize(cameraKm)))))
      *(1.-smoothstep(22.,70.,cloudCameraAltitude));
- #if EARTH_REGIONAL_CLOUDS == 1
+ #if EARTH_FORECAST_COLUMNS == 1
+ // Keep local sampling intact as the first forecast columns fade in.
+ footprintRefinement*=1.-.5*regionalWeight(start);
+ #elif EARTH_REGIONAL_CLOUDS == 1
  // Cached columns already integrate the vertical profile at two points.
  footprintRefinement*=.5;
  #endif
@@ -143,7 +167,12 @@ void main(){
   split=slantRefinement>1.?slantRefinement-1.:slantRefinement;
  }
  #if EARTH_REGIONAL_CLOUDS == 1
- bool useColumns=start>=35.;
+ // At high quality each ray already resolves the vertical profile. Sampling
+ // directly also avoids evaluating both paths in the regional transition.
+ bool useColumns=EARTH_DIRECT_CLOUDS==0&&start>=35.;
+ #if EARTH_FORECAST_COLUMNS == 1
+ useColumns=useColumns&&regionalWeight(start)>.001;
+ #endif
  float columnStart=start,columnEnd=start,columnSpan=1.;
  vec4 leftColumn=vec4(1.,0.,0.,0.),rightColumn=leftColumn;
  if(useColumns){
@@ -161,7 +190,18 @@ void main(){
  // changes within each interval. Reserve step merging for the orbital LOD.
  float regionalBudget=smoothstep(180.,650.,cloudCameraAltitude)*smoothstep(25.,82.,start);
  #endif
- for(int i=0;i<256;i++){
+ #if EARTH_FORECAST_COLUMNS == 1 && __VERSION__ >= 300
+ // The common 18 km shell fixes the sample grid. Start on an intact pair
+ // below its empty cap without moving any midpoints or cached columns.
+ int firstStep=0;
+ if(!useColumns&&cloudCameraAltitude>14.*highClimate&&cloudCameraAltitude<55.){
+  float entry=sphereInterval(cameraKm,dir,planetRadius+14.*highClimate+.1).x;
+  firstStep=2*int(.5*steps*sqrt(clamp((entry-start)/(end-start),0.,1.)));
+ }
+ #else
+ const int firstStep=0;
+ #endif
+ for(int i=firstStep;i<256;i++){
   if(float(i)>=steps||trans<.015)break;
   float index=float(i),a=index/steps,b=(index+1.)/steps;
   if(slantRefinement>0.){
@@ -293,10 +333,22 @@ void main(){
     const reuse = createCloudReuse();
     let disposed = false,
         wasEnabled = false,
+        previousLights,
         budgetLimit;
-    function update(enabled) {
+    function update(enabled, noiseReady) {
         if (disposed) return;
-        if (enabled && !wasEnabled) {
+        const altitude = map.camera.position.length() * 0.001 - 6378.137;
+        const regional = uniforms.cloudPreset.value === 0 && altitude > 20 ? 1 : 0;
+        orbitalMix.value = regional ? THREE.MathUtils.smoothstep(altitude, 1200, 2600) : 0;
+        // Toolbar zoom can outrun the noise download. Only the historical
+        // regional deck has a coverage-only representation above the clouds.
+        if (!noiseReady) {
+            if (regional) orbitalMix.value = 1;
+            else enabled = false;
+        }
+        const lights = require("./cloud-lighting").lightSource(uniforms);
+        if (enabled && (!wasEnabled || lights !== previousLights)) {
+            previousLights = lights;
             reconstruction?.reset();
             reuse.invalidate();
         }
@@ -325,11 +377,12 @@ void main(){
                 ? 1
                 : Math.min(1, map.dynamicPixelRatio / map.pixelRatio);
         const budget = renderBudget(
-            size.x * sceneScale,
-            size.y * sceneScale,
+            size.x,
+            size.y,
             status.quality,
             hasDepth,
-            budgetLimit
+            budgetLimit,
+            sceneScale
         );
         Object.assign(status, budget);
         material.uniforms.cloudSteps.value = budget.steps;
@@ -340,18 +393,19 @@ void main(){
         const adaptive = hasDepth && !budgetLimit && budget.steps >= 32;
         material.uniforms.cloudStepRefinement.value = adaptive ? 2 : 0;
         material.uniforms.cloudLayerLighting.value = adaptive;
-        material.uniforms.cloudCameraAltitude.value =
-            map.camera.position.length() * 0.001 - 6378.137;
-        // The historical coverage map supplies a continuous column profile from
-        // aircraft altitudes to the whole globe. Forecasts and preset genera
-        // carry their own layer information.
-        const altitude = material.uniforms.cloudCameraAltitude.value;
-        const regional = uniforms.cloudPreset.value === 0 && altitude > 20 ? 1 : 0;
-        if (material.defines.EARTH_REGIONAL_CLOUDS !== regional) {
-            material.defines.EARTH_REGIONAL_CLOUDS = regional;
+        material.uniforms.cloudCameraAltitude.value = altitude;
+        // Let the compiler discard the column cache on the full-resolution path.
+        const direct = regional && budget.steps >= quality.high.steps ? 1 : 0;
+        const forecast = uniforms.cloudPreset.value < 0 ? 1 : 0;
+        const columns = regional || forecast;
+        if (material.defines.EARTH_FORECAST_COLUMNS !== forecast ||
+            material.defines.EARTH_REGIONAL_CLOUDS !== columns ||
+            material.defines.EARTH_DIRECT_CLOUDS !== direct) {
+            material.defines.EARTH_FORECAST_COLUMNS = forecast;
+            material.defines.EARTH_REGIONAL_CLOUDS = columns;
+            material.defines.EARTH_DIRECT_CLOUDS = direct;
             material.needsUpdate = true;
         }
-        orbitalMix.value = regional ? THREE.MathUtils.smoothstep(altitude, 1200, 2600) : 0;
         if (!reconstruction) return;
         if (orbitalMix.value === 1) {
             reconstruction.showOrbitalCoverage();
@@ -367,6 +421,7 @@ void main(){
                 sun: sky.uniforms.sunDirection.value,
                 time: uniforms.cloudTime.value,
                 preset: uniforms.cloudPreset.value,
+                lightStep: require("./cloud-lighting").lightStep(uniforms),
                 coverage: uniforms.cloudMap.value,
                 noise: uniforms.cloudNoise.value,
                 width: budget.width,

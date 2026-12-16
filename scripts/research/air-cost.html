@@ -1,0 +1,38 @@
+<section id="air-cost" class="still">
+<h2>Atmosphere cost during rotation</h2>
+<p>Compare the original blog sky on the left with the revised sky on the right. The revised shader uses 14 samples along rays that reach the surface from orbit. It keeps all 24 for rays that pass over the horizon.</p>
+<nav>
+<label>View <select><option value="usa">United States</option><option value="disk">Full globe</option><option value="ocean">Pacific</option><option value="dusk">Dusk</option></select></label>
+<label>Left side <select><option value="old">Original · 24 samples</option><option value="half">Rejected · 12 everywhere</option></select></label>
+<label><input type="checkbox" style="width:auto"> Show error ×24</label>
+</nav>
+<figure>
+<img src="/air/usa-old-view.png" width="1320" height="810" style="height:auto" alt="Original orbital atmosphere">
+<img src="/air/usa-revised-view.png" width="1320" height="810" style="height:auto" alt="Revised orbital atmosphere">
+</figure>
+<input type="range" aria-label="Reveal comparison on the left" oninput="this.previousElementSibling.style.setProperty('--split',this.value+'%')">
+<p>Try 12 samples everywhere and turn on the error view. Look along the bright rim of the planet. Each side shows absolute RGB differences from a 64-sample render multiplied by 24. Black pixels match the reference. This measures integration error against the same model.</p>
+<h3>GPU time per frame during rotation</h3>
+<table style="border-spacing:1em .4em;text-align:left">
+<thead><tr><th>View</th><th>Original</th><th>Revised</th></tr></thead>
+<tbody><tr><td>United States</td><td>0.214 ms</td><td>0.169 ms</td></tr>
+<tr><td>Dusk</td><td>0.227 ms</td><td>0.183 ms</td></tr>
+<tr><td>Night</td><td>0.297 ms</td><td>0.180 ms</td></tr></tbody></table>
+<p>Median of eight run medians per variant, using a 1320 × 810 canvas in Chromium on an RTX 5070 Ti. Night timings varied the most. These measurements cover GPU drawing only. Across 248 matched desktop and phone-layout poses, the largest channel difference between the original and revised frames was two levels out of 255.</p>
+<a href="#backdrop">Try the live background →</a>
+<script>
+{
+    const panel = document.getElementById("air-cost")
+    const [view, left] = panel.querySelectorAll("select")
+    const diff = panel.querySelector('input[type="checkbox"]')
+    view.onchange = left.onchange = diff.onchange = () => {
+        panel.querySelectorAll("img").forEach((image,i)=>{
+            const variant = i ? "revised" : left.value
+            image.alt = (i ? "Revised atmosphere" : left.selectedOptions[0].textContent) +
+                (diff.checked ? " · amplified error" : "")
+            image.src = "/air/" + view.value + "-" + variant + (diff.checked ? "-delta.png" : "-view.png")
+        })
+    }
+}
+</script>
+</section>

@@ -145,6 +145,15 @@ async function main() {
           densityGLSL,
         },
       )
+      for (const [forecast, limit] of [["columns", 0.0005], ["local", 0.003]]) {
+        const sample = await page.evaluate(sampleRegionalCloudGradients, {
+          noiseGLSL, densityGLSL, forecast,
+        })
+        for (const region of sample.regions) {
+          assert.ok(region.cloudyGradient > 1 && region.hardEdges < limit,
+            `${name}: ${forecast} forecast must retain textured decks without hard rims at ${region.lat}, ${region.lon}`)
+        }
+      }
       assert.equal(flat.cloudyFraction, 1)
       assert.equal(
         flat.cloudyGradient,
@@ -178,9 +187,10 @@ async function main() {
         noiseGLSL,
         densityGLSL,
       })
+      console.log(name, "cloud descent and orbital handoff", descent)
       for (const [i, result] of descent.entries()) {
         assert.ok(
-          result.correlation > [0.9, 0.8][i],
+          result.correlation > [0.9, 0.8, 0.9][i],
           `${name}: cloud banks moved during descent`,
         )
         assert.ok(
@@ -336,12 +346,25 @@ async function main() {
         })
       }
       if (name !== "no-depth-texture") {
-        const pan = await page.evaluate(measureCloudPan)
-        assert.ok(pan.samples > 1000, `${name}: pan check needs visible clouds`)
-        assert.ok(
-          pan.rms < 1,
-          `${name}: pan changed cloud opacity by ${pan.rms}/255 RMS`,
-        )
+        for (const [view, latitude, longitude, distance, tilt, heading, quality, steps] of [
+          ["South Pacific", -15.2, -106.2, 142000, 48, 0, "high", 64],
+          ["North Atlantic", 49.25, -37, 1100000, 8, 15, "balanced", 40],
+        ]) {
+          const pan = await page.evaluate(measureCloudPan, {
+            pose: { target: { latitude, longitude, altitude: 0 }, distance, tilt, heading },
+            quality,
+          })
+          console.log(name, view, pan)
+          assert.equal(pan.steps, steps)
+          // The map may retarget along the same view ray to the loaded ocean floor.
+          assert.ok(Math.abs(pan.latitude - latitude) < 0.1)
+          assert.ok(Math.abs(pan.longitude - longitude) < 0.1)
+          assert.ok(pan.samples > 1000, `${name} ${view}: pan check needs visible clouds`)
+          assert.ok(
+            pan.rms < 1,
+            `${name} ${view}: pan changed cloud opacity by ${pan.rms}/255 RMS`,
+          )
+        }
       }
       await page.getByRole("button", { name: "Earth", exact: true }).click()
       await openControls(page, "Environment")

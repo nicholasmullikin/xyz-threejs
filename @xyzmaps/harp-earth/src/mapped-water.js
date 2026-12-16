@@ -1,4 +1,4 @@
-const { SIDE } = require("./water-mask");
+const { SIDE, WATER_BYTES } = require("./water-mask");
 const GRID = 4,
     N = 2 ** 14,
     WIDTH = GRID * SIDE;
@@ -14,7 +14,7 @@ function expand(bits, data, x, y, stride = WIDTH) {
             else for (let j = 0; j < 8; j++) data[i + j] = v & (1 << j) ? 255 : 0;
         }
 }
-function mappedWater(THREE, map, fetchEnabled=false) {
+function mappedWater(THREE, map, fetchEnabled=false, offshore=false) {
     const supported = map.renderer.capabilities.maxTextures >= 16;
     const stats = {
         supported,
@@ -77,6 +77,7 @@ function mappedWater(THREE, map, fetchEnabled=false) {
         x0,
         y0,
         serial = 0,
+        previousWeight = 0,
         hasFades = false;
     const mod = x => ((x % N) + N) % N;
     function release() {
@@ -126,7 +127,10 @@ function mappedWater(THREE, map, fetchEnabled=false) {
         const now = performance.now();
         const same =
             sameOrigin && count === stats.tiles && masks.every((m, i) => previous[i] === m);
-        if (same && !hasFades) return;
+        // Retire reflections before the shoreline atlas is released on zoom-out.
+        const weight = THREE.MathUtils.smoothstep(map.zoomLevel, 13.1, 14);
+        if (same && !hasFades && weight === previousWeight) return;
+        previousWeight = weight;
         if (!same) {
             const ids = new Set();
             masks.forEach((_, i) => {
@@ -139,12 +143,12 @@ function mappedWater(THREE, map, fetchEnabled=false) {
             });
             for (const id of births.keys()) if (!ids.has(id)) births.delete(id);
         }
-        // Always record the final 1.0 before parking the frame loop.
         let fading = false;
+        if (!same) fades.fill(0);
         masks.forEach((_, i) => {
             const id = mod(left + (i % 4)) + N * (top + Math.floor(i / 4));
             const t = Math.min(1, (now - births.get(id)) / 460);
-            fades[i] = t * t * (3 - 2 * t);
+            fades[i] = weight * t * t * (3 - 2 * t);
             fading ||= t < 1;
         });
         hasFades = fading;
@@ -174,18 +178,21 @@ function mappedWater(THREE, map, fetchEnabled=false) {
                 stats.uploadBytes += bytes.length;
             }
         }
-        if(fetchEnabled){
+        // Both scalar fields share the scratch patch and unused space next to the waves.
+        function updateField(column, fill) {
             fetchPatch??=new THREE.DataTexture(new Uint8Array(fetchWidth*fetchWidth),fetchWidth,fetchWidth,format);
             const patch=fetchPatch.image.data;
             const metres=Math.cos(lat)*40075016.7/N*GRID/fetchWidth;
-            require("./water-fetch").fillFetch(data,WIDTH,masks,metres,patch);
+            fill(data, WIDTH, masks, metres, patch);
             for(let row=0;row<fetchWidth;row++)
-                data.set(patch.subarray(row*fetchWidth,(row+1)*fetchWidth),(WIDTH+row+1)*WIDTH+fetchX);
+                data.set(patch.subarray(row*fetchWidth,(row+1)*fetchWidth),(WIDTH+row+1)*WIDTH+column);
             if(partial){
-                map.renderer.copyTextureToTexture(offset.set(fetchX,WIDTH+1),fetchPatch,texture);
+                map.renderer.copyTextureToTexture(offset.set(column,WIDTH+1),fetchPatch,texture);
                 stats.uploadBytes+=patch.length;
             }
         }
+        if (fetchEnabled) updateField(fetchX, require("./water-fetch").fillFetch);
+        if (offshore) updateField(fetchX + fetchWidth, require("./water-fetch").fillOffshore);
         if (!texture) {
             texture = new THREE.DataTexture(data, WIDTH, HEIGHT, format);
             texture.minFilter = texture.magFilter = THREE.LinearFilter;
@@ -200,7 +207,7 @@ function mappedWater(THREE, map, fetchEnabled=false) {
         x0 = left;
         y0 = top;
         stats.tiles = count;
-        stats.shore = masks.some(bits=>bits.some(byte=>byte!==255));
+        stats.shore = masks.some(bits => bits.subarray(0, WATER_BYTES).some(byte => byte !== 255));
         stats.uploads++;
         stats.active = true;
         serial++;
@@ -210,6 +217,7 @@ function mappedWater(THREE, map, fetchEnabled=false) {
         if (!stats.active) {
             if (d.EARTH_MAPPED_WATER) {
                 delete d.EARTH_MAPPED_WATER;
+                delete d.EARTH_OFFSHORE;
                 mat.uniforms.mappedWater.value = null;
                 mat.needsUpdate = true;
             }
@@ -217,6 +225,7 @@ function mappedWater(THREE, map, fetchEnabled=false) {
         }
         if (!d.EARTH_MAPPED_WATER) {
             d.EARTH_MAPPED_WATER = 1;
+            if (offshore) d.EARTH_OFFSHORE = 1;
             mat.needsUpdate = true;
         }
         mat.uniforms.mappedWater.value = texture;

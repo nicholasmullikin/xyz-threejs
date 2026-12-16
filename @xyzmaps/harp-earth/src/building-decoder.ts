@@ -90,7 +90,7 @@ export class BuildingDecoder implements ITileDecoder {
                             false
                         ],
                         ["color", 3, "uint8", true],
-                        ["seed", 1, "uint16", true],
+                        ["facadeData", 2, "uint16", true],
                         ["tileUv", 2, chunk.tileUv instanceof Int16Array ? "int16" : "float", false]
                     ] as const
                 ).map(([name, itemCount, type, normalized]) => ({

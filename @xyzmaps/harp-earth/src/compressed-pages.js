@@ -1,5 +1,6 @@
 const { drawCompressed } = require("./page-snapshot");
 
+const capacity = 4;
 const codecs = {
     bc7: { extension: "EXT_texture_compression_bptc", format: "RGBA_BPTC_Format", blockBytes: 16 },
     etc2: { extension: "WEBGL_compressed_texture_etc", format: "RGB_ETC2_Format", blockBytes: 8 }
@@ -69,11 +70,11 @@ function createCompressedPages(THREE, map, preference = "bc7") {
     }
     return {
         codec,
+        capacity,
         prepare(blob, signal) {
-            // Exact uniform detection is cheaper than block encoding. An
-            // aborted job retains its worker credit until acknowledged, so a
+            // An aborted job retains its worker credit until acknowledged, so a
             // fast pan cannot leave a hidden CPU/decode backlog.
-            if (disabled || signal.aborted || blob.size <= 8000 || pending.size >= 4) return;
+            if (disabled || signal.aborted || (!worker && blob.size <= 8000) || pending.size >= capacity) return;
             if (!worker) {
                 try {
                     worker = new Worker(require("./worker-url").earthWorkerUrl("earth-bc7"));

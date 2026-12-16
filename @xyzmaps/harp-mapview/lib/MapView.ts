@@ -90,6 +90,9 @@ import { MapViewUtils } from "./Utils";
 import { DataSourceTileSelection, DataSourceTileList, ResourceComputationType, VisibleTileSet, VisibleTileSetOptions } from "./VisibleTileSet";
 
 declare const process: any;
+// Static bundles that never display map labels can omit placement and font rendering.
+// Ordinary builds preserve support for toggling labels at runtime.
+declare const HARP_FEATURE_LABELS: boolean;
 
 // Cache value, because access to process.env.NODE_ENV is SLOW!
 const isProduction = process.env.NODE_ENV === "production";
@@ -452,6 +455,9 @@ export interface MapViewOptions extends TextElementsRendererOptions, Partial<Loo
     /** Apply a bounded sharpening filter when upsampling dynamic frames. */
     sharpenDynamicRendering?: boolean;
 
+    /** Limit asynchronous WebGL 2 rendering to two outstanding frames. Defaults to false. */
+    limitQueuedFrames?: boolean;
+
     /**
      * Set maximum FPS (Frames Per Second). If VSync in enabled, the specified number may not be
      * reached, but instead the next smaller number than `maxFps` that is equal to the refresh rate
@@ -800,12 +806,13 @@ export class MapView extends EventDispatcher {
 
     private m_animationCount: number = 0;
     private m_animationFrameHandle: number | undefined;
+    private readonly m_frameFences: WebGLSync[] = [];
     private m_drawing: boolean = false;
     private m_updatePending: boolean = false;
     private readonly m_renderer: THREE.WebGLRenderer;
     private m_frameNumber = 0;
 
-    private m_textElementsRenderer: TextElementsRenderer;
+    private readonly m_textElementsRenderer?: TextElementsRenderer;
 
     private m_forceCameraAspect: number | undefined = undefined;
 
@@ -1094,7 +1101,16 @@ export class MapView extends EventDispatcher {
         this.m_themeManager = new MapViewThemeManager(this, this.m_uriResolver);
 
         // will initialize with an empty theme and updated when theme is loaded and set
-        this.m_textElementsRenderer = this.createTextRenderer();
+        if (typeof HARP_FEATURE_LABELS === "undefined" || HARP_FEATURE_LABELS) {
+            this.m_textElementsRenderer = new TextElementsRenderer(
+                new MapViewState(this, this.checkIfTilesChanged.bind(this)),
+                this.m_screenProjector,
+                this.m_poiManager,
+                this.m_renderer,
+                [this.imageCache, this.userImageCache],
+                this.m_options
+            );
+        }
 
         this.setTheme(getOptionValue(this.m_options.theme, MapViewDefaults.theme));
         orbit?.attach(this);
@@ -1118,7 +1134,7 @@ export class MapView extends EventDispatcher {
      * @returns Whether label rendering is enabled.
      */
     get renderLabels() {
-        return this.m_renderLabels;
+        return this.m_textElementsRenderer !== undefined && this.m_renderLabels;
     }
 
     /**
@@ -1133,7 +1149,7 @@ export class MapView extends EventDispatcher {
      * @returns Whether adding of new labels during interaction is enabled.
      */
     get delayLabelsUntilMovementFinished() {
-        return this.textElementsRenderer.delayLabelsUntilMovementFinished;
+        return this.m_textElementsRenderer?.delayLabelsUntilMovementFinished ?? false;
     }
 
     /**
@@ -1142,14 +1158,14 @@ export class MapView extends EventDispatcher {
      * @param value - `true` to enable adding `false` to disable them.
      */
     set delayLabelsUntilMovementFinished(value: boolean) {
-        this.textElementsRenderer.delayLabelsUntilMovementFinished = value;
+        if (this.m_textElementsRenderer) this.m_textElementsRenderer.delayLabelsUntilMovementFinished = value;
     }
 
     /**
      * @hidden
      * The {@link TextElementsRenderer} select the visible {@link TextElement}s and renders them.
      */
-    get textElementsRenderer(): TextElementsRenderer {
+    get textElementsRenderer(): TextElementsRenderer | undefined {
         return this.m_textElementsRenderer;
     }
 
@@ -1243,6 +1259,13 @@ export class MapView extends EventDispatcher {
             this.m_animationFrameHandle = undefined;
         }
 
+        if (this.m_frameFences.length > 0) {
+            const gl = this.m_renderer.getContext() as WebGL2RenderingContext;
+            for (const fence of this.m_frameFences) {
+                gl.deleteSync(fence);
+            }
+            this.m_frameFences.length = 0;
+        }
         this.canvas.removeEventListener("webglcontextlost", this.onWebGLContextLost);
         this.canvas.removeEventListener("webglcontextrestored", this.onWebGLContextRestored);
 
@@ -1256,7 +1279,7 @@ export class MapView extends EventDispatcher {
         this.m_dataSourceUpdateListeners.clear();
         this.m_visibleTiles.clearTileCache();
         this.m_visibleTiles.disposePendingTiles();
-        this.m_textElementsRenderer.clearRenderStates();
+        this.m_textElementsRenderer?.clearRenderStates();
         this.mapRenderingManager.dispose?.();
         this.m_renderer.dispose();
 
@@ -1321,7 +1344,7 @@ export class MapView extends EventDispatcher {
         numVisibleTiles = numVisibleTiles !== undefined ? numVisibleTiles : size / 2;
         this.m_visibleTiles.setNumberOfVisibleTiles(Math.floor(numVisibleTiles));
         this.m_themeManager.updateCache();
-        this.m_textElementsRenderer.invalidateCache();
+        this.m_textElementsRenderer?.invalidateCache();
         this.update();
     }
 
@@ -1513,11 +1536,11 @@ export class MapView extends EventDispatcher {
      * `false`.
      */
     set disableFading(disable: boolean) {
-        this.m_textElementsRenderer.disableFading = disable;
+        if (this.m_textElementsRenderer) this.m_textElementsRenderer.disableFading = disable;
     }
 
     get disableFading(): boolean {
-        return this.m_textElementsRenderer.disableFading;
+        return this.m_textElementsRenderer?.disableFading ?? false;
     }
 
     /**
@@ -1693,7 +1716,7 @@ export class MapView extends EventDispatcher {
         this.m_visibleTileSetOptions.projection = projection;
         this.updatePolarDataSource();
         this.clearTileCache();
-        this.textElementsRenderer.clearRenderStates();
+        this.m_textElementsRenderer?.clearRenderStates();
         this.m_visibleTiles = this.createVisibleTileSet();
         // Set geo max bounds to compute world bounds with new projection.
         this.geoMaxBounds = this.geoMaxBounds;
@@ -2200,6 +2223,7 @@ export class MapView extends EventDispatcher {
      * @param textElements - Array of {@link TextElement} to be added.
      */
     addOverlayText(textElements: TextElement[]): void {
+        if (!this.m_textElementsRenderer) throw Error("Overlay text requires map label support");
         this.m_textElementsRenderer.addOverlayText(textElements);
         this.update();
     }
@@ -2210,7 +2234,7 @@ export class MapView extends EventDispatcher {
      * @param textElements - Array of {@link TextElement} to be added.
      */
     clearOverlayText(): void {
-        this.m_textElementsRenderer.clearOverlayText();
+        this.m_textElementsRenderer?.clearOverlayText();
     }
 
     /**
@@ -2437,8 +2461,8 @@ export class MapView extends EventDispatcher {
             this.animating ||
             this.m_updatePending ||
             this.m_animatedExtrusionHandler.isAnimating ||
-            this.m_textElementsRenderer.isUpdatePending ||
-            this.m_textElementsRenderer.loading
+            this.m_textElementsRenderer?.isUpdatePending ||
+            (this.m_textElementsRenderer?.loading ?? false)
         );
     }
 
@@ -3355,22 +3379,10 @@ export class MapView extends EventDispatcher {
             return;
         }
 
-        if (this.maxFps === 0) {
-            // Render with max fps
-            this.render(frameStartTime);
-        } else {
-            // Limit fps by skipping frames
-
-            // Magic ingredient to compensate time flux.
-            const fudgeTimeInMs = 3;
-            const frameInterval = 1000 / this.maxFps;
-            const previousFrameTime =
-                this.m_previousFrameTimeStamp === undefined ? 0 : this.m_previousFrameTimeStamp;
-            const targetTime = previousFrameTime + frameInterval - fudgeTimeInMs;
-
-            if (frameStartTime >= targetTime) {
-                this.render(frameStartTime);
-            }
+        // Allow 3 ms for requestAnimationFrame timestamp jitter.
+        const elapsed = frameStartTime - (this.m_previousFrameTimeStamp ?? 0);
+        if (this.maxFps === 0 || elapsed >= 1000 / this.maxFps - 3) {
+            this.renderScheduledFrame(frameStartTime, elapsed);
         }
 
         // Continue rendering if update is pending or animation is running
@@ -3379,6 +3391,30 @@ export class MapView extends EventDispatcher {
         } else {
             // Stop rendering if no update is pending
             this.m_animationFrameHandle = undefined;
+        }
+    }
+
+    private renderScheduledFrame(frameStartTime: number, elapsed: number) {
+        const gl = this.m_options.limitQueuedFrames && this.m_renderer.capabilities.isWebGL2
+            ? this.m_renderer.getContext() as WebGL2RenderingContext
+            : undefined;
+        if (gl && this.m_frameFences.length === 2) {
+            // Poll without blocking input. Retry with the newest camera on the next callback.
+            const fence = this.m_frameFences[0];
+            // Retire a stale fence after a second even if the driver never signals it.
+            if (elapsed < 1000 && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+                this.m_updatePending = true;
+                return;
+            }
+            gl.deleteSync(fence);
+            this.m_frameFences.shift();
+        }
+        this.render(frameStartTime);
+        if (gl && !this.disposed && !gl.isContextLost()) {
+            const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (fence) {
+                this.m_frameFences.push(fence);
+            }
         }
     }
 
@@ -3585,7 +3621,7 @@ export class MapView extends EventDispatcher {
         const camera = this.m_pointOfView !== undefined ? this.m_pointOfView : this.m_rteCamera;
 
         if (this.renderLabels && !this.m_pointOfView) {
-            this.m_textElementsRenderer.placeText(renderList, frameStartTime);
+            this.m_textElementsRenderer?.placeText(renderList, frameStartTime);
         }
 
         if (gatherStatistics) {
@@ -3604,7 +3640,7 @@ export class MapView extends EventDispatcher {
         }
 
         if (this.renderLabels && !this.m_pointOfView) {
-            this.m_textElementsRenderer.renderText(this.m_viewRanges.maximum);
+            this.m_textElementsRenderer?.renderText(this.m_viewRanges.maximum);
         }
 
         if (this.m_overlaySceneRoot.children.length > 0) {
@@ -3748,14 +3784,14 @@ export class MapView extends EventDispatcher {
     }
 
     private movementStarted() {
-        this.m_textElementsRenderer.movementStarted();
+        this.m_textElementsRenderer?.movementStarted();
 
         this.MOVEMENT_STARTED_EVENT.time = Date.now();
         this.dispatchEvent(this.MOVEMENT_STARTED_EVENT);
     }
 
     private movementFinished() {
-        this.m_textElementsRenderer.movementFinished();
+        this.m_textElementsRenderer?.movementFinished();
 
         this.MOVEMENT_FINISHED_EVENT.time = Date.now();
         this.dispatchEvent(this.MOVEMENT_FINISHED_EVENT);
@@ -3863,17 +3899,6 @@ export class MapView extends EventDispatcher {
         tileObjectRenderer.setupRenderer();
     }
 
-    private createTextRenderer(): TextElementsRenderer {
-        return new TextElementsRenderer(
-            new MapViewState(this, this.checkIfTilesChanged.bind(this)),
-            this.m_screenProjector,
-            this.m_poiManager,
-            this.m_renderer,
-            [this.imageCache, this.userImageCache],
-            this.m_options
-        );
-    }
-
     /**
      * @internal
      * @param fontCatalogs
@@ -3885,6 +3910,7 @@ export class MapView extends EventDispatcher {
         textStyles?: TextStyleDefinition[],
         defaultTextStyle?: TextStyleDefinition
     ): Promise<void> {
+        if (!this.m_textElementsRenderer) return;
         await this.m_textElementsRenderer.updateFontCatalogs(fontCatalogs);
         await this.m_textElementsRenderer.updateTextStyles(textStyles, defaultTextStyle);
         this.update();
@@ -3896,6 +3922,7 @@ export class MapView extends EventDispatcher {
      * Note: The renderer `this.m_renderer` may not be initialized when this function is called.
      */
     private readonly onWebGLContextLost = (event: Event) => {
+        this.m_frameFences.length = 0;
         this.dispatchEvent(this.CONTEXT_LOST_EVENT);
         logger.warn("WebGL context lost", event);
     };
@@ -3908,7 +3935,7 @@ export class MapView extends EventDispatcher {
     private readonly onWebGLContextRestored = (event: Event) => {
         this.dispatchEvent(this.CONTEXT_RESTORED_EVENT);
         if (this.m_renderer !== undefined) {
-            this.textElementsRenderer.restoreRenderers(this.m_renderer);
+            this.m_textElementsRenderer?.restoreRenderers(this.m_renderer);
             this.getTheme().then(theme => {
                 this.m_sceneEnvironment.updateClearColor(theme.clearColor, theme.clearAlpha);
                 this.update();

@@ -136,19 +136,21 @@ function createLidarPatch(THREE, map, terrainState, getHeight, tile, data, previ
         const state = terrainState(tile);
         mesh.visible = !!state;
         if (!state) {
+            if (previous) for (const key in material.uniforms) delete material.uniforms[key];
             previous = start = undefined;
-            material.uniforms = {};
             return;
         }
         const src = state.material;
         if (src !== previous || version !== src.version) {
             material.vertexShader = src.vertexShader;
             material.fragmentShader = src.fragmentShader;
-            material.uniforms = {
-                ...src.uniforms,
+            // Three keeps the original uniform table when it reuses a linked program.
+            for (const key in material.uniforms)
+                if (!(key in src.uniforms)) delete material.uniforms[key];
+            Object.assign(material.uniforms, src.uniforms, {
                 terrainSourceScale: morph,
                 terrainNormalMix: { value: 0 }
-            };
+            });
 
             material.defines = { ...src.defines };
             material.extensions = { ...src.extensions };

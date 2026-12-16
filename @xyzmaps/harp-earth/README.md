@@ -13,7 +13,7 @@ earth.setSunHour(14);
 // Call map.dispose() when leaving the page.
 ```
 
-Attach once before adding the terrain source. The package owns the tile preparation and camera callbacks, elevation provider and runtime teardown. A synchronous map created with `createEarthMap(canvas, true)` needs the host to call `renderSync()`. The example supplies controls, a reference image, startup flight and iframe scheduling. The runtime reads browser query parameters for layer settings. Its matching theme, worker URLs and resource directory come from `scripts/build-earth.cjs`.
+Attach once before adding the terrain source. The package owns the tile preparation and camera callbacks, elevation provider and runtime teardown. A synchronous map created with `createEarthMap(canvas, true)` needs the host to call `renderSync()`. The example supplies controls, a reference image, startup flight and iframe scheduling. The runtime reads browser query parameters for layer settings. The viewer supplies its own sky and surface lighting. Its worker URLs and resource directory come from `scripts/build-earth.cjs`.
 
 The `/decoder` entry registers the building worker and exports the terrain decoder service. The example starts it with its survey blending policy. The `/orbital` entry supplies the lightweight orbital bundle. The blog uses the full viewer with `backdrop=1`.
 

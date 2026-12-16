@@ -9,6 +9,18 @@ test("baked transmittance is byte-identical to physical integration", () => {
   assert.equal(baked.height, height)
   assert.deepEqual(Buffer.from(baked.rgba, "base64"), Buffer.from(data))
 })
+test("the planet blocks low sunlight at sea level before it reaches high peaks", () => {
+  const { width, height, data } = load("atmosphere-lut.js").generate()
+  const red = (km, degrees) => {
+    const x = Math.round((1 + Math.sin(degrees * Math.PI / 180)) * (width - 1) / 2)
+    const y = Math.round(Math.sqrt(km / 100) * (height - 1))
+    return data[4 * (y * width + x)]
+  }
+  assert.equal(red(0, -1), 0)
+  assert.ok(red(4, -1) > 0)
+  assert.ok(red(8, -1) > red(4, -1))
+  assert.equal(red(8, -4), 0)
+})
 test("higher scattering orders match the offline integration and fade on the night side", () => {
   const { root } = require("./lib/earth-source.cjs")
   const direct = load("atmosphere-lut.js").generate()
@@ -50,7 +62,8 @@ test("quality ignores startup, reduces sustained load, recovers slowly and does 
 test("profiler reads only available queries, rejects disjoint data and releases resources", () => {
   const listeners = new Map(),
     canvas = new EventTarget()
-  let available = false,
+  let duration = 2000000,
+    available = false,
     disjoint = false,
     reads = 0,
     deleted = 0,
@@ -66,7 +79,7 @@ test("profiler reads only available queries, rejects disjoint data and releases 
     getQueryObjectEXT(_q, type) {
       if (type === 2) return available
       reads++
-      return 2000000
+      return duration
     },
     deleteQueryEXT() {
       deleted++
@@ -101,6 +114,11 @@ test("profiler reads only available queries, rejects disjoint data and releases 
   available = true
   frame()
   assert.ok(p.snapshot().gpu.cloudVolume.mean === 2)
+  duration = 85000000
+  for (let i = 0; i < 12; i++) frame()
+  assert.equal(p.gpuOverloaded, false)
+  for (let i = 0; i < 6; i++) frame()
+  assert.equal(p.gpuOverloaded, true)
   disjoint = true
   frame()
   assert.deepEqual(p.snapshot().gpu, {})
@@ -186,6 +204,11 @@ test("navigation resolution follows distinct GPU samples and restores native on 
       q.observe(7000 + i * 100)
     }
     assert.equal(m.dynamicPixelRatio, undefined)
+    ms = 85
+    p.gpuOverloaded = true
+    p.gpuSample++
+    q.observe(11000)
+    assert.equal(m.dynamicPixelRatio, 1.3, "severe recent GPU history skips a step")
   } finally {
     if (oldDocument === undefined) delete global.document
     else global.document = oldDocument
@@ -227,4 +250,93 @@ test("software raster budgeting keeps unknown and hardware renderers at native r
   assert.equal(softwareRasterizer(make(undefined)), false)
   assert.equal(softwarePixelRatio(320, 280, 1), 1)
   assert.ok(Math.abs(3840 * 2160 * softwarePixelRatio(3840, 2160, 2) ** 2 - 150000) < 1e-6)
+})
+
+test("automatic page compression skips slow links and software renderers", () => {
+  const { compressLocalImagery } = load("device-budgets.js")
+  const device = { hardwareConcurrency: 4 }
+  const renderer = { getContext: () => ({
+    isContextLost: () => false,
+    getParameter: () => "ANGLE (AMD)",
+    getExtension: () => null,
+  }) }
+  assert.equal(compressLocalImagery(device, renderer), true)
+  for (const connection of [{ saveData: true }, { effectiveType: "3g" }])
+    assert.equal(compressLocalImagery({ ...device, connection }, renderer), false)
+  assert.equal(compressLocalImagery({ hardwareConcurrency: 2 }, renderer), false)
+  const software = { ...renderer.getContext(), getParameter: () => "SwiftShader" }
+  assert.equal(compressLocalImagery(device, { getContext: () => software }), false)
+})
+
+test("one expensive GPU query cannot reduce background quality", () => {
+  const quality = createQualityController()
+  let now = 0
+  const frames = (gpuSample, gpuMs, count = 6, cpuMs = 1) => {
+    for (let i = 0; i < count; i++)
+      quality.observe({ now: (now += 167), gpuSample, gpuMs, cpuMs, ready: true, active: false })
+  }
+  frames(1, 2, 48)
+  frames(2, 35)
+  frames(3, 2, 30)
+  assert.equal(quality.level, 0)
+  frames(4, 35, 40)
+  assert.equal(quality.level, 0, "a delayed timer result must not be counted repeatedly")
+  frames(5, 35)
+  frames(6, 35)
+  assert.equal(quality.level, 1, "sustained GPU load still lowers the budget")
+  frames(7, undefined, 50, 25)
+  assert.equal(quality.level, 2, "CPU pressure alone is sufficient")
+})
+
+test("navigation uses cadence when supported GPU timers stall, then releases it", () => {
+  const { createNavigationQuality } = load("performance.js")
+  const saved = ["document", "requestAnimationFrame", "cancelAnimationFrame"].map(
+    key => [key, global[key]],
+  )
+  let callback
+  global.document = { hidden: false }
+  global.requestAnimationFrame = fn => { callback = fn; return 1 }
+  global.cancelAnimationFrame = () => { callback = undefined }
+  try {
+    const map = { pixelRatio: 1, cameraIsMoving: true, frameNumber: 0 }
+    const profiler = { gpuSupported: true, gpuSample: 1, gpuFrameMs: () => 30 }
+    const nav = createNavigationQuality(map, profiler)
+    nav.observe(0)
+    nav.observe(1200)
+    assert.equal(callback, undefined)
+    for (let i = 0; i < 18; i++) {
+      const now = 1600 + 50 * i
+      map.frameNumber++
+      nav.observe(now)
+      callback(now)
+    }
+    assert.equal(map.dynamicPixelRatio, 0.8)
+    profiler.gpuSample++
+    nav.observe(2600)
+    assert.equal(callback, undefined)
+    assert.equal(map.dynamicPixelRatio, undefined, "discard unfinished trial")
+    profiler.gpuFrameMs = () => undefined
+    nav.observe(2700)
+    assert.equal(typeof callback, "function")
+    nav.dispose()
+    assert.equal(callback, undefined)
+  } finally {
+    for (const [key, value] of saved) {
+      if (value === undefined) delete global[key]
+      else global[key] = value
+    }
+  }
+})
+
+test("navigation scales a capped 4K cloud target without sacrificing settled detail", () => {
+  const { renderBudget } = load("cloud-model.js")
+  assert.deepEqual(renderBudget(1440, 900, "high", false, undefined, 0.5), {
+    width: 720, height: 450, steps: 24, lowResolution: false
+  })
+  const full = renderBudget(3840, 2160, "high")
+  const moving = renderBudget(3840, 2160, "high", true, undefined, 0.5)
+  assert.equal(moving.steps, full.steps)
+  assert.equal(moving.width, Math.floor(full.width / 2))
+  assert.equal(moving.height, Math.floor(full.height / 2))
+  assert.deepEqual(renderBudget(3840, 2160, "high", true, undefined, 1), full)
 })

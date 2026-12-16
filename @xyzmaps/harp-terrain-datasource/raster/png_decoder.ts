@@ -4,10 +4,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { ReliefPayload } from "./terrain-baseline";
 import { baselineHeights } from "./baseline-heights";
 import * as UPNG from "upng-js";
 import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid";
 import { surfaceNormals } from "../geomorph/terrain-normals";
+import { removeRasterSteps } from "./terrain-steps";
 import { makeAdaptiveTerrain } from "./terrain-adaptive";
 import { cropParentSurface, parentPatchLayout } from "./terrain-parent";
 import { WorldHeights, WorldHeightPage } from "./world-heights";
@@ -589,6 +591,13 @@ export class PNGTileDecoder implements ITileDecoder {
                 (data as { sourceRevision?: number }).sourceRevision,
                 (data as { nativeSourceLevel?: number }).nativeSourceLevel);
         }
+        const adaptive =
+            this.options.adaptiveDetail &&
+            this.options.continuousGrid &&
+            this.options.widthSegments === 64 &&
+            this.options.heightSegments === 64 &&
+            tileKey.level >= 5 &&
+            projection === sphereProjection;
         let img: PNGImage, heights: Float32Array, minHeight: number, maxHeight: number;
         const kind = "kind" in data ? data.kind : undefined;
         const provider = kind === "terrarium-webp" ? 2 :
@@ -596,12 +605,13 @@ export class PNGTileDecoder implements ITileDecoder {
             kind === "bundled-relief" ? 4 : kind === "sea-level-fallback" ? 5 : 1;
         let sourceLevel: number | undefined, nativeSourceLevel: number | undefined;
         if ("kind" in data && data.kind === "bundled-relief") {
-            const sample = await baselineHeights(data as unknown as Parameters<typeof baselineHeights>[0]);
+            const relief = data as ReliefPayload;
+            const sample = await baselineHeights(relief, adaptive);
             ({ heights, minHeight, maxHeight } = sample);
             img = { width: sample.width, height: sample.width, data: oceanImage.data };
             // Children still benefit from resampling the regional source image.
             sourceLevel = -2;
-            nativeSourceLevel = Math.min(4, tileKey.level);
+            nativeSourceLevel = relief.level;
         } else if (
             "kind" in data &&
             (data.kind === "empty-ocean-dem" || data.kind === "sea-level-fallback")
@@ -648,6 +658,10 @@ export class PNGTileDecoder implements ITileDecoder {
                 throw rasterError(error);
             }
             ({ heights, minHeight, maxHeight } = this.readHeightsFromImg(img));
+            if (adaptive && provider === 1 && this.options.demEncoding === DEM_ENCODINGS.terrainRgb &&
+                tileKey.level >= 12 && img.width === 256 && img.height === 256 && maxHeight > minHeight) {
+                removeRasterSteps(heights, img.width);
+            }
             if (detail && img.channels === 4) {
                 if (!this.blendSurvey) throw Error("This terrain worker has no survey blending policy");
                 ({ minHeight, maxHeight } = this.blendSurvey(
@@ -661,15 +675,7 @@ export class PNGTileDecoder implements ITileDecoder {
             }
         }
 
-        if (
-            this.options.adaptiveDetail &&
-            this.options.continuousGrid &&
-            this.options.widthSegments === 64 &&
-            this.options.heightSegments === 64 &&
-            tileKey.level >= 5 &&
-            minHeight !== maxHeight &&
-            projection === sphereProjection
-        ) {
+        if (adaptive && minHeight !== maxHeight) {
             const rugged =
                 tileKey.level >= 8 &&
                 maxHeight - minHeight > 1 &&
@@ -683,7 +689,8 @@ export class PNGTileDecoder implements ITileDecoder {
                 segments,
                 obb,
                 projection.unitScale,
-                this.options.elevationExaggeration
+                this.options.elevationExaggeration,
+                kind === "bundled-relief"
             );
             return this.finishTile(packed.positions, minHeight, maxHeight, packed, undefined, sourceLevel, provider, undefined, nativeSourceLevel);
         }

@@ -18,7 +18,13 @@ function softwareRasterizer(gl) {
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
     return !!debug && surface.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
 }
+function compressLocalImagery(device, renderer) {
+    const link = device?.connection;
+    return device?.hardwareConcurrency >= 4 && !link?.saveData &&
+        (!link?.effectiveType || link.effectiveType === "4g") &&
+        !softwareRasterizer(renderer.getContext());
+}
 function softwarePixelRatio(width, height, nativeRatio) {
     return Math.min(nativeRatio, Math.sqrt(150000 / Math.max(1, width * height)));
 }
-module.exports = { deviceBudgets, softwareRasterizer, softwarePixelRatio };
+module.exports = { deviceBudgets, compressLocalImagery, softwareRasterizer, softwarePixelRatio };

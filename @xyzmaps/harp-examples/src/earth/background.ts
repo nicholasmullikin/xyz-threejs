@@ -178,6 +178,7 @@ function main() {
                             now,
                             cpuMs: performance.now() - start,
                             gpuMs: profiler.gpuFrameMs(),
+                            gpuSample: profiler.gpuSample,
                             ready,
                             active: interactive && (dragging || now < fastUntil)
                         })

@@ -125,6 +125,47 @@ test("unrelated AbortErrors fail loaders while explicit cancellation stays cance
     }
 });
 
+test("building approach warms four native tiles and respects the Mercator limits", t => {
+    stubWorker(t);
+    const source = new BuildingsDataSource({});
+    t.after(() => source.dataProvider().dispose());
+    const calls = [];
+    const loaders = [{ priority: 0 }, { priority: 2 }];
+    source.attach({
+        frameNumber: 42,
+        visibleTileSet: {
+            getTile(owner, key, offset, frame) {
+                assert.equal(owner, source);
+                assert.deepEqual([key.level, offset, frame], [14, 0, 42]);
+                calls.push([key.column, key.row]);
+                return { tileLoader: loaders[calls.length - 1] };
+            }
+        }
+    });
+    source.warmCenter(-1, 10);
+    assert.deepEqual(loaders.map(l => l.priority), [1, 2]);
+    assert.deepEqual(calls.splice(0), [[16383, 10], [0, 10], [16383, 11], [0, 11]]);
+    source.warmCenter(5, -1);
+    source.warmCenter(5, 16383);
+    assert.deepEqual(calls, [[5, 0], [6, 0], [5, 16383], [6, 16383]]);
+});
+
+test("a constrained approach defers new side blocks but keeps cached neighbors", t => {
+    stubWorker(t);
+    const source = new BuildingsDataSource({});
+    t.after(() => source.dataProvider().dispose());
+    source.attach({
+        target: new GeoCoordinates(0, 0),
+        visibleTileSet: { peekCachedTile: (_, key) => key.column === 8191 ? {} : undefined }
+    });
+    source.enabled = true;
+    const allowed = column => source.canGetTile(14, TileKey.fromRowColumnLevel(8192, column, 14));
+    source.approachFilter = key => key.column === 8192;
+    assert.deepEqual([8191, 8192, 8193].map(allowed), [true, true, false]);
+    source.approachFilter = undefined;
+    assert.equal(allowed(8193), true);
+});
+
 test("queued and active buildings cancel independently of shared metadata", async t => {
     stubWorker(t);
     let finish, requests = 0;
@@ -175,21 +216,71 @@ test("a missed recovery probe marks cached offscreen terrain for retained refres
     assert.equal(tasks.length, 1);
 });
 
-test("disposing controls stops active pan inertia", () => {
-    const map = Object.assign(new THREE.EventDispatcher(), {
-        renderer: { domElement: new EventTarget() },
-        camera: new THREE.PerspectiveCamera(), projection: { type: 0 }, update() {}
-    });
-    const controls = new MapControls(map);
-    assert.ok(map.hasEventListener(MapViewEventNames.Dispose, controls.dispose));
-    controls.inertiaEnabled = true;
-    controls.m_state = 1;
-    controls.handlePan();
-    const listening = () => map.hasEventListener(MapViewEventNames.AfterRender, controls.handlePan);
-    assert.ok(listening());
-    controls.dispose();
-    assert.ok(!listening());
-    assert.ok(!map.hasEventListener(MapViewEventNames.Dispose, controls.dispose));
+test("orbit keeps the picked mountain or fallback globe point under the pointer", () => {
+    for (const [x, y, altitude] of [[0, 0, 4300], [0.3, -0.2, 4300], [0.3, -0.2, 0]]) {
+        const camera = new THREE.PerspectiveCamera(40, 1.5, 1, 50000);
+        camera.position.z = 6378137 + 18000;
+        const map = { camera, projection: sphereProjection, canvas: { clientWidth: 900, clientHeight: 600 } };
+        const pick = (u, v) => MapViewUtils.rayCastWorldCoordinates(map, u, v, altitude);
+        const anchor = pick(x, y);
+        map.elevationProvider = {
+            getCameraTarget: () => altitude ? pick(0, 0) : undefined,
+            rayCast: (px, py) => altitude ? pick(px / 450 - 1, 1 - py / 300) : undefined
+        };
+        MapViewUtils.orbitAroundScreenPoint(map, {
+            center: { x, y }, deltaAzimuth: 0.1, deltaTilt: 0.5, maxTiltAngle: 1.5
+        });
+        assert.ok(Math.abs(camera.position.y) > 1000, "camera did not orbit");
+        assert.ok(anchor.distanceTo(pick(x, y)) < 0.001, "orbit pivot moved");
+    }
+});
+
+test("pan glide follows input velocity across render rates and stops on a hold or disposal", t => {
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    for (const projection of [{ type: 0 }, sphereProjection]) {
+        for (const [inputMs, frameMs] of [[25, 33], [10, 7], [40, 1200]]) {
+            const map = Object.assign(new THREE.EventDispatcher(), {
+                renderer: { domElement: new EventTarget() },
+                camera: new THREE.PerspectiveCamera(), projection, update() {}
+            });
+            const controls = new MapControls(map);
+            const listening = () => map.hasEventListener(MapViewEventNames.AfterRender, controls.handlePan);
+            const globe = projection === sphereProjection;
+            const from = new THREE.Vector3(1, 0, 0);
+            const angle = inputMs / 10000;
+            const to = globe ? new THREE.Vector3(Math.cos(angle), -Math.sin(angle), 0)
+                : new THREE.Vector3(1 - angle, 0, 0);
+            const position = () => globe ? map.camera.rotation.z : map.camera.position.x;
+            now = 0;
+            for (now = inputMs; now <= 1200; now += inputMs) {
+                controls.panFromTo(from, to, now);
+            }
+            assert.ok(!listening());
+            assert.ok(Math.abs(position() - 0.12) < 1e-8);
+            now = 1200;
+            controls.releasePan(now);
+            assert.ok(listening());
+            for (; now < 2200; now += frameMs) controls.handlePan();
+            controls.handlePan();
+            assert.ok(!listening());
+            assert.ok(Math.abs(position() - 0.145) < 1e-6);
+            controls.panFromTo(from, to, now);
+            controls.releasePan(now + 200);
+            assert.ok(!listening());
+            controls.panFromTo(to, from, now + 225);
+            controls.releasePan(now + 225);
+            assert.ok(listening());
+            const before = position();
+            now += 250;
+            controls.handlePan();
+            assert.ok(position() < before);
+            assert.ok(map.hasEventListener(MapViewEventNames.Dispose, controls.dispose));
+            controls.dispose();
+            assert.ok(!listening());
+            assert.ok(!map.hasEventListener(MapViewEventNames.Dispose, controls.dispose));
+        }
+    }
 });
 
 test("PNG decoder survives transfer of a prior tile's index buffer", async () => {
@@ -422,4 +513,36 @@ test("stalled building bodies release slots for queued tiles before retry", asyn
     await Promise.all(jobs);
     assert.equal(started, 9);
     assert.equal(source.stats.pending, 0);
+});
+
+test("corrupt regional relief can recover while the ancestor mesh is still loading", async t => {
+    const regional = { kind: "bundled-relief", level: 4 };
+    const coarse = { kind: "bundled-relief", level: 3 };
+    let corruptCoarse = false;
+    t.mock.method(ConcurrentDecoderFacade, "getTileDecoder", () => ({
+        dispose() {},
+        async decodeTile(data) {
+            if (data === regional || (data === coarse && corruptCoarse))
+                throw new Error("TerrainRasterError: corrupt fixture");
+            return data;
+        }
+    }));
+    const source = new EarthTerrainDataSource("");
+    t.after(() => source.dispose());
+    const provider = source.dataProvider();
+    const rejected = [];
+    provider.baseline.rejectPage = async page => rejected.push(page);
+    provider.baseline.read = async (tile, signal, repair, level) => {
+        assert.equal(tile, key);
+        assert.equal(level, 3);
+        return coarse;
+    };
+    const decoder = provider.createDecoder();
+    assert.equal(await decoder.decodeTile(regional, key, sphereProjection), coarse);
+    corruptCoarse = true;
+    assert.equal((await decoder.decodeTile(regional, key, sphereProjection)).kind, "sea-level-fallback");
+    assert.deepEqual(rejected, [regional, regional, coarse]);
+    const parent = { kind: "parent-terrain-surface", terrainProvider: 4 };
+    provider.fallback = () => parent;
+    assert.equal(await decoder.decodeTile(regional, key, sphereProjection), parent);
 });

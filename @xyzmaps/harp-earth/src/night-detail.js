@@ -93,9 +93,19 @@ function createNightDetail(THREE, map, sky, loader, uniforms, status) {
         last = now;
         const zoomFraction = Math.min(1, Math.max(0, map.zoomLevel - 7));
         const resolutionWeight = zoomFraction * zoomFraction * (3 - 2 * zoomFraction);
-        const goal = displayed && (displayed.key === desired || (desired && !next)) ? resolutionWeight : 0;
+        const goal = displayed && desired ? resolutionWeight : 0;
         blend.value += Math.sign(goal - blend.value) * Math.min(step, Math.abs(goal - blend.value));
-        if (blend.value === 0 && displayed && displayed.key !== desired) {
+        // Both pages contain the same native pixels in their intersection. Narrow
+        // to that region before the swap, then expand without a second sampler.
+        const overlap = uniforms.nightOverlap.value;
+        const switching = displayed && next && (overlap.z === 0 || (overlap.x === next.x && overlap.y === next.y));
+        if (switching) {
+            overlap.set(next.x, next.y, Math.min(1, overlap.z + step));
+        } else {
+            overlap.z = Math.max(0, overlap.z - step);
+        }
+        if (displayed && displayed.key !== desired && (blend.value === 0 || (switching && overlap.z === 1))) {
+            overlap.set(displayed.x, displayed.y, blend.value === 0 ? 0 : 1);
             displayed.texture.dispose();
             displayed = undefined;
             uniforms.nightDetailMap.value = null;
@@ -109,7 +119,7 @@ function createNightDetail(THREE, map, sky, loader, uniforms, status) {
         }
         pilot.update(displayed?.texture, page ? target : undefined, now);
         status.nightPage = displayed?.key;
-        if (blend.value !== goal) map.update();
+        if (blend.value !== goal || overlap.z > 0 || next) map.update();
     }
     return {
         update,

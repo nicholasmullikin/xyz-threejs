@@ -40,10 +40,10 @@ function swissImageTile(z, x, y) {
     return `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage-product/default/current/3857/${z}/${x}/${y}.png`;
 }
 // Both regional services accept Web Mercator bounding boxes (metres).
-function regionalTile(bounds, maxZoom, url) {
+function regionalTile(bounds, minZoom, maxZoom, url) {
     return (z, x, y) => {
         const n = 2 ** z;
-        if (![z, x, y].every(Number.isInteger) || z < 8 || z > maxZoom ||
+        if (![z, x, y].every(Number.isInteger) || z < minZoom || z > maxZoom ||
             x < 0 || y < 0 || x >= n || y >= n) return;
         const edge = Math.PI * 6378137, size = 2 * edge / n;
         const west = x * size - edge, north = edge - y * size;
@@ -53,7 +53,7 @@ function regionalTile(bounds, maxZoom, url) {
     };
 }
 
-const berlin = regionalTile([1452450, 6857544, 1532582, 6925018], 19, bbox =>
+const berlin = regionalTile([1452450, 6857544, 1532582, 6925018], 8, 19, bbox =>
     "https://gdi.berlin.de/services/wms/truedop_2025_sommer?" + new URLSearchParams({
         SERVICE: "WMS", VERSION: "1.3.0", REQUEST: "GetMap", CRS: "EPSG:3857",
         LAYERS: "truedop_2025_sommer_rgb", STYLES: "", FORMAT: "image/png",
@@ -61,7 +61,7 @@ const berlin = regionalTile([1452450, 6857544, 1532582, 6925018], 19, bbox =>
     })
 );
 const mosaicApi = "https://planetarycomputer.microsoft.com/api/data/v1/mosaic";
-function catalogMosaic(collection, search, assets, maxZoom, bounds) {
+function catalogMosaic(collection, search, assets, minZoom, maxZoom, bounds) {
     let id;
     async function prepare() {
         // Catalog search IDs expire. Obtain a current ID only for the selected layer.
@@ -76,9 +76,9 @@ function catalogMosaic(collection, search, assets, maxZoom, bounds) {
         id = encodeURIComponent(result.id);
     }
     const query = new URLSearchParams({collection, ...assets});
-    const tile = regionalTile(bounds, maxZoom, (_, z, x, y) => id &&
+    const tile = regionalTile(bounds, minZoom, maxZoom, (_, z, x, y) => id &&
         mosaicApi + "/" + id + "/tiles/WebMercatorQuad/" + [z,x,y].join("/") + ".png?" + query);
-    return { prepare, tile, tileSize: 256, minZoom: 8, maxZoom };
+    return { prepare, tile, tileSize: 256, minZoom, maxZoom };
 }
 
 const himalayas = [28.0946629, 86.6531457, 7693.207, 40729.925, 39.84384, -12.6717];
@@ -89,7 +89,7 @@ function sentinelSeason(label, datetime) {
         creditUrl: "https://planetarycomputer.microsoft.com/dataset/sentinel-2-l2a",
         ...catalogMosaic("sentinel-2-l2a", {datetime, query: {"eo:cloud_cover": {lt: 20}},
             sortby: [{field: "properties.eo:cloud_cover", direction: "asc"}]},
-            {assets: "visual"}, 14, [-20037509, -15538712, 20037509, 18807215])
+            {assets: "visual"}, 9, 14, [-20037509, -15538712, 20037509, 18807215])
     };
 }
 const sources = Object.assign(Object.create(null), {
@@ -107,6 +107,6 @@ const sources = Object.assign(Object.create(null), {
         credit: "USDA NAIP · Microsoft Planetary Computer",
         creditUrl: "https://planetarycomputer.microsoft.com/dataset/naip",
         ...catalogMosaic("naip", {sortby: [{field: "properties.datetime", direction: "desc"}]},
-            {assets: "image", asset_bidx: "image|1,2,3"}, 18, [-13896163, 2812730, -7441890, 6372360])}
+            {assets: "image", asset_bidx: "image|1,2,3"}, 11, 18, [-13896163, 2812730, -7441890, 6372360])}
 });
 module.exports = { worldCoverTile, swissImageTile, sources };

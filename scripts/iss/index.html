@@ -1,0 +1,405 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Earth · ISS night pass</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;background:#070d14;color:#eef5fc;--a:#82e7d6}
+body{max-width:1720px;margin:auto;padding:2.4vw}a{color:var(--a)}
+header,nav,.bar,figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{color:#91aac2;font-size:.85rem}h1{font-size:clamp(26px,3.4vw,50px);letter-spacing:-.045em;line-height:1.1;margin:24px 0 10px}
+p{color:#afc1d4;max-width:82ch;margin:8px 0 16px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:14px}figure{margin:0;min-width:0}
+figcaption{height:45px}small,output{font-variant-numeric:tabular-nums;color:var(--a)}
+[hidden]{display:none!important}canvas,video,iframe,#reference{display:block;background:black;border:0;width:100%;aspect-ratio:16/9;height:auto}
+button,select{font:inherit;color:inherit;cursor:pointer;background:#142334;border:1px solid #395069;border-radius:6px;padding:5px 11px}
+button:hover,select:hover{border-color:var(--a)}nav{justify-content:flex-start;margin:8px 0}
+.bar{margin:16px 0 12px;flex-wrap:nowrap}input{min-width:60px;flex:1;accent-color:var(--a)}
+article{padding:1em 0;border-top:1px solid #27384b;margin-top:1.5em}
+table{border-collapse:collapse;width:100%;max-width:760px;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:7px 4px;border-bottom:1px solid #253443}th:first-child,td:first-child{text-align:left}
+@media(max-width:850px){section{grid-template-columns:1fr}body{font-size:14px}figcaption{height:auto;margin:8px 0}iframe,#reference{min-height:200px}}
+@media(max-width:480px){table{font-size:12px}th,td{padding:6px 2px}th{overflow-wrap:anywhere}}
+</style>
+<header><a href="/">← Earth research</a><span>EXPEDITION 57 &nbsp; / &nbsp; 06 OCT 2018</span></header>
+<nav><a href="/iss/">Pearl River Delta</a> · <a href="/iss/luzon/">Philippines</a></nav>
+<h1>Night over the Pearl River Delta</h1>
+<p id="intro">Follow the lights of Guangzhou, Shenzhen and Hong Kong as the station crosses southern China. Start both views together, then compare lighting and camera models.</p>
+<section>
+<figure><figcaption><select id="display" aria-label="Reference view"><option value="youtube">ISS · YouTube</option><option value="difference">Light difference</option><option value="file">Local film…</option></select> <a id="original" href="https://www.youtube.com/watch?v=RkEV4FljRaM&t=4190s" target="_blank" rel="noopener">Original film ↗</a></figcaption><div id="embed"><div id="reference"></div></div><input type="file" accept="video/*" id="file" hidden><video id="local" muted playsinline hidden></video><canvas id="grid" width="1280" height="720" hidden aria-label="Bright area differences in cells of eight by eight pixels"></canvas></figure>
+<figure><figcaption>Earth · WebGL <select aria-label="Simulator version" id="variant"><option value="enhanced">ISS experiment</option><option value="earth">Baseline</option></select></figcaption>
+<video id="sim" playsinline muted preload="auto" src="enhanced.mp4"></video></figure>
+</section>
+<div class="bar"><button id="play">Play</button><input aria-label="Seconds into pass" type="range" id="scrub" min="0" max="120" step="0.1" value="0"><output id="time">1:09:50</output></div>
+<nav><button data-t="0">Approach</button><button data-t="50">Delta</button><button data-t="70">Hong Kong</button><button data-t="100">Coast</button>
+<label><input id="link" type="checkbox" checked> Sync to YouTube</label><small id="status">Loading reference…</small></nav>
+<div id="legend" hidden><span style="color:#ffad61">● More in film</span> &nbsp; <span style="color:#62d8ff">● More in simulator</span> &nbsp; ● Shared lights &nbsp; <output id="result"></output>
+<p>Each dot compares the number of bright pixels in an 8 × 8 cell. The chart updates once per second. Very small dots can include stars and lights on the spacecraft.</p></div>
+<article>
+<h2>How close is the match?</h2>
+<p>The camera follows a fitted orbit for these two minutes. Seven frames set each path and timing. Both passes use the lens fitted over southern China. The simulator uses mapped lights and a fixed night sky. Clouds are off to isolate the lights. The station, boats and actual weather are absent from the simulation.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Median over 120 samples</th><th>Film</th><th>Baseline</th><th>Experiment</th></tr></thead>
+<tbody><tr><td>Bright area</td><td>…</td><td>…</td><td>…</td></tr><tr><td>Absolute area error (pp)</td><td>0</td><td>…</td><td>…</td></tr><tr><td>Light pattern correlation</td><td>1.000</td><td>…</td><td>…</td></tr></tbody></table></div>
+<p>Area error is the median absolute difference in bright area in percentage points at matching times. One sample per second from the 4K reference and the 720p simulator, measured at 640 × 360. Both passes use the same central crop, which can include offshore lights and lightning. Bright pixels exceed 75/255 in grayscale. Peak pixels are local maxima more than 16 grayscale levels above their blurred surroundings. Several can belong to one light. Correlation uses smoothed brightness and measures spatial agreement. Exposure, clouds and the film’s grading affect both scores.</p>
+<div id="lens-note" hidden>
+<h2>How much of the error comes from the camera?</h2>
+<p>Pause on a city and switch between <b>Four samples</b> and <b>Ground fit</b>. Both use the same rendered frames. Ground fit adjusts the viewing direction, lens center and distortion. Choose Light difference to see whether opposing orange and blue edges shrink.</p>
+<p id="lens-score"></p>
+<p>The fit used the first ten seconds of each twenty-second block in China. The table above includes those seconds. The offset check uses only held-out moments with recognizable lights in both versions. The airglow band shifts about two pixels from the film, so keep Four samples for horizon comparisons.</p>
+</div>
+<article id="offshore" hidden>
+<h2>Can satellite observations fill the gaps at sea?</h2>
+<p>These recordings share a camera and the same loaded tiles. Offshore adds a single WebGL pass with 2,878 bright spots extracted from <a href="https://worldview.earthdata.nasa.gov/?v=108,4.5,130.5,31.5&amp;l=VIIRS_SNPP_DayNightBand&amp;t=2018-10-06">NASA’s October 6 VIIRS day/night imagery</a>.</p>
+<nav><button data-version="paired">Watch control</button><button data-version="offshore">Watch offshore lights</button></nav>
+<table><thead><tr><th>Measure</th><th>Film</th><th>Control</th><th>Offshore</th></tr></thead><tbody id="marineRows"></tbody></table>
+<p id="marineSummary"></p>
+<details><summary>How to read the results</summary>
+<p>Lower density error means a closer match in the distribution of small lights. We blur the peak masks with a nine-pixel Gaussian and average absolute differences on a six-pixel grid in the ground crop, scaled by 1,000. Pattern correlation also considers brightness. Higher is better. Both measures cover 120 seconds. Persistent peaks use the 116 five-frame windows described below.</p>
+<p>These are historical observations of bright pixels. Clouds, noise and glints can contribute. There is no vessel identification or exact timestamp match. Both flights informed the tuning, so this is an exploratory result.</p>
+</details>
+</article>
+<article id="profiles" hidden>
+<h2>How wide should a light look?</h2>
+<p>Watch the same flight with two light shapes. The compact version also fades lights more strongly toward the horizon. Both use the same satellite observations.</p>
+<figure style="max-width:1152px">
+<figcaption style="justify-content:space-around"><b>Broad</b><b>Compact · current experiment</b></figcaption>
+<video controls muted playsinline preload="none" style="aspect-ratio:32/9" aria-label="Offshore lights with broad and compact highlights" poster="width.jpg" src="width.mp4"></video>
+</figure>
+<table><thead><tr><th>Isolated lights</th><th>Film</th><th>Broad</th><th>Compact</th></tr></thead><tbody id="profileRows"></tbody></table>
+<details><summary>Light width and motion measurements</summary>
+<p>Once per second we find offshore peaks with no other peak in a 9 × 9 box. We subtract the surrounding background and measure the center, the mean of its eight neighbors relative to the center and the sum over 5 × 5 pixels. These are medians at 640 × 360 in display levels.</p>
+<p>Each peak follows the projected ground for five consecutive frames at 15 fps. The frame step is the median absolute change between adjacent local maxima relative to the middle frame. The last row shows how often the peak drops below half its middle-frame brightness. Motion, image compression and the optics of the reference can all contribute.</p>
+</details>
+</article>
+<article id="persistence" hidden>
+<h2>Which lights move with Earth?</h2>
+<p id="trackSummary"></p>
+<p>These charts always compare the film and Ground fit, even when another version is playing. Both use the same scale. The white line tracks seconds 2–117.</p>
+<div style="display:flex;gap:1em;flex-wrap:wrap"><span style="color:#69d9b3">■ Inland</span><span style="color:#ffbc76">■ Mixed or uncertain</span><span style="color:#6cb8ff">■ Open water</span></div>
+<section id="trackPlots"></section>
+<label style="display:flex;align-items:center;gap:12px;margin-top:12px">Seek <input id="trackTime" type="range" min="2" max="117" value="2" step="1"><output id="trackLabel" for="trackTime"></output></label>
+<table><thead><tr><th>Peak pixels</th><th>Film</th><th>Ground fit</th></tr></thead><tbody id="counts"></tbody></table>
+<details><summary>Method and limitations</summary>
+<p>At each second we project bright local peaks onto a sphere, then predict their locations one and two seconds earlier and later. We keep a peak when its predicted position is within one pixel of a peak in at least three of the four neighboring frames. The first and last two seconds lack a full window.</p>
+<p id="controlsNote"></p>
+<p>We project the corners of a ±5 pixel box onto NOAA ETOPO at 60 arc-second resolution. Every elevation in the resulting rectangle must be below sea level for open water or at least sea level for inland. Remaining areas are uncertain. A small island may be missing from the grid. The counts include repeated sightings and nearby peaks can coincide by chance. This test cannot identify the source of a light.</p>
+</details>
+</article>
+<h2>NASA detail</h2>
+<p>Switch the simulator to NASA detail to compare with Combined. A moving window of 16 NASA VIIRS tiles adds smaller lights. The imagery dates from 2016 and the footage from 2018. Playback uses recorded frames. The interactive viewer below fetches tiles directly from NASA. Select Light difference to see where the rendered lights diverge from the film.</p>
+<p id="filter-note" hidden>Choose Four samples to follow smaller settlements during the pass. This version averages four positions across each projected pixel on the same NASA map. Compare the dim streets around bright city centres while moving. More visible points can also mean more flicker.</p>
+<nav><a href="/iss/viewer/rendering_globe-atmosphere.html?nightImagery=regional&amp;cloud=off&amp;sun=9&amp;view=22.6,113.8,0,560000,42,0">Explore southern China ↗</a> · <a href="/iss/viewer/rendering_globe-atmosphere.html?nightImagery=regional&amp;cloud=off&amp;sun=9&amp;view=14.6,121,0,560000,42,0">Explore Manila ↗</a></nav>
+<h2>Zooming out over Shenzhen</h2>
+<p>Watch the city near 850 km. The middle view dims rapidly as the camera leaves the altitude range used for the ISS fit. The right view spreads the transition across more zoom levels and reduces the boost when looking straight down. The return trip replays the same frames in reverse.</p>
+<video controls muted playsinline preload="none" style="aspect-ratio:3" aria-label="Night zoom comparison over Shenzhen" src="/iss/ramp.mp4"></video>
+<h2 id="cities">City detail at 90 km</h2>
+<p>These are matched simulator captures looking straight down. Both use the angle adjustment. The experiment reduces light over dark surfaces and concentrates the glow on brighter blocks. Enable mapped streets to see how the same road data changes both views.</p>
+<nav><select id="city" aria-label="City"><option value="shenzhen">Shenzhen</option><option value="nyc">New York</option><option value="tokyo">Tokyo</option></select>
+<label><input type="checkbox" id="streets" checked> Mapped streets</label></nav>
+<section>
+<figure><figcaption>Previous lighting</figcaption><img id="beforeCity" loading="lazy" alt="Previous nighttime city rendering" width="960" height="540" style="width:100%;height:auto"></figure>
+<figure><figcaption>District lighting experiment</figcaption><img id="afterCity" loading="lazy" alt="Experimental nighttime city rendering" width="960" height="540" style="width:100%;height:auto"></figure>
+</section>
+<p>Imagery © <a href="https://www.mapbox.com/about/maps/">Mapbox</a> · Night lights NASA Black Marble · Roads <a href="https://openfreemap.org/">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Street illumination is estimated.</p>
+<h2 id="street-transition">Street lights changing resolution</h2>
+<p>Shenzhen, 90 km above the city. The camera stops before the sharper street tiles arrive. On the left the streets switch in a single frame. On the right the two maps blend for 350 ms. This clip shows the integrated renderer with mapped streets enabled.</p>
+<video controls muted loop playsinline preload="none" style="aspect-ratio:3/2" aria-label="Immediate street replacement on the left and gradual transition on the right" src="/iss/streets.mp4"></video>
+<p>Playback slowed to 12 frames per second. The top row is brightened 1.6×. The lower row shows the change from the first frame at 9× gain.</p>
+<h2 id="spark">Can we reveal more faint lights without adding flicker?</h2>
+<p>Follow the small towns between bright cities. The middle view sharpens the map, which makes the lights flicker as the camera moves. The right view lifts weaker signals and reduces the brightest glow. All three use the same night imagery.</p>
+<video controls muted loop playsinline preload="none" style="aspect-ratio:102/29" aria-label="Combined lighting, strong sharpening and faint light adjustment over China and Luzon" src="/iss/spark.mp4"></video>
+<p>Four two-second simulator clips slowed to 10 fps with 1.35× display gain. Tracking the same ground points across frames, the right view reduced average brightness changes by 6–10% compared with the left. In the middle view, changes increased by 61–105%. This test is separate from the full passes above.</p>
+<h2 id="crossing">Manila at the edge of a light map</h2>
+<p>Watch the city about four seconds in. On the left, a switch between two overlapping night maps briefly blurs the whole city. On the right, the shared lights stay sharp as the outer edges fade. Both use the same lighting and camera.</p>
+<video controls muted loop playsinline preload="none" style="aspect-ratio:32/9" aria-label="Manila tile change before and after preserving overlapping lights" src="/iss/crossing.mp4"></video>
+<h2>Night airglow</h2>
+<p>Left, the lighting experiment above. Right, the same view with a thin layer of glowing air. Both stills are brightened 5× to reveal the faint band above the horizon. The original experiment excludes airglow. The combined version includes it along with angle-dependent city brightness. District shading fades out below the height of the ISS.</p>
+<img loading="lazy" src="airglow.png" style="width:100%;height:auto" width="1280" height="145" alt="Two simulator views of the horizon. A faint amber arc follows the Earth's curvature in the right image.">
+<p>Reference · <a href="https://www.youtube.com/watch?v=RkEV4FljRaM">Orbit : Uncut (Real Time) | ISS Remastered</a> · ISS / NASA / ESRS / Seán Doran. The film streams from YouTube. If streaming stalls, select Light difference or choose Local film to play a copy of the film or the exact two-minute excerpt from your device. Local files stay on your device.</p>
+</article>
+<script>
+const $=id=>document.getElementById(id)
+function showCity(){
+ const prefix='/iss/cities/'+$('city').value+'-'
+ const suffix=$('streets').checked?'city.png':'.png'
+ $('beforeCity').src=prefix+'18444'+suffix
+ $('afterCity').src=prefix+'18445'+suffix
+}
+$('city').onchange=$('streets').onchange=showCity
+showCity()
+const sim=$('sim'),scrub=$('scrub'),sync=$('link'),play=$('play'),info=$('status')
+const luzon=location.pathname.endsWith('/luzon/')
+const start=luzon?4360:4190,local=$('local')
+if(luzon){
+ document.querySelector('h1').textContent='Night over the Philippines'
+ $('intro').textContent='Watch Luzon and Manila move toward the lower left. This pass tests the lighting tuned over southern China without adjusting its brightness.'
+ $('original').href='https://www.youtube.com/watch?v=RkEV4FljRaM&t='+start+'s'
+ document.querySelectorAll('[data-t]').forEach((b,i)=>b.textContent=['Approach','Luzon','Manila','Departure'][i])
+ clock(0)
+}
+let offset=0
+let player,ready=false,drag=false,metrics,waiting,previous
+const grid=$('grid'),ctx=grid.getContext('2d')
+fetch('metrics.json').then(r=>r.json()).then(rows=>{
+ if(rows.length!==120)throw Error('Incomplete comparison')
+ const [head,area,error,pattern]=document.querySelectorAll('table tr')
+ for(const [name,label] of [['combined','Combined'],['regional','NASA detail'],['filtered','Four samples'],['registered','Ground fit'],['paired','Control'],['offshore','Offshore']]){
+  if(head.cells.length>rows[0].area.length)break
+  $('variant').add(new Option(label,name))
+  if(name==='registered'){
+   $('lens-note').hidden=false
+   $('lens-score').textContent=luzon
+    ? 'On Luzon, the median offset fell from 2.18 to 0.82 pixels across 397 matched regions at 640 × 360. This pass contributed no frames to the revised lens fit.'
+    : 'On 60 held-out seconds in China, the median offset fell from 2.44 to 1.35 pixels across 1,785 matched regions at 640 × 360.'
+  }
+  if(name==='filtered')$('filter-note').hidden=false
+  head.appendChild(document.createElement('th')).textContent=label
+  for(const row of [area,error,pattern])row.insertCell()
+ }
+ const peaks=rows[0].peaks && area.parentElement.insertRow()
+ if(peaks)peaks.insertCell().textContent='Local peak pixels'
+ const median=values=>{
+  values.sort((a,b)=>a-b)
+  return (values[59]+values[60])/2
+ }
+ for(let i=0;i<rows[0].area.length;i++){
+  area.cells[i+1].textContent=(100*median(rows.map(r=>r.area[i]))).toFixed(2)+'%'
+  if(peaks)peaks.insertCell().textContent=median(rows.map(r=>r.peaks[i]))
+  if(!i)continue
+  error.cells[i+1].textContent=(100*median(rows.map(r=>Math.abs(r.area[i]-r.area[0])))).toFixed(3)
+  pattern.cells[i+1].textContent=median(rows.map(r=>r.correlation[i-1])).toFixed(3)
+ }
+ metrics=rows;draw()
+ if(rows[0].area.length===9)fetch('offshore-stats.json').then(r=>r.json()).then(({paired,offshore})=>{
+  const mean=a=>a.reduce((sum,x)=>sum+x,0)/a.length
+  const add=(name,values,places)=>{
+   const row=$('marineRows').insertRow()
+   row.insertCell().textContent=name
+   for(const value of values)row.insertCell().textContent=value.toFixed(places)
+  }
+  const series=[paired.averages[0],paired.averages[1],offshore.averages[1]]
+  add('Open water peaks',series.map(a=>a[5]),1)
+  add('Inland peaks',series.map(a=>a[6]),1)
+  add('Density error',[0,mean(paired.errors),mean(offshore.errors)],2)
+  add('Pattern correlation',[1,...[6,7].map(i=>median(rows.map(r=>r.correlation[i])))],3)
+  const wins=offshore.errors.filter((v,i)=>v<paired.errors[i]).length
+  $('marineSummary').textContent='The offshore layer reduced density error in '+wins+' of 120 samples. Check pattern correlation separately to see how the overall brightness distribution changed.'
+  for(const b of document.querySelectorAll('[data-version]'))b.onclick=()=>{
+   $('variant').value=b.dataset.version
+   $('variant').dispatchEvent(new Event('change'))
+   $('variant').focus()
+  }
+  $('offshore').hidden=false
+  if(location.hash==='#offshore')$('offshore').scrollIntoView()
+  fetch('profile.json').then(r=>r.json()).then(profiles=>{
+   for(const [name,key,percent] of [['Peak level','peak'],['Neighbor brightness','neighbors',true],
+      ['Sum over 5 × 5','sum25'],['Frame step','step',true],['Drops below half','half',true]]){
+    const row=$('profileRows').insertRow()
+    row.insertCell().textContent=name
+    for(const p of profiles)row.insertCell().textContent=percent?(100*p[key]).toFixed(1)+'%':p[key].toFixed(1)
+   }
+   $('profiles').hidden=false
+   if(location.hash==='#profiles')$('profiles').scrollIntoView()
+  }).catch(()=>{$('profiles').hidden=true})
+ }).catch(()=>{$('offshore').hidden=true})
+}).catch(()=>{info.textContent='Comparison data unavailable'})
+let followLights
+fetch('persistence.json').then(r=>r.json()).then(rows=>{
+ if(rows.length!==116)throw Error('Incomplete light tracks')
+ const average=(source,column)=>rows.reduce((sum,pair)=>sum+pair[source][column],0)/rows.length
+ const gap=i=>average(0,i)-average(1,i)
+ const percent=i=>Math.round(100*gap(i)/gap(i===5?1:7))
+ $('trackSummary').textContent='The film averages '+gap(1).toFixed(0)+' more persistent peak pixels per sample. Open water accounts for '+percent(5)+'% of that gap. Requiring a match in all four neighboring frames gives '+percent(8)+'%.'
+ $('controlsNote').textContent='The film averages '+average(0,1).toFixed(1)+' matches per sample along predicted ground motion, '+average(0,2).toFixed(1)+' at fixed screen positions and '+average(0,3).toFixed(1)+' along reversed motion.'
+ const max=Math.max(...rows.flat().map(row=>row[1]))
+ const columns=[[1,'Persistent'],[6,'Inland'],[4,'Mixed or uncertain'],[5,'Open water']]
+ const plots=['Film','Ground fit'].map((name,i)=>{
+  const figure=document.createElement('figure')
+  figure.appendChild(document.createElement('figcaption')).textContent=name
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 580 145')
+  svg.style.display='block'
+  svg.setAttribute('aria-hidden','true')
+  const bars=rows.map(pair=>{
+   const [,total,,,mixed,water]=pair[i]
+   const y=value=>(145-145*value/max).toFixed(2)
+   return [y(total),y(mixed+water),y(water)]
+  })
+  svg.innerHTML=['#69d9b3','#ffbc76','#6cb8ff'].map((color,k)=>
+   '<path fill="'+color+'" d="M0 145 '+bars.map((v,j)=>'L'+(j*5)+' '+v[k]+'h5').join(' ')+' V145Z"/>'
+  ).join('')+'<rect width="2" height="145" fill="white"/>'
+  figure.append(svg)
+  $('trackPlots').append(figure)
+  return svg.lastChild
+ })
+ const cells=columns.map(([,label])=>{
+  const row=$('counts').insertRow()
+  row.insertCell().textContent=label
+  return [row.insertCell(),row.insertCell()]
+ })
+ let previousSecond
+ followLights=t=>{
+  const second=Math.floor(t)
+  if(previousSecond===second)return
+  previousSecond=second
+  const available=second>=2&&second<=117
+  $('trackTime').value=Math.min(117,Math.max(2,second))
+  $('trackLabel').textContent=available?second+' s':'Outside sample'
+  plots.forEach((mark,i)=>{
+   mark.setAttribute('x',available?(second-2)*5+1.5:-5)
+   columns.forEach(([key],j)=>cells[j][i].textContent=available?rows[second-2][i][key]:"—")
+  })
+ }
+ $('trackTime').oninput=e=>{stop();seek(+e.target.value);followLights(+e.target.value)}
+ followLights(sim.currentTime)
+ $('persistence').hidden=false
+}).catch(()=>{$('persistence').hidden=true})
+function draw(){
+ if(grid.hidden||!metrics)return
+ const second=Math.min(119,Math.floor(sim.currentTime))
+ const version={earth:1,enhanced:2,combined:3,regional:4,filtered:5,registered:6,paired:7,offshore:8}[$('variant').value]
+ const key=second*metrics[0].area.length+version
+ if(previous===key)return
+ previous=key
+ const row=metrics[second]
+ ctx.fillStyle='#040812';ctx.fillRect(0,0,1280,720)
+ for(const cell of row.cells){
+  const i=cell[0],a=cell[1],b=cell[1+version],size=Math.max(a,b)
+  if(!size)continue
+  const x=i%80*16+8,y=Math.floor(i/80)*16+8
+  for(const [count,color] of [[size,a>b?'#ffad61':'#62d8ff'],[Math.min(a,b),'#fff']]){
+   ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,Math.sqrt(count)*.97,0,2*Math.PI);ctx.fill()
+  }
+ }
+ $('result').textContent='Pattern correlation '+row.correlation[version-1].toFixed(3)
+}
+function difference(message){
+ local.pause()
+ local.hidden=true
+ clearTimeout(waiting)
+ sync.checked=false
+ if(ready)player.pauseVideo()
+ $('display').value='difference'
+ $('embed').hidden=sync.parentElement.hidden=true
+ grid.hidden=$('legend').hidden=false
+ info.textContent=message
+ draw()
+}
+$('file').onchange=()=>{
+ const file=$('file').files[0]
+ if(!file)return
+ stop()
+ difference('Opening local film…')
+ if(local.src)URL.revokeObjectURL(local.src)
+ local.onloadedmetadata=()=>{
+  offset=local.duration>=start+120?start:0
+  if(!offset&&Math.abs(local.duration-120)>1)return difference('Choose the full film or the 120-second excerpt')
+  local.currentTime=offset+sim.currentTime
+  $('display').value='file'
+  grid.hidden=$('legend').hidden=true
+  local.hidden=false
+  info.textContent='Local film · ready'
+ }
+ local.onerror=()=>difference('Could not read this video')
+ local.src=URL.createObjectURL(file)
+ $('file').value=''
+}
+$('display').onchange=e=>{
+ if(e.target.value==='file'){
+  $('display').value=grid.hidden?'youtube':'difference'
+  $('file').click()
+  return
+ }
+ local.pause();local.hidden=true
+ if(e.target.value==='difference')return difference('Local comparison')
+ grid.hidden=$('legend').hidden=true
+ $('embed').hidden=sync.parentElement.hidden=false
+ sim.pause()
+ sync.checked=true
+ if(ready)player.seekTo(start+sim.currentTime,true)
+ info.textContent='Press Play to synchronize'
+}
+function clock(t){
+ const s=Math.floor(t+start)
+ $('time').textContent='1:'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0')
+}
+function seek(t){
+ scrub.value=t;clock(t);sim.currentTime=t
+ if(!local.hidden)local.currentTime=offset+t
+ if(sync.checked && ready)player.seekTo(start+t,true)
+}
+function stop(){
+ local.pause()
+ if(sync.checked && ready) player.pauseVideo()
+ sim.pause()
+}
+function fallback(){
+ ready=false;if(sync.checked)difference('YouTube unavailable · showing light difference')
+}
+function onYouTubeIframeAPIReady(){
+ player=new YT.Player('reference',{videoId:'RkEV4FljRaM',playerVars:{start,end:start+120,playsinline:1,origin:location.origin},events:{
+ onReady(){ready=true;player.mute();if(sync.checked)info.textContent='Ready'},
+ onError:fallback,
+ onStateChange(e){
+   if(!ready||!sync.checked)return
+   if(e.data===1){clearTimeout(waiting);sim.play().catch(()=>{})}
+   else sim.pause()
+ }
+ }})
+}
+play.onclick=()=>{
+ if(!sim.paused){stop();return}
+ if(sim.ended||sim.currentTime>=119.95)seek(0)
+ if(!local.hidden){local.play();sim.play();return}
+ if(sync.checked && !ready)difference('YouTube unavailable · showing light difference')
+ if(sync.checked && ready){
+  info.textContent='Waiting for YouTube…'
+  player.playVideo()
+  clearTimeout(waiting)
+  waiting=setTimeout(()=>{
+   if(sync.checked && player.getPlayerState()!==1){
+    difference('YouTube stalled · showing light difference')
+    sim.play().catch(()=>{})
+   }
+  },12000)
+ }
+ else{sync.checked=false;sim.play()}
+}
+sync.onchange=()=>{
+ if(sync.checked&&ready){player.seekTo(start+sim.currentTime,true);if(!sim.paused)player.playVideo()}
+ else if(!ready)sync.checked=false
+}
+scrub.oninput=()=>{drag=true;clock(+scrub.value);sim.currentTime=+scrub.value}
+scrub.onchange=()=>{drag=false;seek(+scrub.value)}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>seek(+b.dataset.t))
+$('variant').onchange=e=>{
+ const t=sim.currentTime,playing=!sim.paused
+ sim.src=e.target.value+'.mp4';sim.currentTime=t
+ if(playing)sim.play().catch(()=>{})
+}
+sim.onended=stop
+setInterval(()=>{
+ play.textContent=sim.paused?'Play':'Pause'
+ draw()
+ if(drag)return
+ if(followLights)followLights(sim.currentTime)
+ if(!local.hidden){
+  const drift=local.currentTime-offset-sim.currentTime
+  if(!local.seeking && Math.abs(drift)>.12)sim.currentTime=Math.max(0,local.currentTime-offset)
+  sim.playbackRate=Math.min(1.1,Math.max(.9,1+drift*.7))
+  info.textContent='Local offset '+Math.round(drift*1000)+' ms'
+ }
+ if(sync.checked && ready){
+   const t=player.getCurrentTime()-start
+   if(player.getPlayerState()===1){
+     if(t>=120){stop();return}
+     if(t<-.5){player.seekTo(start,true);return}
+     const drift=t-sim.currentTime
+     if(Math.abs(drift)>.3)sim.currentTime=Math.max(0,t)
+     sim.playbackRate=Math.min(2,Math.max(.25,player.getPlaybackRate()+drift*.35))
+     if(sim.paused)sim.play().catch(()=>{})
+     info.textContent='Player offset '+Math.round(drift*1000)+' ms'
+   }else if(t>=0&&t<120&&player.getPlayerState()===2&&Math.abs(t-sim.currentTime)>.25)sim.currentTime=t
+ }else if(!sync.checked&&local.hidden){sim.playbackRate=1;if(grid.hidden)info.textContent='Independent playback'}
+ scrub.value=sim.currentTime;clock(sim.currentTime)
+},150)
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="fallback()"></script></html>

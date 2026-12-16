@@ -33,9 +33,13 @@ async function main() {
         view(true);const local=meshes().map(o=>o.visible),draws=e.cloudStats.draws
         m.lookAt({target:{latitude:49.95,longitude:-123.04,altitude:1650},distance:1800,tilt:76,heading:335});m.renderSync()
         const moved=e.cloudStats.draws>draws
+        const litDraws=e.cloudStats.draws
+        e.setLights(false);m.renderSync()
+        const relit=e.cloudStats.draws>litDraws
+        e.setLights(true);m.renderSync()
         e.setClouds(false);m.renderSync();const off=meshes().every(o=>!o.visible)
         e.setClouds(true);m.renderSync();const restored=meshes().map(o=>o.visible)
-        return {lowResolution:e.cloudStats.lowResolution,orbital,afterReuse,local,restored,reused:after-before,moved,off}
+        return {lowResolution:e.cloudStats.lowResolution,orbital,afterReuse,local,restored,reused:after-before,moved,relit,off}
       })
       if(result.lowResolution) {
         assert.deepEqual(result.orbital,[true,false,false,false,false],`${name}: orbital composite`)
@@ -43,6 +47,7 @@ async function main() {
         assert.deepEqual(result.local,[false,true,true,true,true],`${name}: local composites`)
         assert.deepEqual(result.restored,result.local,`${name}: cloud toggle restored the wrong composites`)
         assert.ok(result.reused>0,`${name}: stationary frame was not reused`)
+        assert.equal(result.relit,true,`${name}: lighting toggle did not invalidate clouds`)
         assert.equal(result.moved,true,`${name}: camera motion did not invalidate clouds`)
       }
       assert.equal(result.off,true,`${name}: disabled clouds are visible`);assert.deepEqual(errors,[])

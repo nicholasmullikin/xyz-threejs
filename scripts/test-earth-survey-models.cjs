@@ -3,7 +3,7 @@ const assert = require("node:assert/strict")
 const THREE = require("three")
 const { load } = require("./lib/earth-source.cjs")
 const { surveyTransform, sourceAt } = load("survey-region.js")
-const { surveyBudget } = load("survey-budget.js")
+const { surveyBudget, surveyErrorTarget } = load("survey-budget.js")
 const { attachRoofTags, splitRoofTags } = load("roof-tags.js")
 const { buildRoof, names } = load("roof-shapes.js")
 
@@ -65,6 +65,23 @@ test("network reservations survive delayed responses and refill at a bounded rat
   b.release(mib)
   now += 86400000
   assert.equal(b.reserve(13 * mib), false)
+})
+
+test("survey refinement advances one batch early without starving a slow view", () => {
+  const tiles = {
+    errorTarget: 50, downloadQueue: { maxJobs: 2 },
+    stats: { downloading: 2, parsing: 1 },
+  }
+  assert.equal(surveyErrorTarget(tiles, 200, 13), 50)
+  assert.equal(surveyErrorTarget(tiles, 1900, 13), 23)
+  assert.equal(surveyErrorTarget(tiles, 5200, 13), 13)
+  tiles.stats.parsing = 0
+  tiles.errorTarget = surveyErrorTarget(tiles, 300, 13)
+  assert.equal(tiles.errorTarget, 23)
+  tiles.stats.downloading = 12
+  assert.equal(surveyErrorTarget(tiles, 400, 13), 23)
+  tiles.stats.downloading = 1
+  assert.equal(surveyErrorTarget(tiles, 600, 13), 13)
 })
 
 test("roof profiles conserve triangulated area and share their wall heights", () => {

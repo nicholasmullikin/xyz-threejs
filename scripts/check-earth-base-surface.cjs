@@ -102,6 +102,7 @@ async function check(browser, token) {
       )
     }
     assert.deepEqual(errors, [])
+    assert.ok(!urls.includes("/harp/resources/earth-theme.json"), "Earth requested legacy scene lights")
     return urls.filter(u => u.includes("/resources/earth/background/surface"))
   } finally {
     release()
@@ -144,9 +145,55 @@ async function smallBackground(browser) {
   }
 }
 
+// Re-upload the same image after the worker exits. A successful first
+// upload can hide a stale GPU resource until context restoration.
+async function checkSurfaceTransfer(browser, blocked) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  try {
+    const errors = browserErrors(page)
+    await installProbe(page)
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "deviceMemory", { value: 8 })
+      const Worker = window.Worker
+      window.Worker = class extends Worker {
+        constructor(url, options) {
+          super(url, options)
+          if (/earth-surface\./.test(url))
+            this.addEventListener("message", e => { window.staged = !!e.data })
+        }
+      }
+    })
+    let requests = 0
+    await page.route("**/earth-surface.*.js", route => {
+      requests++
+      return blocked ? route.abort() : route.continue()
+    })
+    await page.goto(previewURL + "/harp/rendering_globe-atmosphere.html?cloud=off")
+    const surface = await page.waitForFunction(() => {
+      const texture = window.probe?.map.scene.children.find(
+        o => o.material?.uniforms?.fallbackSurface,
+      )?.material.uniforms.fallbackSurface.value
+      return texture?.image?.width === 4096 && texture
+    })
+    const result = await surface.evaluate(texture => {
+      const gl = document.createElement("canvas").getContext("webgl")
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture.image)
+      return { staged: !!window.staged, error: gl.getError(), flipY: texture.flipY }
+    })
+    assert.equal(requests, 1)
+    assert.deepEqual(result, { staged: !blocked, error: 0, flipY: false })
+    assert.deepEqual(errors, [])
+  } finally {
+    await page.close()
+  }
+}
+
 async function main() {
   const browser = await chromium.launch()
   try {
+    await checkSurfaceTransfer(browser, false)
+    await checkSurfaceTransfer(browser, true)
     console.log(
       JSON.stringify({
         configured: await check(browser, await mapboxToken()),

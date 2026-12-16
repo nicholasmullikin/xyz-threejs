@@ -38,6 +38,9 @@ function projectedTier(map, previous = 0) {
 
 function createGlobalSurface(THREE, loader, map, token, options, changed) {
     const custom = options.baseUrl && options.baseUrl !== URLS[4096];
+    // GPU staging keeps an extra 32 MiB copy of the 4K panorama until eviction.
+    const stageSurface = options.stageSurface && !custom && globalThis.navigator?.deviceMemory >= 8 &&
+        !globalThis.navigator.connection?.saveData;
     const streamed = !!token && !options.orbital && !options.baseUrl;
     const loaded = new Map(),
         pending = new Map(),
@@ -103,7 +106,7 @@ function createGlobalSurface(THREE, loader, map, token, options, changed) {
                 if (failed.has(wanted) && retryTimer === undefined)
                     retryTimer = setTimeout(retry, 30000);
             },
-            { bitmap: true }
+            { bitmap: true, stageSurface: stageSurface && size === 4096 }
         );
     }
     function select(size, immediate = false) {

@@ -131,7 +131,14 @@ function samplePosition(surface, u, v, out, normal) {
         while (Math.abs(ax - cx) + Math.abs(ay - cy) > 1) {
             const mx = (ax + bx) >> 1,
                 my = (ay + by) >> 1;
-            if (compactVertex(topology, mx, my, n) < 0) break;
+            // Only the final triangle needs vertex indices. Test intermediate splits by bit.
+            const edge = perimeterIndex(mx, my, n);
+            if (edge >= 0) {
+                if (edge % topology.edgeStep) break;
+            } else {
+                const code = my * surface.width + mx;
+                if (!(topology.mask[code >>> 5] & (1 << (code & 31)))) break;
+            }
             const dx = mx - cx,
                 dy = my - cy;
             if ((dx * (y - cy) - dy * (x - cx)) * (dx * (ay - cy) - dy * (ax - cx)) >= 0) {

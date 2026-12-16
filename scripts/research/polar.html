@@ -1,0 +1,10 @@
+<section id="polar" class="still">
+<h2>Two lines at the North Pole</h2>
+<p>Look just above the center. Drag right to see the original vertical stripe in the clouds. Drag left to see it disappear. Both captures use the original ocean texture. The <a href="#arctic">separate Arctic surface study</a> explains the diagonal line.</p>
+<figure><img src="/poles/sky-old.png" alt="A bright vertical cloud streak beside the pole"><img src="/poles/sky-new.png" alt="Cloud coverage after correcting the texture footprint"></figure>
+<input type="range" aria-label="Reveal earlier polar cloud sampling" oninput="this.previousElementSibling.style.setProperty('--split',this.value+'%')">
+<p>A pixel near a pole can cover a wide range of longitudes. The GPU was blurring latitude by the same amount. Scaling the longitude gradient near the poles preserves narrow bands of clouds with one texture lookup.</p>
+<details><summary>What the measurements cover</summary>
+<p>Both renders replay the same December 16 NOAA forecast with June daylight to make the Arctic visible. This is a sampling test. In a separate synthetic South Pole test the opacity of a cloud band should match the full-resolution reference during a turn. Root mean square opacity error against the highest resolution fell from 138.53 to 0 on a 0–255 scale across eight poses.</p>
+<p>A second lookup improved stability but cost more GPU time. Instead we filtered the historical cloud texture along lines of latitude during the build. At 1 km per pixel this reduced frame-to-frame error from 1.33 to 1.05 against a supersampled reference. The earlier renderer scored 1.11.</p></details>
+</section>

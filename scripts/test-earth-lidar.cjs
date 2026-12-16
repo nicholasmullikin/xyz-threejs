@@ -159,7 +159,8 @@ test("a partial LiDAR replacement enters from the prior patch and retreats to or
     nativeAtMercator: ordinary,
     revisionForTile: () => revision,
   }
-  const patch = createLidarPatch(THREE, map, () => ({ material, tile }), ground, tile,
+  let source = { material, tile }
+  const patch = createLidarPatch(THREE, map, () => source, ground, tile,
     raster.mesh(tileFrame(tile.x, tile.y, tile.z).metres), { height: () => 140 })
   const renderedHeight = () => {
     const g = patch.record.mesh.geometry
@@ -179,6 +180,22 @@ test("a partial LiDAR replacement enters from the prior patch and retreats to or
     patch.bind(422)
     assert.ok(Math.abs(renderedHeight() - 115) < 0.001)
     assert.ok(Math.abs(patch.height(0.5, 0.5) - 115) < 0.001)
+    const linked = patch.record.mesh.material.uniforms
+    const next = material.clone()
+    next.uniforms.toMap = { value: "new imagery" }
+    source = { material: next, tile }
+    patch.bind(423)
+    assert.equal(patch.record.mesh.material.uniforms, linked, "cached shader retains the uniform table")
+    assert.equal(linked.toMap, next.uniforms.toMap)
+    source = undefined
+    patch.bind(424)
+    assert.deepEqual(linked, {}, "no inactive texture references")
+    source = { material, tile }
+    patch.bind(425)
+    assert.equal(patch.record.mesh.material.uniforms, linked)
+    assert.equal(linked.toMap, undefined)
+    assert.equal(linked.terrainSourceScale.value, patch.blend)
+    next.dispose()
   } finally {
     patch.dispose()
     material.dispose()

@@ -47,11 +47,20 @@ void main(){
    float lum=dot(foliage,vec3(.27,.55,.18)),green=mean.g-min(mean.r,mean.b);
    // A footprint at a shoreline can span both land and water. Smooth water
    // and uniform bright roofs have little high-frequency land contrast.
-   coverage*=smoothstep(.035,.15,length(a-b)+length(f-g))*smoothstep(-.03,.014,green);
+   float contrast=smoothstep(.035,.15,length(a-b)+length(f-g));
+   // Smooth imagery can also be dense forest. Require tall measured crowns and green ground.
+   float forest=smoothstep(.007,.035,mean.g-max(mean.r,mean.b))*smoothstep(5.,12.,crown.x);
+   coverage*=max(contrast,.88*forest)*smoothstep(-.03,.014,green);
    coverage*=1.-smoothstep(.09,.19,mean.r-mean.g);
    coverage*=1.-smoothstep(.45,.63,dot(mean,vec3(.27,.55,.18)));
    tint=clamp(foliage/max(.085,lum),vec3(.65),vec3(1.3))*(.065+.65*clamp(lum,.035,.40))*vec3(.89,1.,.89);
+   tint=mix(tint,clamp(tint,.45*mean,1.15*mean),forest);
  }
+ // Leafless source imagery can otherwise tint the entire broadleaf crown brown.
+ float neutral=1.-smoothstep(.0,.05,tint.g-tint.r);
+ float broadleaf=1.-step(1.5,crown.y);
+ vec3 leafTint=vec3(.86,1.12,.82)*max(.16,dot(tint,vec3(.27,.55,.18)));
+ tint=mix(tint,leafTint,.56*broadleaf*neutral*smoothstep(.0,.4,day));
  tint*=mix(.045,1.,smoothstep(-.11,.33,day))*(.9+.15*crown.z);
  if(coverage<.03){gl_Position=vec4(2.,2.,2.,1.);return;}
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -66,13 +75,18 @@ varying vec3 tint,cardSun;
 void main(){
  vec4 leaf=texture2D(canopyAtlas,atlasPosition);
  if(viewBlend>.001)leaf=mix(leaf,texture2D(canopyAtlas,secondPosition),viewBlend);
- if(leaf.a*coverage<.30)discard;
+ float opacity=smoothstep(-.04,.98,leaf.a*coverage);
+ if(opacity<.10)discard;
  #include <logdepthbuf_fragment>
  vec2 xy=leaf.gb*2.-1.;
  vec3 n=normalize(vec3(xy,sqrt(max(.01,1.-dot(xy,xy)))));
  float direct=smoothstep(-.45,.85,dot(n,cardSun));
- vec3 color=tint*(.46+2.55*leaf.r)*mix(.73,1.18,direct);
- gl_FragColor=vec4(color,1.);
+ // Recover crown-scale shading when mipmaps average the individual leaf normals.
+ vec2 radial=fract(atlasPosition*vec2(8.,4.))-.5;
+ float interior=1.-smoothstep(.01,.16,dot(radial,radial));
+ vec3 light=mix(vec3(.68,.77,.88),vec3(1.28,1.28,1.21),direct);
+ vec3 color=tint*(.58+1.95*leaf.r)*light*(.78+.24*n.z)*mix(.87,1.13,interior);
+ gl_FragColor=vec4(color,opacity);
 }`;
 function createPatch(THREE, map, tile, values, atlas, getHeight, getSurfacePages, sun) {
     const { latitudeAt } = require("./canopy-grid");
@@ -120,13 +134,15 @@ function createPatch(THREE, map, tile, values, atlas, getHeight, getSurfacePages
         uniforms,
         vertexShader: vertex,
         fragmentShader: fragment,
+        // Blend the fringe over opaque terrain. Keep depth writes for overlapping crowns.
+        transparent: true,
         extensions: { fragDepth: true }
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.anchor = anchor;
     const key = { level: tile.z, column: tile.x, row: tile.y };
     mesh.onBeforeRender = () => {
-        const page = getSurfacePages(key).base;
+        const page = getSurfacePages(key, 0).base;
         uniforms.hasPage.value = page && page.z >= 12 ? 1 : 0;
         uniforms.surfacePage.value = uniforms.hasPage.value ? page.texture : null;
         if (page) uniforms.surfaceUv.value.fromArray(page.uv);

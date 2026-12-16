@@ -8,7 +8,7 @@ const {
 } = require("./lib/earth-source.cjs")
 const { coords } = load("buildings.js")
 const tileCoordinates = load("building-coordinates.js")
-async function fixture(features) {
+async function fixture(features, height = 20, bottom = 5) {
   const { default: Pbf } = await import(requireMap.resolve("pbf"))
   const p = new Pbf()
   p.writeMessage(
@@ -59,8 +59,8 @@ async function fixture(features) {
         "colour",
       ])
         layer.writeStringField(3, key)
-      layer.writeMessage(4, (_, v) => v.writeDoubleField(3, 20), null)
-      layer.writeMessage(4, (_, v) => v.writeDoubleField(3, 5), null)
+      layer.writeMessage(4, (_, v) => v.writeDoubleField(3, height), null)
+      layer.writeMessage(4, (_, v) => v.writeDoubleField(3, bottom), null)
       layer.writeMessage(4, (_, v) => v.writeBooleanField(7, true), null)
       layer.writeMessage(4, (_, v) => v.writeStringField(1,
         typeof features[0]?.colour === "string" ? features[0].colour : "#3972ab"), null)
@@ -118,6 +118,11 @@ test("worker extrudes real heights, preserves courtyards, and omits hidden outli
     roofArea = 0
   for (const chunk of result.chunks) {
     assert.deepEqual(Array.from(chunk.color.slice(0, 3)), [0x39, 0x72, 0xab])
+    assert.equal(chunk.facadeData.length, chunk.uv.length)
+    for (let j = 1; j < chunk.uv.length; j += 2) {
+      const height = chunk.uv[j]
+      assert.equal(chunk.facadeData[j], height === 5 ? 150 : 0, "distance below roof in decimetres")
+    }
     assert.ok(chunk.index instanceof Uint16Array)
     assert.ok(chunk.position.length / 3 <= 65535)
     for (let i = 0; i < chunk.position.length; i += 3) {
@@ -197,6 +202,22 @@ test("building tile selection wraps longitude and clamps Mercator poles", () => 
   }
 })
 
+test("disconnected footprints share their source finish but batch by location", async () => {
+  const west = [[200, 100], [400, 100], [400, 300], [200, 300]]
+  const east = west.map(([x, y]) => [x + 3500, y])
+  const hidden = { rings: [west], hidden: true }
+  const result = await decode(await fixture([
+    { id: 23, rings: [east, west] },
+    ...Array(119).fill(hidden),
+  ]))
+  assert.equal(result.count, 2)
+  assert.equal(result.chunks.length, 2)
+  const [left, right] = result.chunks
+  assert.ok(left.baseUv[0] < 0 && right.baseUv[0] > 0)
+  assert.deepEqual(left.facadeData, right.facadeData)
+  assert.deepEqual(left.color, right.color)
+})
+
 test("large building tiles split into WebGL1-compatible indexed chunks", async () => {
   const ring = [
     [500, 500],
@@ -219,21 +240,56 @@ test("large building tiles split into WebGL1-compatible indexed chunks", async (
   }
 })
 
+test("survey height changes move the parapet with the roof and reverse without drift", async () => {
+  const THREE = requireMap("three")
+  const { createStyle } = load("building-material.js")
+  const ring = [[500, 500], [3500, 500], [3500, 3500], [500, 3500]]
+  const { chunks: [chunk] } = await decode(await fixture([{ rings: [ring] }], 6, 0))
+  const geometry = new THREE.BufferGeometry()
+  for (const name of ["uv", "baseUv", "tileUv", "facadeData"])
+    geometry.setAttribute(name, new THREE.BufferAttribute(chunk[name], 2, name === "facadeData"))
+  geometry.setIndex(new THREE.BufferAttribute(chunk.index, 1))
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 10)
+  const tile = {
+    center: new THREE.Vector3(6378137, 0, 0),
+    tileKey: { column: 4824, row: 6157, level: 14 },
+    objects: [{ isMesh: true, geometry }],
+  }
+  let observation
+  const style = createStyle(
+    THREE, { zoomLevel: 15, update() {} }, { uniforms: {} }, { uniforms: {} },
+    () => 10, undefined, { roofSamples: () => observation },
+  )
+  const material = style.create(tile)
+  for (const height of [12.44, 13.57, undefined]) {
+    observation = height && {
+      owner: tile, revision: height,
+      sample: (x, y) => ({ id: x + y * 100, value: height + 10 }),
+    }
+    style.update(tile, material, 1)
+    const expected = height ?? 6
+    assert.equal(chunk.facadeData[4 * 2 + 1], Math.round(expected * 10))
+    assert.equal(chunk.facadeData[6 * 2 + 1], 0)
+    assert.ok(Math.abs(chunk.uv[6 * 2 + 1] - expected) < 1e-4)
+  }
+})
+
 test("building foundations use one height per footprint and refresh on local elevation changes", () => {
   const THREE = requireMap("three")
   const { createStyle } = load("building-material.js")
   let samples = 0,
     height = 120,
     updates = 0
+  const getHeight = () => {
+    samples++
+    return height
+  }
   const style = createStyle(
     THREE,
     { zoomLevel: 15, update: () => updates++ },
     { uniforms: {} },
     { uniforms: {} },
-    () => {
-      samples++
-      return height
-    },
+    getHeight,
   )
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute(
@@ -280,9 +336,34 @@ test("building foundations use one height per footprint and refresh on local ele
   style.update(tile, secondMaterial, 1, secondMesh)
   assert.ok(Math.abs(secondGeometry.boundingSphere.center.x - 500) < 1e-6)
   assert.ok(Math.abs(geometry.boundingSphere.center.x - 300) < 1e-6)
+  getHeight.dirtyCells = () => 1
+  style.update(tile, material, 2)
+  assert.equal(samples, 6)
+  const foundation = geometry.attributes.foundationHeight.array
+  assert.ok(foundation[0] > foundation[3])
+  assert.ok(Math.abs(geometry.boundingSphere.center.x - 400) < 0.1)
   assert.ok(updates > 0)
   material.dispose()
   secondMaterial.dispose()
+})
+
+test("roof material matches page selection to the available sampler budget", () => {
+  const THREE = requireMap("three"), { createStyle } = load("building-material.js")
+  for (const [isWebGL2, maxTextures, expected] of [[false, 32, 5], [true, 8, 2], [true, 16, 5], [true, 32, 9]]) {
+    const map = { zoomLevel: 15, update() {}, renderer: { capabilities: { isWebGL2, maxTextures } } }
+    let limit
+    const style = createStyle(THREE, map, { uniforms: {} }, { uniforms: {}, localLights: true }, () => 0,
+      (_, n) => { limit = n; return { details: [] } })
+    const tile = { center: new THREE.Vector3(6378137, 0, 0), tileKey: { column: 0, row: 0, level: 14 }, objects: [] }
+    const material = style.create(tile)
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
+    tile.objects.push(mesh)
+    style.update(tile, material, 1, mesh)
+    mesh.onBeforeRender()
+    assert.equal(limit, expected - 1)
+    assert.equal(Object.keys(material.uniforms).filter(k => k.startsWith("roofMap")).length, expected)
+    material.dispose()
+  }
 })
 
 test("building aerial interpolation respects GPU and geometry limits", () => {
@@ -374,7 +455,7 @@ test("building updates use local revisions and sample only their own cache once 
       ],
     }
     const entries = [
-      { dataSource: buildings.source, renderedTiles: new Map([[1, tile]]) },
+      { dataSource: buildings.source, visibleTiles: [], renderedTiles: new Map([[1, tile]]) },
     ]
     for (let i = 0; i < 100; i++) buildings.update(entries, "a")
     assert.equal(cacheScans.length, 1)
@@ -384,8 +465,218 @@ test("building updates use local revisions and sample only their own cache once 
     assert.equal(seen.length, 100)
     assert.equal(seen[0][2], 12)
     assert.deepEqual(revisions[0], [12, 23, 14])
+    const centers = []
+    buildings.source.warmCenter = (...args) => centers.push(args)
+    map.target = { latitude: 0, longitude: 0 }
+    map.zoomLevel = 13
+    buildings.update(entries, "a", true)
+    entries[0].visibleTiles.push(tile)
+    buildings.update(entries, "a", false)
+    buildings.update(entries, "a", true)
+    map.target.longitude = 10
+    buildings.update(entries, "a", true)
+    map.zoomLevel = 15
+    buildings.update(entries, "a", true)
+    assert.deepEqual(centers, [[8191, 8191], [8191, 8191]])
+
+    buildings.source.stationaryTileSelectionRevision = 0
+    map.cameraIsMoving = true
+    map.target.longitude = -180
+    map.zoomLevel = 13
+    buildings.update(entries, "a", true, true)
+    const near = buildings.source.approachFilter
+    assert.ok(near({ column: 0, row: 8192 }))
+    assert.equal(near({ column: 16383, row: 8192 }), false)
+    assert.equal(near({ column: 1, row: 8192 }), false)
+    assert.equal(centers.length, 2)
+    buildings.update(entries, "a", false, true)
+    assert.ok(buildings.source.approachFilter)
+    map.cameraIsMoving = false
+    const central = { tileKey: { column: 0, row: 8192 }, loadingFootprint: true, objects: [] }
+    const neighbor = { tileKey: { column: 16383, row: 8192 }, loadingFootprint: true, objects: [] }
+    entries[0].visibleTiles = [central, neighbor]
+    buildings.update(entries, "a", false, true)
+    assert.ok(buildings.source.approachFilter, "keep the center prioritized after arrival")
+    central.loadingFootprint = false
+    buildings.update(entries, "a", false, true)
+    assert.equal(buildings.source.approachFilter, undefined)
+    assert.equal(buildings.source.stationaryTileSelectionRevision, 2)
+    map.zoomLevel = 15
+    buildings.update(entries, "a")
+    const touches = []
+    const active = [[0, 8192], [16383, 8192], [1, 8192], [0, 8191]].map(
+      ([column, row]) => ({ tileKey: { column, row }, loadingFootprint: true, objects: [] }),
+    )
+    map.visibleTileSet = {
+      getCachedTile(source, key) {
+        assert.equal(source, buildings.source)
+        touches.push(key.column)
+        return active.find(tile => tile.tileKey === key)
+      },
+    }
+    entries[0].visibleTiles = active
+    map.target.longitude = -180
+    map.zoomLevel = 14
+    buildings.update(entries, "a")
+    assert.deepEqual(touches.splice(0), [0, 16383])
+    buildings.update([], "a")
+    assert.deepEqual(touches.splice(0), [0, 16383])
+    map.target.longitude = 0
+    buildings.update([], "a")
+    map.target.longitude = -180
+    buildings.update([], "a")
+    assert.deepEqual(touches, [])
+    active[0].loadingFootprint = false
+    map.zoomLevel = 13
+    buildings.update(entries, "a")
+    assert.deepEqual(touches.splice(0), [16383])
+    buildings.setEnabled(false)
+    buildings.update([], "a")
+    assert.deepEqual(touches, [])
   } finally {
     Module._load = originalLoad
     delete require.cache[buildingPath]
+  }
+})
+
+test("drag picking follows displaced roofs and rejects clipped or fading walls", () => {
+  const THREE = requireMap("three")
+  const { pickBuilding } = load("buildings.js")
+  const center = new THREE.Vector3(6378137, 0, 0)
+  const ray = new THREE.Ray(center.clone(), new THREE.Vector3(-1, 0, 0))
+  ray.origin.x += 300
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([50,-5,-5,50,5,-5,50,0,5], 3))
+  geometry.setIndex([0,1,2])
+  const tileUv = new THREE.Int16BufferAttribute(new Int16Array(6), 2)
+  geometry.setAttribute("tileUv", tileUv)
+  geometry.setAttribute("foundationHeight", new THREE.Uint16BufferAttribute([7000,7000,7000], 1, true))
+  geometry.computeBoundingSphere()
+  geometry.boundingSphere.radius += 100
+  const tileFade = { value: 1 }
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { tileFade } }))
+  const pick = () => pickBuilding(THREE, ray, [{ center, objects: [mesh] }])
+  assert.ok(Math.abs(pick().x - center.x - (50 + 7000 * 10000 / 65535 - 999.5)) < 1e-6)
+  tileFade.value = 0
+  assert.equal(pick(), undefined)
+  tileFade.value = 1
+  const edge = new THREE.Vector4(1, 0, 0, 0)
+  mesh.material.uniforms.edgeGap = { value: edge }
+  geometry.setAttribute("baseUv", new THREE.Int16BufferAttribute(new Int16Array(6).fill(-16384), 2))
+  geometry.setAttribute("facadeData", new THREE.Uint16BufferAttribute(new Uint16Array(6), 2, true))
+  assert.ok(pick())
+  ray.origin.x += 2000
+  assert.equal(pick(), undefined)
+  edge.x = 0
+  assert.ok(pick())
+  tileUv.array.fill(17000)
+  assert.equal(pick(), undefined)
+})
+
+test("untagged walls vary across adjacent IDs while tagged walls keep the source color", async () => {
+  const rings = [[[500, 500], [3500, 500], [3500, 3500], [500, 3500]]]
+  async function wall(id, colour) {
+    const { chunks: [chunk] } = await decode(await fixture([{ id, rings, colour }]))
+    const vertex = chunk.uv.findIndex((v, i) => i % 2 && v >= 0) >> 1
+    assert.ok(vertex >= 0)
+    return Array.from(chunk.color.slice(vertex * 3, vertex * 3 + 3))
+  }
+  assert.notDeepEqual(await wall(1), await wall(2))
+  assert.deepEqual(await wall(1, "#37a"), [51, 119, 170])
+})
+
+test("fading building chunks share a depth material and skip the extra draw once opaque", () => {
+  const THREE = requireMap("three"), { createStyle } = load("building-material.js")
+  const center = new THREE.Vector3(6378137, 0, 0)
+  const map = { zoomLevel: 12.8, frameNumber: 0, camera: { position: center.clone() }, update() {} }
+  const style = createStyle(THREE, map, { uniforms: {} }, { uniforms: {} }, () => 0)
+  const tile = {
+    center,
+    objects: [],
+  }
+  const material = style.create(tile)
+  material.userData.earthBuilding.start -= 1000
+  for (let i = 0; i < 2; ++i) {
+    const geometry = new THREE.BufferGeometry()
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(i * 200, 0, 0), 50)
+    tile.objects.push(new THREE.Mesh(geometry, material))
+  }
+  const update = () => {
+    map.frameNumber++
+    for (const mesh of tile.objects) style.update(tile, material, 1, mesh)
+  }
+  update()
+  assert.equal(material.transparent, true)
+  const masks = tile.objects.map(mesh => {
+    const [mask] = mesh.children
+    assert.equal(mask.geometry, mesh.geometry)
+    assert.ok(mask.renderOrder < mesh.renderOrder)
+    assert.equal(mask.material.colorWrite, false)
+    assert.equal(mask.material.depthWrite, true)
+    return mask
+  })
+  assert.equal(masks[0].material, masks[1].material)
+  map.zoomLevel = 15
+  update()
+  assert.equal(material.transparent, false)
+  assert.ok(masks.every(mask => !mask.visible))
+  map.camera.position.x += 8050
+  update()
+  assert.equal(material.transparent, true)
+  assert.equal(masks[0].visible, true)
+  assert.equal(masks[1].visible, false)
+  map.camera.position.x += 950
+  update()
+  assert.ok(masks.every(mask => mask.visible))
+  assert.ok(tile.objects.every(mesh => mesh.children.length === 1))
+  masks[0].material.dispose()
+  material.dispose()
+})
+
+test("building edges follow missing neighbors and clear on the completion frame", () => {
+  const THREE = requireMap("three")
+  const { createStyle, arrival } = load("building-material.js")
+  const map = { zoomLevel: 15, update() {}, frameNumber: 0, camera: { position: new THREE.Vector3() } }
+  const style = createStyle(THREE, map, { uniforms: {} }, { uniforms: {} }, () => 0)
+  const tile = { center: new THREE.Vector3(0, 0, 2000), tileKey: { column: 0, row: 2 } }
+  const material = style.create(tile)
+  material.userData.earthBuilding.start = 0
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
+  mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 200)
+  const neighbor = { start: 1000 }
+  const frame = now => {
+    map.frameNumber++
+    const arrivals = new Map([[2 * 16384 + 16383, arrival(neighbor, now, true)]])
+    style.update(tile, material, 0, mesh, true, arrivals, now)
+    return material.uniforms.edgeGap.value.toArray()
+  }
+  mesh.geometry.setAttribute("baseUv", new THREE.Int16BufferAttribute([0, 0], 2))
+  assert.deepEqual(frame(1000), [1, 0, 0, 0])
+  assert.equal(mesh.children.length, 0, "interior chunk needs no edge depth draw")
+  mesh.geometry.setAttribute("baseUv", new THREE.Int16BufferAttribute([-16000, 0], 2))
+  assert.deepEqual(frame(1000), [1, 0, 0, 0])
+  assert.equal(mesh.children[0].material.uniforms.edgeGap, material.uniforms.edgeGap)
+  assert.deepEqual(frame(1190), [0.5, 0, 0, 0])
+  assert.deepEqual(frame(1380), [0, 0, 0, 0])
+  assert.equal(material.transparent, false)
+  assert.equal(mesh.children[0].visible, false)
+  mesh.children[0].material.dispose()
+  material.dispose()
+})
+
+test("building arrival keeps its initial duration across a camera reversal", () => {
+  const THREE = requireMap("three"), { createStyle } = load("building-material.js")
+  const style = createStyle(THREE, { zoomLevel: 15, update() {} }, { uniforms: {} }, { uniforms: {} }, () => 0)
+  const tile = { center: new THREE.Vector3(), objects: [] }
+  for (const approaching of [true, false]) {
+    const material = style.create(tile)
+    material.userData.earthBuilding.start -= 500
+    style.update(tile, material, 1, undefined, approaching)
+    const before = material.uniforms.tileFade.value
+    assert.equal(before === 1, approaching)
+    style.update(tile, material, 1, undefined, !approaching)
+    assert.ok(material.uniforms.tileFade.value >= before)
+    assert.equal(material.uniforms.tileFade.value === 1, approaching)
+    material.dispose()
   }
 })

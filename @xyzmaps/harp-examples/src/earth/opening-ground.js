@@ -23,7 +23,7 @@ function revealGround(map, terrain, pose) {
     canvas.parentElement.appendChild(status);
     const timer = setTimeout(reveal, 2800);
     let stableSince, lastCheck = -Infinity;
-    function reveal() {
+    function reveal(event) {
         clearTimeout(timer);
         terrain.openingTiles = undefined;
         map.removeEventListener("didrender", check);
@@ -32,6 +32,8 @@ function revealGround(map, terrain, pose) {
         status.remove();
         canvas.style.transition = matchMedia("(prefers-reduced-motion: reduce)").matches ? "" : "opacity 160ms ease-out";
         canvas.style.opacity = "1";
+        // The preview comes off on the next render, which may already have gone idle.
+        if (event?.type !== "dispose") map.update();
     }
     function check() {
         const now = performance.now();

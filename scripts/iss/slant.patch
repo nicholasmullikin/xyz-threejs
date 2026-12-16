@@ -1,0 +1,71 @@
+--- a/@xyzmaps/harp-earth/src/atmosphere.js
++++ b/@xyzmaps/harp-earth/src/atmosphere.js
+@@ -141,13 +141,14 @@
+ // Both the resident globe and the streamed terrain use the same night exposure.
+ // The reference composite encodes display brightness, including saturated city cores.
+ float cityExposure(float value){return value/(1.+.75*value);}
+-vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetres,float regional){
++vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetres,float regional,float incidence){
+  float footprint=pow(max(0.,signal-.032),1.85);
+  vec3 spill=albedo*vec3(.055,.046,.040)*footprint;
+  spill+=regional*albedo*vec3(.11,.09,.065)*footprint*(.12+.88*smoothstep(6.,110.,pixelMetres));
+  // Blend in logarithmic altitude so pulling back at a constant wheel rate
+  // does not concentrate the entire change of exposure in a few frames.
+- float orbit=smoothstep(log2(9.),log2(170.),log2(max(1.,heightKm)));
++ float logHeight=log2(max(1.,heightKm));
++ float orbit=smoothstep(log2(9.),log2(170.),logHeight);
+  // At regional scale the composite cannot resolve whole blocks. Use a
+  // bounded amount of the observed surface contrast to break up flat cores.
+  // Remove this modulation progressively as the surface itself becomes coarse.
+@@ -155,6 +156,11 @@
+  float surfaceTone=smoothstep(.012,.28,dot(albedo,vec3(.2126,.7152,.0722)));
+  float localContrast=mix(1.,mix(.48,1.12,surfaceTone),surfaceDetail);
+  vec3 city=vec3(1.,.66,.37)*.46*footprint*localContrast;
++ // Interpolate the orbital gain in amplitude to keep its low end gradual.
++ float station=smoothstep(log2(72.),log2(390.),logHeight)*(1.-smoothstep(log2(390.),log2(3800.),logHeight));
++ station*=mix(.24,1.,1.-smoothstep(.64,.99,incidence));
++ vec3 gain=mix(vec3(1.),mix(vec3(1.673,1.414,1.304),vec3(2.449,2.828,3.317),smoothstep(.22,.54,signal)),station);
++ city*=gain*gain;
+  // Saturated composites already cover entire districts. Reserve headroom
+  // for resolved streets, returning smoothly to normal orbital exposure.
+  float district=regional*smoothstep(30.,110.,heightKm)*(1.-smoothstep(180.,460.,heightKm));
+@@ -316,7 +322,7 @@
+    signal=refineCitySignal(uv,up.z,signal);
+    #endif
+    lit+=citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
+-        1000.*max(length(dFdx(point)),length(dFdy(point))),fallbackRegionalNight)*night*fallbackLightStrength;
++        1000.*max(length(dFdx(point)),length(dFdy(point))),fallbackRegionalNight,-dot(dir,up))*night*fallbackLightStrength;
+    #ifdef EARTH_LOCAL_LIGHTS
+    if(fallbackRoadUv.z>0. && abs(up.z)<.99627208){
+     // Approximate the missing terrain by the city's elevation to avoid road parallax.
+--- a/@xyzmaps/harp-earth/src/terrain-shaders.js
++++ b/@xyzmaps/harp-earth/src/terrain-shaders.js
+@@ -331,7 +331,7 @@
+  if(night>0.){
+   signal=citySignal(surface);
+   float pixelMetres=1000.*max(length(dFdx(worldKm)),length(dFdy(worldKm)));
+-  lit+=night*citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight);
++  lit+=night*citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight,dot(radial,-delta)/max(distance,.00001));
+  }
+  #ifdef EARTH_STYLIZED_ROADS
+  addRoadLights(lit,tileUv*roadUv.xy+roadUv.zw,signal,night,max(0.,length(cameraKm)-planetRadius),regionalNight,distance);
+--- a/@xyzmaps/harp-earth/src/night-detail.js
++++ b/@xyzmaps/harp-earth/src/night-detail.js
+@@ -31,7 +31,7 @@
+     function update(mode, now) {
+         const target = map.target;
+         let page;
+-        if (mode === "a" && uniforms.lightsEnabled.value && map.zoomLevel >= 7 && target) {
++        if (mode === "a" && uniforms.lightsEnabled.value && map.zoomLevel >= 6 && target) {
+             const lat = (target.latitude * Math.PI) / 180,
+                 lon = (target.longitude * Math.PI) / 180;
+             up.set(Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat));
+@@ -91,7 +91,7 @@
+         const blend = uniforms.nightDetailFade;
+         const step = Math.min(1, Math.max(0, now - last) / 350);
+         last = now;
+-        const zoomFraction = Math.min(1, Math.max(0, map.zoomLevel - 7));
++        const zoomFraction = Math.min(1, Math.max(0, map.zoomLevel - 6));
+         const resolutionWeight = zoomFraction * zoomFraction * (3 - 2 * zoomFraction);
+         const goal = displayed && desired ? resolutionWeight : 0;
+         blend.value += Math.sign(goal - blend.value) * Math.min(step, Math.abs(goal - blend.value));

@@ -64,42 +64,89 @@ function surfaceNormals(positions, index, surfaceCount, end, existing) {
     return output;
 }
 
+// One bit per half-side, following the ordered perimeter around the mesh.
+function edgeMask(j, length) {
+    return 1 << Math.floor(8 * j / length);
+}
+
+// Keep one immutable plan per common grid size. Equal triangle counts alone
+// cannot identify alternating diagonals or the order of vertices on a seam.
+const grids = new Map();
+function matches(source, expected) {
+    for (let i = 0; i < expected.length; i++) if (source[i] !== expected[i]) return false;
+    return true;
+}
+function boundaryFaces(index, surfaceCount, end, perimeter) {
+    const cells = perimeter.length / 4;
+    if (cells > 64 || (cells & (cells - 1)) || surfaceCount !== (cells + 1) ** 2 ||
+        end !== 6 * cells * cells) {
+        return buildPlan(index, surfaceCount, end, perimeter);
+    }
+    const grid = grids.get(cells);
+    if (grid && matches(index, grid.index) && matches(perimeter, grid.perimeter)) return grid.plan;
+    const plan = buildPlan(index, surfaceCount, end, perimeter);
+    grids.set(cells, { index: index.slice(0, end), perimeter: perimeter.slice(), plan });
+    return plan;
+}
+
 // When a seam moves, only the corners of triangles touching that seam change
 // normal. Include every incident triangle at those corners to preserve the exact
 // area weighting, including triangles one ring farther into the tile.
-function boundaryFaces(index, surfaceCount, end, perimeter) {
+function buildPlan(index, surfaceCount, end, perimeter) {
     const edge = new Uint8Array(surfaceCount);
-    for (const i of perimeter) edge[i] = 1;
+    for (let j = 0; j < perimeter.length; j++) edge[perimeter[j]] = edgeMask(j, perimeter.length);
     const affected = new Uint8Array(surfaceCount);
     for (let i = 0; i < end; i += 3) {
         const a = index[i],
             b = index[i + 1],
             c = index[i + 2];
-        if (edge[a] || edge[b] || edge[c]) affected[a] = affected[b] = affected[c] = 1;
+        const mask = edge[a] | edge[b] | edge[c];
+        affected[a] |= mask;
+        affected[b] |= mask;
+        affected[c] |= mask;
     }
     const vertices = [],
-        faces = [];
+        faces = [],
+        faceMasks = [];
     for (let i = 0; i < affected.length; i++) if (affected[i]) vertices.push(i);
     for (let i = 0; i < end; i += 3) {
-        const mask =
-            affected[index[i]] | (affected[index[i + 1]] << 1) | (affected[index[i + 2]] << 2);
-        if (mask) faces.push((i / 3) * 8 + mask);
+        const a = affected[index[i]], b = affected[index[i + 1]], c = affected[index[i + 2]];
+        if (a || b || c) {
+            faces.push(i);
+            faceMasks.push(a, b, c);
+        }
+    }
+    function masks(indices) {
+        const result = new Uint8Array(indices.length);
+        for (let i = 0; i < indices.length; i++) result[i] = affected[indices[i]];
+        return result;
     }
     return {
         vertices: surfaceCount <= 65536 ? Uint16Array.from(vertices) : Uint32Array.from(vertices),
-        faces: Uint32Array.from(faces)
+        faces: Uint32Array.from(faces),
+        faceMasks: Uint8Array.from(faceMasks),
+        vertexMasks: masks(vertices),
+        perimeterMasks: masks(perimeter)
     };
 }
 
-function refreshBoundaryNormals(positions, index, normals, plan) {
-    const packed = normals instanceof Int16Array;
-    const sums = packed ? accumulator(3 * (1 + plan.vertices[plan.vertices.length - 1])) : normals;
-    for (const vertex of plan.vertices) {
-        const i = 3 * vertex;
+function refreshBoundaryNormals(positions, index, normals, plan, dirty = 255) {
+    const { vertices, faces, faceMasks, vertexMasks } = plan;
+    const sums = accumulator(3 * (1 + vertices[vertices.length - 1]));
+    const scale = normals instanceof Int16Array ? 32767 : 1;
+    for (let j = 0; j < vertices.length; j++) {
+        if (!(vertexMasks[j] & dirty)) continue;
+        const i = 3 * vertices[j];
         sums[i] = sums[i + 1] = sums[i + 2] = 0;
     }
-    for (const face of plan.faces)
-        accumulate(positions, index, 3 * (face >>> 3), sums, face & 7);
-    for (const vertex of plan.vertices) normalize(sums, 3 * vertex, normals, packed ? 32767 : 1);
+    for (let j = 0; j < faces.length; j++) {
+        const i = 3 * j;
+        const mask = (faceMasks[i] & dirty ? 1 : 0) |
+            (faceMasks[i + 1] & dirty ? 2 : 0) |
+            (faceMasks[i + 2] & dirty ? 4 : 0);
+        if (mask) accumulate(positions, index, faces[j], sums, mask);
+    }
+    for (let j = 0; j < vertices.length; j++)
+        if (vertexMasks[j] & dirty) normalize(sums, 3 * vertices[j], normals, scale);
 }
-module.exports = { surfaceNormals, boundaryFaces, refreshBoundaryNormals };
+module.exports = { edgeMask, surfaceNormals, boundaryFaces, refreshBoundaryNormals };

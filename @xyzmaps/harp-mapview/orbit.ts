@@ -58,6 +58,7 @@ export class OrbitView extends EventDispatcher {
         this.renderer.setSize(width, height, false);
         this.camera.aspect = width / height;
         CameraUtils.setFocalLength(this.camera, CameraUtils.getFocalLength(this.camera)!, height);
+        this.update();
     }
 
     lookAt(pose: { target: GeoCoordinatesLike; distance: number; heading: number; tilt: number }) {
@@ -72,9 +73,13 @@ export class OrbitView extends EventDispatcher {
         this.camera.rotateZ(-MathUtils.degToRad(pose.heading));
         this.camera.rotateX(MathUtils.degToRad(pose.tilt));
         this.camera.translateZ(pose.distance);
+        this.update();
     }
 
-    update() { this.owner?.update(); }
+    update() {
+        if (this.owner) this.owner.update();
+        else if (!this.disposed) this.dispatchEvent({ type: MapViewEventNames.Update });
+    }
 
     renderSync(now?: number) {
         if (this.disposed) return;

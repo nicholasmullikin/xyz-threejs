@@ -1,0 +1,32 @@
+--- a/scripts/iss/offshore.cjs
++++ b/scripts/iss/offshore.cjs
+@@ -22,16 +22,16 @@
+         vec3 eye = mat3(viewMatrix) * ray;
+         gl_Position = projectionMatrix * vec4(eye, 1.0);
+         // Approximate constant apparent width after the recording lens correction.
+-        gl_PointSize = 4.25 / max(0.42, -normalize(eye).z);
+-        light = pow(intensity, 0.84) * smoothstep(0.02, 0.88, elevation);
++        gl_PointSize = 12.0 / max(0.42, -normalize(eye).z);
++        light = intensity * smoothstep(0.06, 0.32, elevation);
+       }`,
+     fragmentShader: `
+       varying float light;
+       void main() {
+         vec2 p = gl_PointCoord - 0.5;
+         float d = dot(p,p);
+-        float psf = exp(-26.0*d) + 0.015 * exp(-12.0*d);
+-        gl_FragColor = vec4(vec3(1.0, 0.88, 0.80) * (0.81 * light * psf), 1.0);
++        float psf = exp(-26.0*d) + 0.06 * exp(-12.0*d);
++        gl_FragColor = vec4(vec3(1.0, 0.96, 0.8) * (0.285 * light * psf), 1.0);
+       }`
+   })
+   const scene = new THREE.Scene()
+@@ -41,7 +41,7 @@
+   const render = window.pose
+   window.pose = pose => {
+     render(pose)
+-    window.beforeOffshore = map.canvas.toDataURL('image/jpeg',.96)
++    window.beforeOffshore = map.canvas.toDataURL("image/jpeg", .96)
+     const renderer = map.renderer
+     const clear = renderer.autoClear
+     renderer.autoClear = false

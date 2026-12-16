@@ -19,3 +19,10 @@ test("EPIC comparison ignores space, measures signed globe color and detects fla
   assert.equal(metrics.centerBias, 6.38)
   assert.equal(metrics.rimBias, 6.38)
 })
+test("EPIC projection uses each photograph's fitted disc", () => {
+  const photo = Buffer.alloc(1080 * 1080 * 3)
+  photo.fill(255, (539 * 1080 + 541) * 3, (539 * 1080 + 542) * 3)
+  const { reference } = align(photo, { focal: 3409, distance: 46378137 },
+    1537597, [541, 539, 411])
+  assert.equal(reference[(540 * 1080 + 540) * 3], 255)
+})

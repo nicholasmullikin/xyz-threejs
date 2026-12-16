@@ -2,7 +2,6 @@
 // more finely than the bounded volume buffer. Sample its optical coverage on
 // the camera ray, keeping the thin cloud shell above terrain in the depth test.
 const glsl = `
-${require("./panorama-sampling").glsl}
 vec4 orbitalCloud(vec3 dir,out float distanceKm){
  const float height=4.;
  distanceKm=sphereInterval(cameraKm,dir,planetRadius+height).x;
@@ -26,12 +25,13 @@ vec4 orbitalCloud(vec3 dir,out float distanceKm){
  vec3 north=cross(up,east);
  vec2 offset=vec2(dot(east,sunDirection)/max(.04,length(up.xy)),2.*dot(north,sunDirection))*.00055;
  float relief=clamp(cover-samplePanorama(cloudMap,uv+offset).r,-.45,.45);
- vec3 radiance=direct*(.36+.90*max(day,0.))*(.64+.52*cover+.50*relief)
+ vec3 radiance=direct*(.09+1.06*max(day,0.))*(.64+.52*cover+.50*relief)
               +surfaceAmbient(up,up,day,vec3(.12,.15,.19))*mix(.14,1.,light);
  // Transmittance from the cloud top to space uses the same optical-depth
  // table as sunlight, with the viewing zenith cosine in place of the solar one.
  vec3 through=directLight(vec2(mu*.5+.5,air.y));
- radiance=radiance*through+(1.-through)*vec3(.22,.32,.55)*light;
+ radiance+=cloudSkyglow(up,day,height,dot(dir,up),opacity);
+ radiance=radiance*through+(1.-through)*vec3(.17,.23,.34)*light;
  return vec4(displayColor(radiance)*opacity,opacity);
 }
 `;

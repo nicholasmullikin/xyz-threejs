@@ -1,11 +1,11 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const { load } = require("./lib/earth-source.cjs")
-const { waterMask, SIDE } = load("water-mask.js")
+const { waterMask, SIDE, WATER_BYTES, oceanAt } = load("water-mask.js")
 const { expand } = load("mapped-water.js")
 const { nearest } = load("street-lights.js")
 const { shadowBand } = load("cloud-shadow-cache.js")
-const { bounds, sourceTiles, patchInstances } = load("canopy-grid.js")
+const { bounds, sourceTiles, patchInstances, pixelsPerDegree, latitudeAt } = load("canopy-grid.js")
 
 test("water coverage clips outside edges, preserves islands and skips intermittent water", () => {
   const ring = (x, y, w, h) =>
@@ -74,6 +74,29 @@ test("fixture selection wraps at the date line and limits the nearest visible li
   assert.ok(lamps.every(p => p.r2 < 10))
 })
 
+test("tilting west favors lights in view across the date line without expanding the radius", () => {
+  const records = new Map([
+    [8191, new Uint16Array([65536 - 12000, 0, 65536 - 27000, 0])],
+    [0, new Uint16Array([20, 0, 12000, 0])],
+  ])
+  const view = { x: -1, y: 0, sin: 0.8, cos: 0.6, height: 675, focus: 800, px: 1.5, py: 2 }
+  const [west] = nearest(records, 0, 0, 40075017, 1, view)
+  assert.equal(west.id, 8191)
+  assert.ok(west.r2 > 890 ** 2 && west.r2 < 900 ** 2)
+  assert.equal(nearest(records, 0, 0, 40075017, 1, { ...view, x: 1 })[0].index, 2)
+  assert.equal(nearest(records, 0, 0, 40075017, 4, view).length, 3)
+})
+
+test("a lamp at the orbit pivot keeps its slot when closer lamps enter the view", () => {
+  const scale = 8192 * 65536
+  const records = new Map([[0, new Uint16Array([100, 0, 300, 0, 500, 0])]])
+  for (const x of [-1, 1]) {
+    const view = { x, y: 0, sin: 0.8, cos: 0.6, height: 600, focus: 800, px: 1.5, py: 2 }
+    const [lamp] = nearest(records, (300.5 - x * 800) / scale, 0, scale, 1, view)
+    assert.equal(lamp.index, 2)
+  }
+})
+
 test("cached near-ground cloud shadows stop before crossing a cloud shell", () => {
   const lat = 0,
     climate = 1.22,
@@ -90,6 +113,21 @@ test("canopy placement is bounded, deterministic and contained within the sample
     rasters = new Map()
   for (const t of sourceTiles(box))
     rasters.set(t.x + "/" + t.y, { heights: new Uint8Array(65536).fill(16) })
+  // Limiting a dense patch must not line up crowns at the same offset in each source cell.
+  const dense = patchInstances(tile, box, rasters, 480, 0)
+  const scale = 2 ** tile.z
+  for (const axis of [0, 1]) {
+    let cosine = 0, sine = 0
+    for (let i = 0; i < dense.length; i += 5) {
+      const degrees = axis === 0
+        ? 360 * (tile.x + dense[i]) / scale
+        : 84 - latitudeAt((tile.y + 1 - dense[i + 1]) / scale)
+      const phase = degrees * pixelsPerDegree * 2 * Math.PI
+      cosine += Math.cos(phase)
+      sine += Math.sin(phase)
+    }
+    assert.ok(Math.hypot(cosine, sine) < 0.15 * dense.length / 5)
+  }
   const first = patchInstances(tile, box, rasters, 20, 0),
     second = patchInstances(tile, box, rasters, 20, 0)
   assert.deepEqual(first, second)
@@ -129,7 +167,9 @@ test("lunar surface orientation tracks geocentric JPL Horizons libration", () =>
   }
 })
 
-test("streaming one water mask uploads only the changed atlas rectangle", () => {
+test("water masks upload only changed rectangles and fade on zoom-out without uploads", t => {
+  let now = 0
+  t.mock.method(performance, "now", () => now)
   const THREE = require("./lib/earth-source.cjs").sourceRequire("three")
   const { mappedWater } = load("mapped-water.js")
   const patches = []
@@ -171,6 +211,26 @@ test("streaming one water mask uploads only the changed atlas rectangle", () => 
     const { x, y, dst } = patches[1]
     assert.equal(dst.image.data[y * 1024 + x], 0)
     assert.equal(dst.image.data[patches[0].y * 1024 + patches[0].x], 255)
+    now = 500
+    const uniforms = {
+      mappedWater: {}, waterFades: {}, waveDetail: {},
+      waterPhase: { value: new THREE.Vector2() }, waterUv: { value: new THREE.Vector4() },
+    }
+    const uploads = water.stats.uploads
+    for (const [zoom, expected] of [[15, 1], [13.55, 0.5], [13.1, 0], [14, 1]]) {
+      map.zoomLevel = zoom
+      water.update(entries, "a")
+      water.bind({ defines: {}, uniforms }, { level: 14, column: 8192, row: 8191 })
+      assert.equal(uniforms.waterFades.value[6], expected)
+      assert.equal(water.stats.uploads, uploads)
+    }
+    map.zoomLevel = 15
+    water.update(entries, "a")
+    assert.equal(uniforms.waterFades.value[6], 1)
+    tiles.set(0, tile(8191))
+    tiles.delete(1)
+    water.update(entries, "a")
+    assert.equal(uniforms.waterFades.value[6], 0, "removed water cannot sustain a neighboring reflection")
     tiles.clear()
     water.update(entries, "a")
     assert.equal(water.stats.active, false)
@@ -230,7 +290,7 @@ test("mapped lights retain the mesh and resample only invalidated terrain", () =
   assert.equal(anchors.children.length, 0)
 })
 
-test("local shadows redraw a changed ridge after the throttle expires", t => {
+test("local shadows redraw changed ridges and fade before releasing their atlas", t => {
   const THREE = require("./lib/earth-source.cjs").sourceRequire("three")
   const { createShadows } = load("local-shadows")
   let time = 1000,
@@ -256,14 +316,11 @@ test("local shadows redraw a changed ridge after the throttle expires", t => {
     projection: { unprojectPoint: () => ({ latitude: 0, longitude: 0 }) },
     update() {},
   }
+  const sun = new THREE.Vector3(1, 1, 0).normalize()
   const shadows = createShadows(
     THREE,
     map,
-    {
-      uniforms: {
-        sunDirection: { value: new THREE.Vector3(1, 1, 0).normalize() },
-      },
-    },
+    { uniforms: { sunDirection: { value: sun } } },
     () => 0,
     false,
   )
@@ -302,6 +359,12 @@ test("local shadows redraw a changed ridge after the throttle expires", t => {
     )
   shadows.setEnabled(true)
   draw()
+  const offset = mesh.material.uniforms.localShadowOffset.value
+  const start = offset.clone()
+  camera.position.x += 0.125
+  draw()
+  assert.equal(draws, 1)
+  assert.equal(offset.x - start.x, 0.125)
   offsets.array[4] = 20000
   offsets.needsUpdate = true
   time += 16
@@ -321,4 +384,105 @@ test("local shadows redraw a changed ridge after the throttle expires", t => {
   time += 1000
   draw()
   assert.equal(draws, 3)
+  const strength = mesh.material.uniforms.localShadowStrength
+  assert.equal(strength.value, 1)
+  camera.position.x = 6378137 + 3300
+  draw()
+  assert.equal(strength.value, 0.5)
+  camera.position.x = 6378137 + 3601
+  draw()
+  assert.equal(shadows.stats.active, false)
+  camera.position.x = 6378137 + 100
+  sun.set(0.05, Math.sqrt(1 - 0.05 ** 2), 0)
+  draw()
+  assert.ok(Math.abs(strength.value - 0.5) < 1e-6)
+  sun.set(0, 1, 0)
+  draw()
+  assert.equal(shadows.stats.active, false)
+})
+
+test("offshore filtering fades toward land and gaps on either side of a tile", () => {
+  const { SIDE, fillOffshore } = load("water-fetch.js")
+  const mask = new Uint8Array(SIDE * SIDE).fill(255)
+  const present = Array(16).fill(new Uint8Array(WATER_BYTES + 128).fill(255))
+  const distance = new Uint8Array(mask.length)
+  const middle = 64 * SIDE + 64
+  mask[middle] = 0
+  fillOffshore(mask, SIDE, present, 64, distance)
+  assert.equal(distance[middle], 0)
+  for (const step of [-1, 1, -SIDE, SIDE]) {
+    assert.equal(distance[middle + step], 32)
+    assert.equal(distance[middle + 8 * step], 255)
+  }
+  present[10] = false
+  fillOffshore(mask, SIDE, present, 64, distance)
+  assert.equal(distance[middle + 12], 0)
+  assert.equal(distance[middle + 12 - SIDE], 32)
+})
+
+test("only ocean polygons contribute offshore samples in a mixed coastal tile", () => {
+  const feature = (kind, x0, x1) => ({
+    properties: { class: kind },
+    type: 3,
+    loadGeometry: () => [[{x:x0,y:0},{x:x1,y:0},{x:x1,y:SIDE},{x:x0,y:SIDE}]],
+  })
+  const features = [feature("lake", 0, 124), feature("ocean", 124, 244)]
+  const bits = waterMask({ extent: SIDE, length: 2, feature: i => features[i] })
+  assert.equal(bits.byteLength, WATER_BYTES + 128)
+  const pixels = new Uint8Array(SIDE * SIDE)
+  expand(bits, pixels, 0, 0, SIDE)
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    assert.equal(pixels[(y * 8 + 4) * SIDE + x * 8 + 4], x < 30 ? 255 : 0)
+    assert.equal(!!oceanAt(bits, 32 + x, 64 + y), x >= 15 && x < 30)
+  }
+})
+
+test("wall lighting wraps across the dateline, tracks direction and releases the grid", () => {
+  const THREE = require("./lib/earth-source.cjs").sourceRequire("three")
+  const spill = load("facade-spill.js").facadeSpill(THREE)
+  const { lampField, lampUv } = spill.uniforms
+  const scale = 2 ** 23
+  const target = { latitude: 0, longitude: 180 }
+  const points = [{ mx: 1.5 / scale, my: 0.5 - 1.5 / scale }]
+  spill.fill(points, target, 3 * scale)
+  const tex = lampField.value
+  const sample = (i, j) => Array.from(tex.image.data.slice((j*256+i)*4, (j*256+i)*4+4))
+  const [east, west, north, south] = sample(127, 128)
+  assert.ok(east > 0 && north > 0)
+  assert.deepEqual([west, south], [0, 0])
+  assert.deepEqual(sample(100, 100), [0, 0, 0, 0])
+  spill.update(0, 0.5, 3 * scale, new THREE.Vector3(-1, 0, 0), 1)
+  assert.deepEqual(lampUv.value.toArray(), [0.5, 0.5, 1/768, 1])
+  spill.fill(Array(20).fill(points[0]), target, 3 * scale)
+  assert.equal(lampField.value, tex)
+  assert.deepEqual(sample(127, 128), [255, 0, 255, 0])
+  spill.fill([], target, 3 * scale)
+  assert.deepEqual(sample(127, 128), [0, 0, 0, 0])
+  let releases = 0
+  tex.addEventListener("dispose", () => releases++)
+  spill.clear()
+  spill.clear()
+  assert.equal(releases, 1)
+  assert.equal(lampField.value, null)
+  assert.equal(lampUv.value.w, 0)
+})
+
+test("street glow uses cached road centers even without mapped fixtures", () => {
+  const THREE = require("./lib/earth-source.cjs").sourceRequire("three")
+  const spill = load("facade-spill.js").facadeSpill(THREE)
+  const mask = new Uint8Array(256 * 256)
+  mask[0] = 200
+  const target = { latitude: 0, longitude: 0 }
+  const street = (x, y) => x === 4096 && y === 4096 ? mask : undefined
+  spill.fill([], target, 3 * 2 ** 23, street)
+  const { data } = spill.uniforms.lampField.value.image
+  const sample = (x, y) => Array.from(data.slice((y*256+x)*4, (y*256+x)*4+4))
+  const [east, west, north, south] = sample(128, 128)
+  assert.ok(east > 0 && south > 0)
+  assert.equal(west + north, 0)
+  assert.deepEqual(sample(131, 131), [0, east, south, 0])
+  assert.deepEqual(sample(150, 150), [0, 0, 0, 0])
+  spill.fill([], target, 3 * 2 ** 23)
+  assert.ok(data.every(v => v === 0))
+  spill.clear()
 })

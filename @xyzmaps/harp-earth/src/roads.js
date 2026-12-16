@@ -19,9 +19,17 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
     stats.regionalTilesReady=0;
     stats.bridgeLights=stats.buildingLights=stats.roadLights=0;
     let disposed=false, worker, controller, metadata, metadataPromise, generation=0, atlas, desired, serial=0, timer=0, retryAfter=0;
-    let candidate, candidateAt=0, inFlight=false;
+    const roadFade = { value: 0 };
+    const roadScale = { value: new THREE.Vector4(1,1,0,0) };
+    const previousRoadUv = { value: new THREE.Vector4() };
+    const nearRoadUv = { value: new THREE.Vector4() };
+    const nearRoadScale = { value: new THREE.Vector3() };
+    const shared = { roadFade, roadScale, previousRoadUv, nearRoadUv, nearRoadScale };
+    if (sky.uniforms.fallbackRoadUv) Object.assign(sky.uniforms,shared);
+    let candidate, candidateAt=0, inFlight=false, lastFade=0;
     function stop(clearCache=false) {
         detail?.clear();
+        roadFade.value=0;
         stats.regionalTilesReady=0;
         stats.bridgeLights=stats.buildingLights=stats.roadLights=0;
         candidate=undefined; inFlight=false;
@@ -36,6 +44,10 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
             disableMaterial(material);
         }
         boundMaterials.clear();
+        if (sky.uniforms.fallbackRoadUv) {
+            sky.uniforms.roadAtlas.value=null;
+            sky.uniforms.fallbackRoadUv.value.set(0,0,0,0);
+        }
         if (atlas) { atlas.texture.dispose(); atlas=undefined; }
         desired=undefined; stats.active=false; stats.features=0;
         if (clearCache) cache.clear();
@@ -97,7 +109,7 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
         stats.cache=cache.size;
         return result;
     }
-    async function refresh(plan,focus,near,withPoints) {
+    async function refresh(plan,focus,near,withPoints,local) {
         const {z,x,y,width:cols,height:rows}=plan;
         controller?.abort(); metadataPromise=undefined; controller=new AbortController();
         const signal=controller.signal, revision=++generation;
@@ -137,11 +149,29 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
             }));
             if(disposed || signal.aborted || revision!==generation) return;
             if(failed)throw new Error("Regional light tile unavailable");
-            const width=SIZE*cols, height=SIZE*rows, bytes=new Uint8Array(width*height);
+            // Stack the outgoing mask below the new one. Keep one sampler and
+            // copy only its current rows, even when it was itself a transition.
+            const previous=atlas;
+            const cross=previous && previous.z!==z &&
+                (rows+previous.rows)*SIZE<=map.renderer.capabilities.maxTextureSize;
+            const baseRows=rows+(cross?previous.rows:0);
+            const fine=local && (baseRows+GRID)*SIZE<=map.renderer.capabilities.maxTextureSize;
+            const width=SIZE*Math.max(cols,cross?previous.cols:0,fine?GRID:0);
+            const height=SIZE*(baseRows+(fine?GRID:0));
+            const bytes=new Uint8Array(width*height);
+            if(cross){
+                const image=previous.texture.image;
+                for(let row=0;row<SIZE*previous.rows;row++){
+                    const offset=row*image.width;
+                    bytes.set(image.data.subarray(offset,offset+SIZE*previous.cols),(SIZE*rows+row)*width);
+                }
+            }
             let features=0;
-            for(let i=0;i<atlasCells;i++) {
-                const source=result[i].mask, ox=(i%cols)*SIZE, oy=Math.floor(i/cols)*SIZE;
-                features+=result[i].features;
+            for(let i=0;i<(fine?result.length:atlasCells);i++) {
+                const localTile=i>=atlasCells, stride=localTile?GRID:cols, index=localTile?i-atlasCells:i;
+                const source=result[i].mask, ox=(index%stride)*SIZE;
+                const oy=(Math.floor(index/stride)+(localTile?baseRows:0))*SIZE;
+                if(!localTile)features+=result[i].features;
                 for(let row=0;row<SIZE;row++) bytes.set(source.subarray(row*SIZE,(row+1)*SIZE),(oy+row)*width+ox);
             }
             const texture=new THREE.DataTexture(bytes,width,height,map.renderer.capabilities.isWebGL2?THREE.RedFormat:THREE.LuminanceFormat);
@@ -158,8 +188,31 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
                 }));
                 [stats.bridgeLights,stats.buildingLights,stats.roadLights]=counts;
             }
-            const previous=atlas;
-            atlas={texture,z,x,y,cols,rows};
+            roadScale.value.set(cols*SIZE/width,rows*SIZE/height,
+                cross?previous.cols*SIZE/width:0,cross?previous.rows*SIZE/height:0);
+            if(cross){
+                const ratio=2**(previous.z-z), n=2**previous.z;
+                const dx=x*ratio-previous.x;
+                previousRoadUv.value.set(cols*ratio/previous.cols,rows*ratio/previous.rows,
+                    (dx-n*Math.round(dx/n))/previous.cols,(y*ratio-previous.y)/previous.rows);
+            }
+            // Share the local patch across both sides of a regional resolution change.
+            if(fine){
+                const ratio=2**(13-z), dx=x*ratio-near.x+1;
+                nearRoadUv.value.set(cols*ratio/GRID,rows*ratio/GRID,
+                    (dx-8192*Math.round(dx/8192))/GRID,(y*ratio-near.y+1)/GRID);
+                nearRoadScale.value.set(GRID*SIZE/width,GRID*SIZE/height,baseRows*SIZE/height);
+            }else if(cross && z===13 && previous.fine){
+                nearRoadUv.value.set(1,1,0,0);
+                nearRoadScale.value.set(cols*SIZE/width,rows*SIZE/height,0);
+            }else nearRoadScale.value.set(0,0,0);
+            if (!previous || cross) { lastFade=0; roadFade.value=0; }
+            atlas={texture,z,x,y,cols,rows,fine};
+            if (sky.uniforms.fallbackRoadUv) {
+                const n=2**z;
+                sky.uniforms.roadAtlas.value=texture;
+                sky.uniforms.fallbackRoadUv.value.set((x+cols/2)/n,(y+rows/2)/n,n/cols,n/rows);
+            }
             stats.uploads++; stats.features=features; stats.active=true;
             // The result arrives asynchronously. Bind already-visible terrain
             // immediately so the redraw cannot race an earlier tile update.
@@ -182,6 +235,14 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
         const active=mode==="a" && !document.hidden && environment.uniforms.lightsEnabled.value>0 &&
             (detail || altitude>.25) && altitude<(detail?240:18) && target && (!detail || Math.abs(target.latitude)<85) && targetIsDark(target,sky.uniforms.sunDirection.value);
         if (!active) { if (desired || atlas || worker) stop(); return; }
+        if (atlas && roadFade.value < 1) {
+            const now=performance.now();
+            if (lastFade) roadFade.value=Math.min(1,roadFade.value+Math.min(50,now-lastFade)/350);
+            lastFade=now;
+            if (roadFade.value < 1) map.update();
+        }
+        if (sky.uniforms.fallbackRoadHeight)
+            sky.uniforms.fallbackRoadHeight.value=Math.max(0,target.altitude || 0)*.001;
         // A fixed atlas remains aligned during a pan. Replan after movement
         // settles instead of aborting and restarting nine tiles every frame.
         if(detail){
@@ -189,6 +250,8 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
             const dot=Math.cos(lat)*(Math.cos(lon)*sun.x+Math.sin(lon)*sun.y)+Math.sin(lat)*sun.z;
             detail.update(Math.min(1,Math.max(0,(.025-dot)/.145)), buildings?.renderedTiles);
         }
+        // Finish the current pair before accepting a third resolution.
+        if (atlas && roadScale.value.z>0 && roadFade.value<1) return;
         if (!detail && map.cameraIsMoving) return;
         let plan;
         if(detail) plan=view();
@@ -199,7 +262,8 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
         // Individual light sprites have faded completely at 48 km.
         const withPoints=!!detail && altitude<48;
         const near=withPoints && plan.z<13 ? mercator(target.latitude,target.longitude,13) : undefined;
-        const key=[plan.z,plan.x,plan.y,plan.width,plan.height,withPoints,near?.x,near?.y].join("/");
+        const local=!!near && map.targetDistance<8000;
+        const key=[plan.z,plan.x,plan.y,plan.width,plan.height,withPoints,near?.x,near?.y,local].join("/");
         if (key===desired || performance.now()<retryAfter) return;
         if(detail && map.cameraIsMoving){
             const now=performance.now();
@@ -207,7 +271,7 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
             if(inFlight || now<candidateAt)return;
         }
         desired=key;
-        void refresh(plan,mercator(target.latitude,target.longitude,plan.z),near,withPoints);
+        void refresh(plan,mercator(target.latitude,target.longitude,plan.z),near,withPoints,local);
     }
     function disableMaterial(material) {
         if (!material.defines.EARTH_STYLIZED_ROADS) return;
@@ -237,6 +301,7 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
         }
         const scale=2**(atlas.z-key.level), n=2**atlas.z, raw=key.column*scale-atlas.x;
         const dx=((raw+n/2)%n+n)%n-n/2;
+        Object.assign(material.uniforms,shared);
         material.uniforms.roadAtlas.value=atlas.texture;
         material.uniforms.roadUv.value.set(scale/atlas.cols,-scale/atlas.rows,dx/atlas.cols,((key.row+1)*scale-atlas.y)/atlas.rows);
     }
@@ -260,6 +325,9 @@ function createRoads(THREE, map, sky, environment, prototypeHeight) {
         document.removeEventListener?.("visibilitychange",visibility);
         stop(true);
     }
-    return { stats, update, bind, setEnabled, dispose };
+    function streetMask(x, y) {
+        return cache.get(`13/${(x + 8192) % 8192}/${y}/true`)?.mask;
+    }
+    return { stats, update, bind, setEnabled, dispose, streetMask };
 }
 module.exports = { createRoads, mercator, targetIsDark };

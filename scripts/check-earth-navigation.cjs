@@ -1,5 +1,7 @@
 // Replay an orbit-to-ground movement. Write snapshots and timing data in the
 // supplied directory; EARTH_RECORD_VIDEO=1 also records the actual frames.
+// EARTH_FLIGHT_STILLS=1 saves the first rendered frame at each descent stop.
+// PNG readback can stall a draw, so measure timings in a separate run.
 // EARTH_TRACE_UPLOADS=1 captures CPU texture submission per frame. Set it to
 // gpu to additionally collect sparse GPU upload queries instead of frame queries.
 const fs = require("node:fs/promises")
@@ -8,6 +10,7 @@ const assert = require("node:assert/strict")
 const { chromium } = require("playwright")
 const {
   installProbe,
+  arrivalDetail,
   browserErrors,
   mapboxToken,
   reportFailure,
@@ -26,9 +29,27 @@ const mountain = [
   [35, 49.35, -123.1, 0, 190000, 50, 300],
   [40, 46.0, -124, 0, 3200000, 68, 320],
 ]
-// Each path includes a hold on the detail view, then revisits it from another angle.
+// Reverse before the high-resolution imagery has time to settle.
+function descent(latitude, longitude, altitude, distance) {
+  const far = [latitude, longitude, altitude, distance * 128, 20, 0]
+  const near = [latitude, longitude, altitude, distance, 48, 0]
+  return [
+    [0, ...far],
+    [3, ...far],
+    [4.67, ...near],
+    [6.34, ...far],
+    [8, ...far],
+    [9.67, ...near],
+    [11.34, ...far],
+    [13, ...far],
+  ]
+}
 const routes = {
   mountain,
+  descent: descent(46.8892, -121.80455, 2220, 14326),
+  "city-descent": descent(40.751, -73.986, 20, 2580),
+  "chicago-descent": descent(41.883, -87.632, 184, 2100),
+  "tokyo-descent": descent(35.692, 139.696, 36, 2100),
   coast: [
     [0, 33.8, -121, 0, 900000, 25, 320],
     [6, 34.38, -119.88, 0, 9000, 55, 320],
@@ -89,7 +110,15 @@ async function main() {
   const out = path.resolve(process.argv[2] || "/tmp/earth-navigation")
   await fs.mkdir(out, { recursive: true })
   const route = process.env.EARTH_FLIGHT_ROUTE || "mountain"
+  const city = route.endsWith("-descent")
   assert.ok(Object.hasOwn(routes, route), "unknown EARTH_FLIGHT_ROUTE")
+  const hold = process.env.EARTH_FLIGHT_HOLD === "1"
+  assert.ok(!hold || city, "EARTH_FLIGHT_HOLD requires a city descent")
+  const pathFrames = routes[route]
+  const views = hold ? [...pathFrames.slice(0, 3), [16, ...pathFrames[2].slice(1)]] : pathFrames
+  const stops = route.endsWith("descent") ? (hold ? [views[2]] : [views[2], views[5]]) : []
+  const capture = process.env.EARTH_FLIGHT_STILLS === "1"
+  assert.ok(!capture || stops.length, "EARTH_FLIGHT_STILLS requires a descent route")
   const engine = process.env.EARTH_FLIGHT_GPU || "discrete",
     args = launches[engine]
   assert.ok(args, "invalid EARTH_FLIGHT_GPU")
@@ -139,12 +168,20 @@ async function main() {
               ? "other"
               : null
       if (!group) return
-      requests.set(e.requestId, group)
-      net[group] ||= { started: 0, finished: 0, failed: 0, transferred: 0 }
+      requests.set(e.requestId, { group, received: 0 })
+      net[group] ||= {
+        started: 0, finished: 0, failed: 0, transferred: 0,
+        canceled: 0, canceledBodyBytes: 0,
+      }
       net[group].started++
     })
+    // Canceled downloads never emit loadingFinished. Count the encoded body chunks seen so far.
+    cdp.on("Network.dataReceived", e => {
+      const request = requests.get(e.requestId)
+      if (request) request.received += e.encodedDataLength
+    })
     cdp.on("Network.loadingFinished", e => {
-      const group = requests.get(e.requestId)
+      const group = requests.get(e.requestId)?.group
       if (group) {
         net[group].finished++
         net[group].transferred += e.encodedDataLength
@@ -152,9 +189,14 @@ async function main() {
       }
     })
     cdp.on("Network.loadingFailed", e => {
-      const group = requests.get(e.requestId)
-      if (group) {
-        net[group].failed++
+      const request = requests.get(e.requestId)
+      if (request) {
+        const totals = net[request.group]
+        totals.failed++
+        if (e.canceled) {
+          totals.canceled++
+          totals.canceledBodyBytes += request.received
+        }
         requests.delete(e.requestId)
       }
     })
@@ -170,9 +212,14 @@ async function main() {
       process.env.EARTH_PREVIEW_URL || "http://127.0.0.1:8014",
     )
     url.searchParams.set("mapbox_token", await mapboxToken())
+    // A shared pose suppresses the demo's independent opening animation.
+    url.searchParams.set("view", routes[route][0].slice(1).join(","))
+    if (route.endsWith("descent")) url.searchParams.set("cloud", "off")
+    if (city) url.searchParams.set("sun", route === "tokyo-descent" ? "19.21" : "9.46")
     await p.goto(url.href, { waitUntil: "domcontentloaded" })
     await p.waitForFunction(() => window.probe?.map.earth)
-    const run = await p.evaluate(async views => {
+    const run = await p.evaluate(async ({ views, city, shotTimes }) => {
+      const shots = []
       const m = window.probe.map,
         frames = [],
         trace = []
@@ -183,11 +230,55 @@ async function main() {
         : gl.getParameter(gl.RENDERER)
       let previous,
         moving = false
+      const buildings = city && m.getDataSourceByName("buildings")
+      const key = buildings && buildings.getTilingScheme().getTileKey(m.target, 14).mortonCode()
       const start = performance.now()
       const draw = () => {
         const now = performance.now()
-        if (previous !== undefined)
-          frames.push({ ms: now - previous, t: (now - start) / 1000, moving })
+        if (previous !== undefined) {
+          const { matchedSamples, feedbackSamples, meanMissingLevels } = m.earth.stats
+          const terrain = m.visibleTileSet.dataSourceTileList.find(e => e.dataSource.name === "terrain")
+          let centerElevationLevel = null
+          if (terrain) {
+            const { latitude, longitude } = m.target
+            const target = { latitude, longitude }
+            for (const tile of terrain.renderedTiles.values()) {
+              if (!tile.geoBox.contains(target)) continue
+              const mesh = tile.objects.find(o => o.isMesh)
+              if (!mesh) continue
+              // A cropped parent can be drawn under a finer tile key.
+              const meta = mesh.geometry.userData.attributeMetadata?.position
+              centerElevationLevel = meta?.terrainNativeSourceLevel ?? meta?.terrainSourceLevel ?? tile.tileKey.level
+              break
+            }
+          }
+          let centerBuildingFade
+          if (city) {
+            centerBuildingFade = 0
+            const entry = m.visibleTileSet.dataSourceTileList.find(e => e.dataSource === buildings)
+            for (const tile of entry?.renderedTiles.values() ?? []) {
+              if (tile.tileKey.mortonCode() !== key) continue
+              centerBuildingFade = tile.objects.find(o => o.isMesh)?.material.uniforms.tileFade.value ?? 0
+              break
+            }
+          }
+          const t = (now - start) / 1000
+          if (shots.length < shotTimes.length && t >= shotTimes[shots.length])
+            shots.push({ t, distance: m.targetDistance, png: m.canvas.toDataURL().split(",")[1] })
+          frames.push({
+            ms: now - previous,
+            t,
+            moving,
+            distance: m.targetDistance,
+            drawCalls: m.renderer.info.render.calls,
+            triangles: m.renderer.info.render.triangles,
+            centerElevationLevel,
+            centerBuildingFade,
+            matchedSamples,
+            feedbackSamples,
+            meanMissingLevels: matchedSamples ? meanMissingLevels : null,
+          })
+        }
         previous = now
       }
       const uploads = window.earthUploadTrace
@@ -251,16 +342,32 @@ async function main() {
       if (uploads) m.removeEventListener("render", startFrame)
       return {
         renderer,
+        shots,
         frames,
         trace,
         ...(uploads ? { uploads } : {}),
         profile: m.earth.performance.snapshot(),
       }
-    }, routes[route])
+    }, { views, city, shotTimes: capture ? stops.map(([t]) => t) : [] })
+    if (capture) {
+      assert.equal(run.shots.length, stops.length, "missed a descent stop")
+      for (const [i, shot] of run.shots.entries()) {
+        const bytes = Buffer.from(shot.png, "base64")
+        assert.ok(bytes.length > 0 && shot.t - stops[i][0] < .17, "missing or late descent capture")
+        shot.file = "arrival" + i + ".png"
+        await fs.writeFile(path.join(out, shot.file), bytes)
+        delete shot.png
+      }
+    } else delete run.shots
     await p.screenshot({ path: path.join(out, "orbit.jpg") })
     const frames = summary(run.frames.filter(f => f.moving).map(f => f.ms))
+    const arrivals = route.endsWith("descent") ? stops.map(([t]) => arrivalDetail(run.frames, t)) : undefined
+    const centerReady = hold && run.frames.find(frame => frame.centerBuildingFade >= .9)
+    const centerWaitMs = hold ? (centerReady ? Math.round(1000 * Math.max(0, centerReady.t - views[2][0])) : null) : undefined
     const result = {
       engine,
+      centerWaitMs,
+      arrivals,
       route,
       movingIntervalsMs: frames,
       network: net,
@@ -281,9 +388,26 @@ async function main() {
       await recording.delete()
     }
     console.log(
-      JSON.stringify({ renderer: run.renderer, frames, net, errors }, null, 2),
+      JSON.stringify({ renderer: run.renderer, frames, arrivals, centerWaitMs, net, errors }, null, 2),
     )
     assert.deepEqual(errors, [])
+    assert.ok(run.frames.some(f => f.drawCalls > 0 && f.triangles > 0), "Missing renderer statistics")
+    for (const totals of Object.values(net)) {
+      assert.ok(totals.canceled <= totals.failed)
+      assert.ok(Number.isFinite(totals.canceledBodyBytes) && totals.canceledBodyBytes >= 0)
+    }
+    if (hold) assert.ok(centerReady, "The central building tile never reached 90% opacity")
+    else if (city)
+      assert.ok(run.frames.some(f => f.centerBuildingFade > 0), "No central buildings during either descent")
+    if (arrivals) {
+      for (const { t, meanMissingLevels } of arrivals) {
+        assert.ok(Number.isFinite(meanMissingLevels), "Missing imagery statistics at " + t + " s")
+        assert.ok(
+          run.frames.some(f => Math.abs(f.t - t) < 0.3 && f.distance < routes[route][2][4] * 1.12 && f.matchedSamples && Number.isFinite(f.centerElevationLevel)),
+          "No terrain samples at the bottom of the descent near " + t + " s",
+        )
+      }
+    }
   } finally {
     if (b) await b.close()
     else await context?.close()

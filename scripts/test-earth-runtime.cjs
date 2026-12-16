@@ -116,7 +116,7 @@ test("indexed elevations use the finest local mesh and invalidate affected build
     far = tile(2, 2, 2, 120)
   update(coarse)
   const first = rev(1, 6),
-    distant = rev(10, 10),
+    beforeExit = rev(10, 10),
     adjacent = rev(4, 6),
     wrapped = rev(15, 6)
   assert.equal(sample(-140), 10)
@@ -130,7 +130,8 @@ test("indexed elevations use the finest local mesh and invalidate affected build
     [rev(15, 6), wrapped],
   ])
     assert.notEqual(a, b)
-  assert.equal(rev(10, 10), distant)
+  const distant = rev(10, 10)
+  assert.notEqual(distant, beforeExit)
   const next = rev(1, 6)
   update(local, far)
   assert.equal(rev(1, 6), next)
@@ -141,6 +142,10 @@ test("indexed elevations use the finest local mesh and invalidate affected build
   // A historical finer tile must not lift foundations above the mesh currently drawn.
   update(coarse)
   assert.equal(sample(-140), 10)
+  const beforeFallback = rev(1, 6)
+  update()
+  assert.equal(sample(-140), 75)
+  assert.notEqual(rev(1, 6), beforeFallback)
   update(local)
   assert.equal(sample(-140), 75)
   const geometry = local.objects[0].geometry
@@ -161,9 +166,32 @@ test("indexed elevations use the finest local mesh and invalidate affected build
   update(far)
   assert.equal(sample(-140), 10)
   assert.notEqual(rev(1, 6), beforeDisposal)
+  const key = { level: 4, column: 1, row: 6 }
+  const beforeDetail = rev(1, 6)
+  const nw = tile(6, 4, 24, 50), se = tile(6, 7, 27, 75)
+  update(nw, se)
+  const afterDetail = rev(1, 6)
+  const unchanged = rev(10, 10)
+  // Include the eastern and southern edges, which can be sampled from either side.
+  assert.equal(e.terrainHeight.dirtyCells(key, beforeDetail), 0x8033)
+  nw.objects[0].geometry.attributes.position.needsUpdate = true
+  update(nw, se)
+  assert.equal(rev(10, 10), unchanged)
+  assert.equal(e.terrainHeight.dirtyCells(key, afterDetail), 0x33)
+  assert.equal(e.terrainHeight.dirtyCells(key, beforeDetail), 0xffff)
   e.elevationProvider.clearCache()
+  assert.equal(e.terrainHeight.dirtyCells(key, afterDetail), 0xffff)
   assert.equal(sample(-140), 0)
   assert.equal(sample(Infinity), 0)
+  // Rebuild the scale range after clearing, then drop its last offscreen level.
+  const edge = tile(16, 65535, 32768, 140)
+  update(edge)
+  assert.equal(e.terrainHeight.atMercator(0, 0.5), 140)
+  update()
+  assert.equal(e.terrainHeight.atMercator(0, 0.5), 140)
+  edge.disposed = true
+  update()
+  assert.equal(e.terrainHeight.atMercator(0, 0.5), 0)
 })
 
 test("camera restores its requested offshore altitude after a coarse collision estimate refines", () => {
@@ -458,4 +486,36 @@ test("only visible photo triangles that write the terrain mask hide displayed el
   opacity.value = 1
   clip.value = 30
   assert.equal(mask(ground), false)
+})
+
+test("star lookup wraps across the meridian and retains the brightest coincident star", () => {
+  const { rasterize } = require("./lib/earth-source.cjs").load("star-atlas")
+  const records = new ArrayBuffer(16)
+  const data = new DataView(records)
+  for (const i of [0, 8]) {
+    data.setUint16(i, 0, true)
+    data.setUint16(i + 2, 32768, true)
+    data.setUint8(i + 7, i === 0 ? 255 : 64)
+  }
+  const atlas = rasterize(records)
+  const left = 256 * 1024 * 4
+  const right = left + 1023 * 4
+  assert.equal(atlas.length, 2 * 1024 * 1024)
+  for (const offset of [left, right]) {
+    assert.equal(atlas[offset + 2] & 31, 31)
+    assert.equal(atlas[offset + 1], 88)
+  }
+  assert.equal(atlas[left], 88)
+  assert.equal(atlas[right], 168)
+})
+
+test("the browser probe catches an unlinked shader even when Chromium only warns", () => {
+  const page = new (require("node:events").EventEmitter)()
+  const errors = require("./lib/earth-browser.cjs").browserErrors(page)
+  const warning = text => page.emit("console", { type: () => "warning", text: () => text })
+  const message = "WebGL: INVALID_OPERATION: useProgram: program not valid"
+  warning("WebGL: GPU stall due to ReadPixels")
+  warning(message)
+  warning(message)
+  assert.deepEqual(errors, [message])
 })

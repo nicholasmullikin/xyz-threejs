@@ -1,0 +1,21 @@
+--- a/@xyzmaps/harp-earth/src/atmosphere.js
++++ b/@xyzmaps/harp-earth/src/atmosphere.js
+@@ -337,6 +337,18 @@
+  #endif
+  float starPixel=max(1.e-6,max(length(dFdx(dir)),length(dFdy(dir))));
+  if(!hitsSurface){
++  // Integrate a thin nightglow shell along rays skimming the planet.
++  float t=-dot(cameraKm,dir);
++  vec3 tangent=cameraKm+t*dir;
++  float h=length(tangent)-planetRadius;
++  float widthKm=starPixel*max(0.,t);
++  if(t>0. && h<110. && length(cameraKm)>atmosphereRadius){
++   float dark=1.-smoothstep(-.36,-.15,dot(tangent,sunDirection)/planetRadius);
++   float outer=sqrt(max(0.,86.-h)),inner=sqrt(max(0.,72.-h));
++   float chord=(outer-inner)*.26726124;
++   float visibility=smoothstep(-24.,85.,h)*smoothstep(100.,160.,length(cameraKm)-planetRadius);
++   color+=vec3(.007,.002,.00085)*chord*dark*visibility*min(1.,18./max(widthKm,.01));
++  }
+   float angle=atan(length(cross(dir,sunDirection)),dot(dir,sunDirection));
+   float disc=1.-smoothstep(sunRadius*.978,sunRadius*1.022,angle);
+   vec2 uv=vec2(fract(atan(dir.y,dir.x)/6.2831853+.5+siderealTurns),asin(clamp(dir.z,-1.,1.))/3.14159265+.5);

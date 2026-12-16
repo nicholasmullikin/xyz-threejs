@@ -1,10 +1,11 @@
 // Longitude is periodic. Across the antimeridian, adjacent screen pixels at
 // U=0.999 and 0.001 span 0.002 of the panorama, not an entire mip chain.
-const glsl = `
+const sampler = (projection) => `
 vec4 samplePanorama(sampler2D image,vec2 uv){
  #if __VERSION__ >= 300 || defined(GL_EXT_shader_texture_lod)
  vec2 dx=dFdx(uv),dy=dFdy(uv);
  dx.x-=floor(dx.x+.5);dy.x-=floor(dy.x+.5);
+ ${projection}
  return texture2DGradEXT(image,uv,dx,dy);
  #else
  // Both lookups execute in the same quad. The alternate coordinates put
@@ -15,4 +16,10 @@ vec4 samplePanorama(sampler2D image,vec2 uv){
  return abs(fract(uv.x)-.5)>.45?b:a;
  #endif
 }`;
-module.exports = { glsl };
+// At a pole, longitude spans many texels in one pixel. Scale its gradient
+// by the local parallel radius so the isotropic mip preserves latitude detail.
+const cloudGLSL = sampler(`
+ float poleDistance=min(uv.y,1.-uv.y);
+ float scale=mix(3.14159265*poleDistance,1.,smoothstep(.08,.17,poleDistance));
+ dx.x*=scale;dy.x*=scale;`);
+module.exports = { glsl: sampler(""), cloudGLSL };

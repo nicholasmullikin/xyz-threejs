@@ -17,6 +17,9 @@ async function main() {
     process.env.EARTH_PREVIEW_URL || "http://127.0.0.1:8014",
   )
   url.searchParams.set("mapbox_token", await mapboxToken())
+  // Enter the interactive viewer directly so the opening flight cannot override the test.
+  url.searchParams.set("view", "40.74,-73.98,0,24000,58,35")
+  url.searchParams.set("sun", "9.45")
   for (const name of ["chromium", "firefox"]) {
     const b =
       name === "chromium"

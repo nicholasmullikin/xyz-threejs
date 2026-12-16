@@ -1,0 +1,63 @@
+--- a/@xyzmaps/harp-earth/src/atmosphere.js
++++ b/@xyzmaps/harp-earth/src/atmosphere.js
+@@ -141,7 +141,7 @@
+ // Both the resident globe and the streamed terrain use the same night exposure.
+ // The reference composite encodes display brightness, including saturated city cores.
+ float cityExposure(float value){return value/(1.+.75*value);}
+-vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetres,float regional,float incidence){
++vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetres,float regional,float incidence,float photoWeight){
+  float footprint=pow(max(0.,signal-.032),1.85);
+  vec3 spill=albedo*vec3(.055,.046,.040)*footprint;
+  spill+=regional*albedo*vec3(.11,.09,.065)*footprint*(.12+.88*smoothstep(6.,110.,pixelMetres));
+@@ -161,6 +161,11 @@
+  station*=mix(.24,1.,1.-smoothstep(.64,.99,incidence));
+  vec3 gain=mix(vec3(1.),mix(vec3(1.673,1.414,1.304),vec3(2.449,2.828,3.317),smoothstep(.22,.54,signal)),station);
+  city*=gain*gain;
++ // Suppress broad spill over dark and strongly colored surfaces.
++ float shade=photoWeight*smoothstep(24.,68.,heightKm)*(1.-smoothstep(145.,260.,heightKm))*surfaceDetail;
++ float neutral=1.-smoothstep(.01,.085,max(albedo.g,albedo.b)-albedo.r);
++ float centers=surfaceTone*surfaceTone*neutral;
++ city*=mix(vec3(1.),vec3(.17,.19,.25)+surfaceTone*.39+centers*vec3(1.32,1.30,1.42),shade);
+  // Saturated composites already cover entire districts. Reserve headroom
+  // for resolved streets, returning smoothly to normal orbital exposure.
+  float district=regional*smoothstep(30.,110.,heightKm)*(1.-smoothstep(180.,460.,heightKm));
+@@ -322,7 +327,7 @@
+    signal=refineCitySignal(uv,up.z,signal);
+    #endif
+    lit+=citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
+-        1000.*max(length(dFdx(point)),length(dFdy(point))),fallbackRegionalNight,-dot(dir,up))*night*fallbackLightStrength;
++        1000.*max(length(dFdx(point)),length(dFdy(point))),fallbackRegionalNight,-dot(dir,up),0.)*night*fallbackLightStrength;
+    #ifdef EARTH_LOCAL_LIGHTS
+    if(fallbackRoadUv.z>0. && abs(up.z)<.99627208){
+     // Approximate the missing terrain by the city's elevation to avoid road parallax.
+--- a/@xyzmaps/harp-earth/src/terrain-shaders.js
++++ b/@xyzmaps/harp-earth/src/terrain-shaders.js
+@@ -331,7 +331,12 @@
+  if(night>0.){
+   signal=citySignal(surface);
+   float pixelMetres=1000.*max(length(dFdx(worldKm)),length(dFdy(worldKm)));
+-  lit+=night*citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight,dot(radial,-delta)/max(distance,.00001));
++  // A global overview is too coarse to infer illuminated blocks.
++  float photoWeight=0.;
++  #ifndef EARTH_ORBITAL
++  photoWeight=1.-mix(fromBase,toBase,blend);
++  #endif
++  lit+=night*citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight,dot(radial,-delta)/max(distance,.00001),photoWeight);
+  }
+  #ifdef EARTH_STYLIZED_ROADS
+  addRoadLights(lit,tileUv*roadUv.xy+roadUv.zw,signal,night,max(0.,length(cameraKm)-planetRadius),regionalNight,distance);
+--- a/@xyzmaps/harp-earth/src/night-emission.js
++++ b/@xyzmaps/harp-earth/src/night-emission.js
+@@ -54,8 +54,10 @@
+    // WebGL 1 uses unmipped road masks. A biased sample would cancel the entire line.
+    float average=road*.5;
+    #endif
+-   float contrast=road-average;
+-   lit=max(vec3(0.),lit+vec3(1.,.66,.37)*(.27*signal*signal*contrast*night*district*edge));
++   float contrast=max(0.,road-.65*average);
++   float center=smoothstep(.004,.042,lit.r);
++   vec3 line=contrast*vec3(.19,.08,.025)+contrast*contrast*mix(vec3(.42,.21,.08),vec3(4.,2.9,2.1),center);
++   lit+=line*(signal*signal*night*district*edge);
+   }
+  }
+ }

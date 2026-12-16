@@ -23,7 +23,7 @@ async function main() {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   })
   try {
-    for (const mode of ["live", "partial", "local"]) {
+    for (const mode of ["live", "partial", "local", "regional"]) {
       const page = await browser.newPage({
         viewport: { width: 800, height: 540 },
       })
@@ -34,7 +34,8 @@ async function main() {
         await page.route("**/GoogleMapsCompatible_Level8/8/101/44.png", route =>
           route.abort(),
         )
-      if (mode === "local") url.searchParams.set("nightImagery", "local")
+      if (mode === "local" || mode === "regional") url.searchParams.set("nightImagery", mode)
+      const active = mode === "live" || mode === "regional"
       await page.goto(url.href, { waitUntil: "domcontentloaded" })
       await page.waitForFunction(
         () =>
@@ -45,7 +46,7 @@ async function main() {
         page.evaluate(
           () => window.probe.map.earth.environment.status.nightPilot,
         )
-      if (mode === "live")
+      if (active)
         await page.waitForFunction(
           () =>
             window.probe.map.earth.environment.status.nightPilot?.blend === 1,
@@ -56,14 +57,14 @@ async function main() {
             window.probe.map.earth.environment.status.nightPilot?.failures > 0,
         )
       const state = await stats()
-      assert.equal(state.requests, { live: 4, partial: 2, local: 0 }[mode])
-      assert.equal(state.blend, mode === "live" ? 1 : 0)
+      assert.equal(state.requests, { live: 4, partial: 2, local: 0, regional: 16 }[mode])
+      assert.equal(state.blend, active ? 1 : 0)
       await page.waitForTimeout(3000)
       await page.screenshot({
         path: path.join(out, mode + ".png"),
         timeout: 90000,
       })
-      if (mode === "live") {
+      if (active) {
         for (const hour of [12.4, 0.4]) {
           await page.evaluate(h => window.probe.map.earth.setSunHour(h), hour)
           await page.waitForFunction(
@@ -92,7 +93,7 @@ async function main() {
             expected,
           )
         }
-        assert.equal((await stats()).requests, 4)
+        assert.equal((await stats()).requests, state.requests)
       }
       assert.deepEqual(errors, [])
       console.log(mode, state)

@@ -20,6 +20,12 @@ const routes = [
     to: [26, -59, 0, 19000000, 4, 8],
   },
   {
+    // Move just a few metres per frame through the aerial atlas cutoff.
+    name: "haze",
+    from: [33.65, -119.84, 0, 112600, 74, 320],
+    to: [33.65, -119.84, 0, 112920, 74, 320],
+  },
+  {
     name: "terrain",
     from: [46.85, -121.76, 2300, 14000, 83, 335],
     to: [46.85, -121.76, 2300, 10500, 84, 353],
@@ -38,6 +44,11 @@ const routes = [
     name: "buildings",
     from: [40.751, -73.986, 20, 1600, 60, 19],
     to: [40.752, -73.984, 20, 1050, 65, 34],
+  },
+  {
+    name: "canopy",
+    from: [40.779, -73.969, 30, 440, 48, 0],
+    to: [40.7792, -73.969, 30, 390, 54, 7],
   },
 ]
 
@@ -63,6 +74,7 @@ function readRenderedFrame({ fullSize, pose }) {
           .drawImage(source, 0, 0, canvas.width, canvas.height)
         const sample = canvas.toDataURL("image/png").split(",")[1]
         resolve({
+          altitude: map.camera.position.length() - 6378137,
           sample,
           image: fullSize
             ? source.toDataURL("image/png").split(",")[1]
@@ -124,7 +136,7 @@ function difference(a, b) {
 }
 
 async function capture(page, fullSize = false, pose) {
-  const { sample, image } = await page.evaluate(readRenderedFrame, {
+  const { sample, image, altitude } = await page.evaluate(readRenderedFrame, {
     fullSize,
     pose,
   })
@@ -132,7 +144,28 @@ async function capture(page, fullSize = false, pose) {
     .removeAlpha()
     .raw()
     .toBuffer()
-  return { png: image && Buffer.from(image, "base64"), pixels }
+  return { altitude, png: image && Buffer.from(image, "base64"), pixels }
+}
+
+// Downsampling hides subpixel aliasing. Sample the same small turn at native resolution
+// and track large second differences separately from steady changes during the pan.
+async function slowTurn(page, from) {
+  const pose = [...from], turns = []
+  let older, previous
+  for (let step = 10; step >= 0; step--) {
+    pose[5] = from[5] + step * 0.012
+    const { png } = await capture(page, true, pose)
+    const pixels = await sharp(png).extractChannel("green").raw().toBuffer()
+    if (older) {
+      let large = 0
+      for (let i = 0; i < pixels.length; i++)
+        if (Math.abs(pixels[i] - 2 * previous[i] + older[i]) > 40) large++
+      turns.push(large / pixels.length)
+    }
+    older = previous
+    previous = pixels
+  }
+  return turns.sort((a, b) => a - b)[Math.floor(turns.length / 2)]
 }
 
 async function runRoute(page, route, out) {
@@ -144,10 +177,17 @@ async function runRoute(page, route, out) {
       earth.setMode(name === "terrain" ? "c" : "a")
       earth.environment.setClouds(name === "clouds")
       earth.buildings.setEnabled(true)
+      earth.canopy.setEnabled(name === "canopy")
     },
     { name, lon: from[1] },
   )
   await capture(page, false, from)
+  if (name === "canopy") {
+    await page.waitForFunction(() => {
+      const { patches, instances, pending } = window.probe.map.earth.canopy.stats
+      return patches === 9 && instances > 1000 && !pending
+    }, null, { timeout: 60000 })
+  }
   if (name === "buildings") {
     await page.waitForFunction(
       () => window.probe.map.earth.buildings.stats.buildings > 50,
@@ -172,7 +212,7 @@ async function runRoute(page, route, out) {
     const t = i <= half ? i / half : (2 * half - i) / half
     const pose = from.map((x, j) => x + t * (to[j] - x))
     const keep = i === 0 || i === half || i === half * 2
-    const { png, pixels } = await capture(page, keep, pose)
+    const { altitude, png, pixels } = await capture(page, keep, pose)
     const stats = summarize(pixels)
     if (stats.range < 9 || stats.bright < 0.02)
       failures.push(`blank or near-uniform frame ${i}`)
@@ -186,12 +226,18 @@ async function runRoute(page, route, out) {
     }
     if (i === 0) first = pixels
     if (i === half) endpoint = pixels
-    frames.push({ i, ...stats, change })
+    frames.push({ i, altitude, ...stats, change })
     previous = pixels
   }
   const outbound = difference(first, endpoint).mean
   const returned = difference(first, previous).mean
-  if (outbound < 1)
+  if (name === "haze") {
+    const crossings = frames.filter((f, i) => i &&
+      (f.altitude < 32000) !== (frames[i - 1].altitude < 32000))
+    if (crossings.length !== 2) failures.push("missed the 32 km haze transition")
+    if (crossings.some(f => f.change.mean > 0.9))
+      failures.push("atmospheric brightness jumped across 32 km")
+  } else if (outbound < 1)
     failures.push("camera motion produced indistinguishable endpoints")
   if (name === "orbit" && (frames[0].dark < 0.1 || frames[0].bright < 0.1))
     failures.push("globe or surrounding sky missing")
@@ -229,12 +275,19 @@ async function runRoute(page, route, out) {
     if (regionLuma(104, 3) - regionLuma(3, 70) < 15)
       failures.push("coast lost land/ocean separation")
   }
+  const facadeFlicker = name === "buildings" ? await slowTurn(page, from) : undefined
+  if (facadeFlicker > 0.03)
+    failures.push("large pixel fluctuations during slow building turn")
+  const canopyFlicker = name === "canopy" ? await slowTurn(page, from) : undefined
+  if (canopyFlicker > 0.001)
+    failures.push("large pixel fluctuations during slow canopy turn")
   let layerDifference
-  if (name === "clouds" || name === "buildings") {
+  if (name === "clouds" || name === "buildings" || name === "canopy") {
     // Compare the same camera with the tested layer removed. Counts alone cannot prove it drew.
     await page.evaluate(name => {
       const earth = window.probe.map.earth
       if (name === "clouds") earth.environment.setClouds(false)
+      else if (name === "canopy") earth.canopy.setEnabled(false)
       else earth.buildings.setEnabled(false)
     }, name)
     await capture(page)
@@ -244,7 +297,7 @@ async function runRoute(page, route, out) {
     if (layerDifference < 0.5)
       failures.push(`${name} toggle had no visible effect`)
   }
-  return { name, outbound, returned, layerDifference, frames, images, failures }
+  return { name, outbound, returned, layerDifference, facadeFlicker, canopyFlicker, frames, images, failures }
 }
 
 async function main() {
@@ -273,6 +326,7 @@ async function main() {
     const errors = browserErrors(page)
     const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
     url.searchParams.set("mapbox_token", await mapboxToken())
+    url.searchParams.set("view", routes[0].from.join(","))
     await page.goto(url.href, { waitUntil: "domcontentloaded" })
     await page.waitForFunction(
       () =>
@@ -334,6 +388,8 @@ async function main() {
         motion: r.outbound,
         returnDifference: r.returned,
         layerDifference: r.layerDifference,
+        facadeFlicker: r.facadeFlicker,
+        canopyFlicker: r.canopyFlicker,
       })
     const failures = results.flatMap(r => r.failures.map(f => r.name + " " + f))
     if (errors.length || failures.length)

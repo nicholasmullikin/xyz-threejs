@@ -1,0 +1,22 @@
+--- a/@xyzmaps/harp-earth/src/night-emission.js
++++ b/@xyzmaps/harp-earth/src/night-emission.js
+@@ -39,18 +39,7 @@
+     float weight=nightRegionWeight(tile)*nightPilotBlend*fade;
+     if(nightRegionOverlap.z>0.)
+      weight*=mix(1.,nightRegionWeight(nightRegionUv(mercator,nightRegionOverlap.xy)),nightRegionOverlap.z);
+-    vec2 coord=vec2(tile.x*.25,1.-tile.y*.125);
+-    #if __VERSION__ >= 300
+-    // Integrate the projected pixel along both axes, keeping the same mip for every tap.
+-    vec2 dx=dFdx(coord),dy=dFdy(coord);
+-    if(weight<=0.)return base;
+-    vec2 a=.47*(dx+dy),b=.47*(dx-dy);
+-    dx*=1.28;dy*=1.28;
+-    float fine=.25*(textureGrad(nightDetailMap,coord+a,dx,dy).r+textureGrad(nightDetailMap,coord-a,dx,dy).r+
+-                    textureGrad(nightDetailMap,coord+b,dx,dy).r+textureGrad(nightDetailMap,coord-b,dx,dy).r);
+-    #else
+-    float fine=texture2D(nightDetailMap,coord,.9).r;
+-    #endif
++    float fine=texture2D(nightDetailMap,vec2(tile.x*.25,1.-tile.y*.125),.9).r;
+     return mix(base,cityExposure(pow(fine,.395)),weight);
+    }
+    vec2 tile=mercator*256.-vec2(43.,101.);

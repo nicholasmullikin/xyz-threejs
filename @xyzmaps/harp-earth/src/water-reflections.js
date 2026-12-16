@@ -113,6 +113,7 @@ function cloudProbe(THREE, map, sky, env) {
         uniforms: { ...sky.uniforms, ...env.uniforms, ...uniforms, origin, bounds },
         depthTest: false,
         depthWrite: false,
+        extensions: { derivatives: true, shaderTextureLOD: true },
         defines: { ATMOSPHERE_STEPS: 8, EARTH_REGIONAL_CLOUDS: 0 },
         vertexShader:
             "varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}",
@@ -120,6 +121,7 @@ function cloudProbe(THREE, map, sky, env) {
 uniform vec3 origin,waterEast,waterNorth,waterUp;uniform vec2 bounds;
 const float cloudCameraAltitude=0.;
 ${require("./atmosphere").glsl}
+#define EARTH_LOCAL_LIGHTS
 ${require("./environment").glsl}
 ${require("./cloud-model").densityGLSL}
 ${require("./cloud-lighting").glsl}
@@ -155,6 +157,8 @@ void main(){
         lastTime = -Infinity,
         preset,
         weather,
+        previousLights,
+        previousLightStep,
         noise;
     const sun = new THREE.Vector3(),
         scratch = new THREE.Vector3();
@@ -164,6 +168,8 @@ void main(){
             return;
         }
         const kind = env.uniforms.cloudPreset.value;
+        const lights = require("./cloud-lighting").lightSource(env.uniforms);
+        const lightStep = require("./cloud-lighting").lightStep(env.uniforms);
         const p = map.worldTarget;
         if (
             uniforms.waterCloudReady.value &&
@@ -171,11 +177,13 @@ void main(){
             origin.value.distanceToSquared(scratch.copy(p).multiplyScalar(0.001)) < 0.16 &&
             sun.dot(sky.uniforms.sunDirection.value) > 0.99998 &&
             preset === kind &&
+            previousLights === lights &&
+            previousLightStep === lightStep &&
             weather === env.uniforms.cloudMap.value &&
             noise === env.uniforms.cloudNoise.value
         )
             return;
-        if (uniforms.waterCloudReady.value && now - last < 180) return;
+        if (uniforms.waterCloudReady.value && previousLights === lights && now - last < 180) return;
         if (!target) {
             target = new THREE.WebGLRenderTarget(128, 32, {
                 depthBuffer: false,
@@ -204,6 +212,8 @@ void main(){
         uniforms.waterCloudReady.value = 1;
         sun.copy(sky.uniforms.sunDirection.value);
         preset = kind;
+        previousLights = lights;
+        previousLightStep = lightStep;
         weather = env.uniforms.cloudMap.value;
         noise = env.uniforms.cloudNoise.value;
         last = now;

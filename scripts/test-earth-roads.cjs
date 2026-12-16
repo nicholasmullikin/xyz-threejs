@@ -23,37 +23,88 @@ test("road raster keeps major mapped roads and rejects tunnels, unlit and paths"
   assert.equal(roadStrength({ class: "primary", brunnel: "bridge" }), 0)
   const { mask, features } = rasterRoads(await fixture())
   assert.equal(features, 1); assert.ok(mask.subarray(31*256,34*256).some(Boolean))
+  // The line at 512/4096 is exactly between the centers of rows 31 and 32.
+  assert.ok(mask[31*256 + 128] > 0)
+  assert.equal(mask[31*256 + 128], mask[32*256 + 128])
   assert.equal(mask.subarray(63*256,66*256).some(Boolean), false)
   assert.equal(mask.subarray(127*256,130*256).some(Boolean), false)
   assert.equal(mask.subarray(191*256,194*256).some(Boolean), false)
 })
-test("optional roads load only at night and dispose their bounded mask", async () => {
+test("optional roads load only at night and dispose their bounded mask", async t => {
+  let now=100
+  t.mock.method(performance,"now",()=>now)
   const THREE = sourceRequire("three"), { createRoads } = load("roads.js")
   const previous = { Worker: global.Worker, fetch: global.fetch, document: global.document }
   let calls=0, terminated=0
   global.document = { hidden: false, baseURI: "https://example.test/harp/earth.html" }
   global.Worker = class {
-    postMessage({ id }) { queueMicrotask(() => this.onmessage({ data: { id, mask: new Uint8Array(256*256).fill(3), features: 1 } })) }
+    postMessage({ id }) { queueMicrotask(() => this.onmessage({ data: { id, mask: new Uint8Array(256*256).fill(id<=9?3:7), features: 1 } })) }
     terminate() { terminated++ }
   }
   global.fetch = async url => { calls++; return url.endsWith("/planet") ? { ok:true, json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}) } : { ok:true, arrayBuffer:async()=>new ArrayBuffer(1) } }
   try {
-    const map={ target:{latitude:0,longitude:0},camera:{position:new THREE.Vector3(6378137+2000,0,0)},renderer:{capabilities:{maxTextures:16,isWebGL2:false}},update(){} }
-    const sky={uniforms:{sunDirection:{value:new THREE.Vector3(1,0,0)}}}, env={uniforms:{lightsEnabled:{value:1}}}
+    const map={ target:{latitude:0,longitude:0},camera:{position:new THREE.Vector3(6378137+2000,0,0)},renderer:{capabilities:{maxTextures:16,isWebGL2:false,maxTextureSize:2048}},update(){} }
+    const sky={uniforms:{sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null},fallbackRoadUv:{value:new THREE.Vector4()},fallbackRoadHeight:{value:0}}}, env={uniforms:{lightsEnabled:{value:1}}}
     const roads=createRoads(THREE,map,sky,env)
     roads.update("a"); assert.equal(calls,0)
     roads.setEnabled(true); roads.update("a"); assert.equal(calls,0)
     const material={defines:{EARTH_DETAIL_SLOTS:4},userData:{},uniforms:{roadAtlas:{value:null},roadUv:{value:new THREE.Vector4()}}}
     roads.bind(material,{level:14,column:8192,row:8192})
-    sky.uniforms.sunDirection.value.x=-1; roads.update("a")
+    map.target.altitude=330; sky.uniforms.sunDirection.value.x=-1; roads.update("a")
+    assert.equal(sky.uniforms.fallbackRoadHeight.value,.33)
     for(let i=0;i<40 && !roads.stats.active;i++) await new Promise(resolve=>setTimeout(resolve,0))
     assert.equal(roads.stats.active,true); assert.equal(roads.stats.requests,9); assert.equal(roads.stats.cache,9)
+    assert.equal(sky.uniforms.roadAtlas.value,material.uniforms.roadAtlas.value)
+    assert.equal(material.uniforms.roadFade,sky.uniforms.roadFade)
+    roads.update("a")
+    assert.equal(material.uniforms.roadFade.value,0)
+    now+=200
+    roads.update("a")
+    assert.ok(material.uniforms.roadFade.value>0 && material.uniforms.roadFade.value<.15)
+    for(let i=0;i<8;i++){now+=50; roads.update("a")}
+    assert.equal(material.uniforms.roadFade.value,1)
+    const uv=sky.uniforms.fallbackRoadUv.value
+    assert.ok(uv.z>0 && uv.w>0)
+    assert.ok(Math.abs((.5-uv.x)*uv.z+.5-material.uniforms.roadUv.value.z)<1e-6)
+    assert.ok(Math.abs((.5-uv.y)*uv.w+.5-material.uniforms.roadUv.value.w-material.uniforms.roadUv.value.y)<1e-6)
     assert.equal(calls,10, "one shared metadata request plus nine tiles")
     assert.equal(material.defines.EARTH_STYLIZED_ROADS,1, "visible materials bind when the atlas arrives"); assert.equal(material.defines.EARTH_DETAIL_SLOTS,3)
     roads.bind(material,{level:14,column:8192,row:8192},4)
     assert.equal(material.defines.EARTH_DETAIL_SLOTS,4, "spare sampler retains all imagery slots")
+    // Move to the coarser mask and reverse before the blend has finished.
+    const original=material.uniforms.roadAtlas.value
+    let released=false
+    original.addEventListener("dispose",()=>{released=true})
+    map.camera.position.x=6378137+7000
+    roads.update("a")
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(roads.stats.uploads,2)
+    assert.equal(released,true)
+    const image=material.uniforms.roadAtlas.value.image
+    assert.deepEqual([image.width,image.height],[768,1536])
+    assert.equal(image.data[0],7)
+    assert.equal(image.data[768*768],3)
+    assert.equal(material.uniforms.previousRoadUv,sky.uniforms.previousRoadUv)
+    const old=material.uniforms.previousRoadUv.value
+    assert.deepEqual(old.toArray(),[2,2,-1/3,-1/3])
+    assert.deepEqual(material.uniforms.roadScale.value.toArray(),[1,.5,1,.5])
+    assert.equal(material.uniforms.roadFade.value,0)
+    map.camera.position.x=6378137+2000
+    roads.update("a")
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(roads.stats.uploads,2)
+    for(let i=0;i<10;i++){now+=50; roads.update("a")}
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.equal(roads.stats.uploads,3)
+    assert.equal(calls,19,"reversal reuses cached fine tiles")
+    const reverse=material.uniforms.roadAtlas.value.image
+    assert.equal(reverse.height,1536)
+    assert.equal(reverse.data[768*768],7)
     roads.setEnabled(false); roads.bind(material,{level:14,column:8192,row:8192})
     assert.equal(material.defines.EARTH_STYLIZED_ROADS,undefined); assert.equal(material.defines.EARTH_DETAIL_SLOTS,4)
+    assert.equal(sky.uniforms.roadAtlas.value,null)
+    assert.equal(material.uniforms.roadFade.value,0)
+    assert.equal(uv.z,0)
     assert.equal(roads.stats.cache,0); assert.equal(terminated,1); roads.dispose()
   } finally { for(const [k,v] of Object.entries(previous)) if(v===undefined)delete global[k]; else global[k]=v }
 })
@@ -139,4 +190,45 @@ test("night atlas includes every sampled edge across the date line within its ti
       assert.ok(wrapped>=v.x && wrapped<v.x+v.width && y>=v.y && y<v.y+v.height)
     }
   }
+})
+
+test("city roads keep the local mask aligned across the date line within the texture limit", async t => {
+  const THREE=sourceRequire("three"), {createRoads}=load("roads.js")
+  const plan={z:11,x:-2,y:1022,width:5,height:4}
+  t.mock.method(load("night-view.js"),"nightView",()=>()=>plan)
+  t.mock.method(load("regional-light-mesh.js"),"regionalLightMesh",()=>({select(){},accept(){},update(){},clear(){}}))
+  const previous={Worker:global.Worker,document:global.document,fetch:global.fetch}
+  let roads
+  t.after(()=>{ try { roads?.dispose() } finally { Object.assign(global,previous) } })
+  global.document={hidden:false,baseURI:"https://example.test/harp/earth.html"}
+  global.Worker=class {
+    postMessage({id,tile}) {
+      const mask=new Uint8Array(256*256).fill(tile.z===11?33:tile.x===0?99:77)
+      queueMicrotask(()=>this.onmessage({data:{id,mask,features:1}}))
+    }
+    terminate(){}
+  }
+  global.fetch=async()=>({ok:true,json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}),arrayBuffer:async()=>new ArrayBuffer(1)})
+  const map={target:{latitude:0,longitude:179.999},targetDistance:2000,camera:{position:new THREE.Vector3(-6378637,0,0)},
+    renderer:{capabilities:{maxTextures:16,isWebGL2:true,maxTextureSize:2048}},update(){}}
+  const uniforms={sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null},fallbackRoadUv:{value:new THREE.Vector4()}}
+  roads=createRoads(THREE,map,{uniforms},{uniforms:{lightsEnabled:{value:1},regionalNight:{value:0}}},()=>0)
+  roads.setEnabled(true)
+  roads.update("a")
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(roads.stats.requests,29)
+  const image=uniforms.roadAtlas.value.image
+  assert.deepEqual([image.width,image.height],[1280,1792])
+  assert.equal(image.data[0],33)
+  assert.equal(image.data[5*256*1280+256],77)
+  assert.equal(image.data[5*256*1280+512],99)
+  assert.deepEqual(uniforms.nearRoadScale.value.toArray(),[.6,3/7,4/7])
+  const uv=uniforms.nearRoadUv.value
+  assert.ok(Math.abs(.4*uv.x+uv.z-2/3)<1e-6)
+  assert.ok(Math.abs(.5*uv.y+uv.w-1/3)<1e-6)
+  plan.height=6
+  roads.update("a")
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(uniforms.roadAtlas.value.image.height,1536)
+  assert.equal(uniforms.nearRoadScale.value.x,0)
 })

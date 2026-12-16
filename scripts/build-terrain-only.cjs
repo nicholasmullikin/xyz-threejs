@@ -1,10 +1,11 @@
 // Build the example and decoder separately so neither can accidentally use the Earth runtime.
 const fs = require("node:fs"), path = require("node:path")
-const { common, req } = require("./map-webpack.cjs")
+const { common, req, withoutLabels } = require("./map-webpack.cjs")
 const out = path.resolve(__dirname, "../dist/terrain-only")
 const example = path.resolve(__dirname, "../@xyzmaps/harp-examples/src")
 req("webpack")(["main", "worker"].map(name => ({
     ...common,
+    plugins: [withoutLabels],
     target: name === "main" ? "web" : "webworker",
     entry: path.join(example, "terrain-only", name + ".ts"),
     output: { path: out, filename: name + ".js" }

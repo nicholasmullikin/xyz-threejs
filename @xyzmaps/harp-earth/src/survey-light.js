@@ -26,12 +26,12 @@ function attachSurveyLight(shader, sky, environment) {
         vec3 surveyRadiance(vec3 albedo,float incidence,vec3 emission,vec3 normal){
             vec3 point=cameraKm+surveyRelative;
             float day=dot(normalize(point),sunDirection);
-            float scale=incidence<0. ? (.52+.33*max(day,0.)) : (.45+.55*incidence);
+            float scale=incidence<0. ? mix(max(day,0.),.52+.33*max(day,0.),smoothstep(-.02,.12,day)) : photoDiffuse(day,incidence);
             vec3 skyLight=surfaceAmbient(normalize(point),normal,day,vec3(.025)+vec3(.28,.34,.43)*smoothstep(-.12,.18,day));
-            vec3 direct=sunlight(point)*cloudShadow(point)*scale*smoothstep(-.03,.06,day);
+            vec3 direct=sunlight(point)*cloudShadow(point)*scale;
             float distance=length(surveyRelative);vec3 ray=surveyRelative/max(.00001,distance),trans;
             vec3 haze;
-            ${atlas ? "if(aerialViewEnabled>.5)haze=cachedAerial(ray,distance,trans);else" : ""}
+            ${atlas ? "if(aerialViewEnabled>.5 && distance<192.)haze=cachedAerial(ray,distance,trans);else" : ""}
                 haze=aerialPerspective(cameraKm,ray,distance,trans);
             return displayColor((emission+photographicReflectance(albedo,day)*(skyLight+direct))*trans+haze);
         }

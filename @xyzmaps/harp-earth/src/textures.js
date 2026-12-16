@@ -24,6 +24,37 @@ function drawRaster(ctx, texture, sx, sy, sw, sh, dx, dy, dw, dh) {
     ctx.drawImage(image, sx, image.height - sy - sh, sw, sh, 0, 0, dw, dh);
     ctx.restore();
 }
+async function stageSurface(blob, signal) {
+    if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return;
+    let worker, timeout, fallback, image;
+    try {
+        worker = new Worker(require("./worker-url").earthWorkerUrl("earth-surface"));
+        image = await new Promise(resolve => {
+            fallback = event => {
+                event?.preventDefault();
+                resolve();
+            };
+            signal.addEventListener("abort", fallback, { once: true });
+            worker.onerror = worker.onmessageerror = fallback;
+            worker.onmessage = event => resolve(event.data);
+            timeout = setTimeout(fallback, 2500);
+            worker.postMessage(blob);
+        });
+        if (!image || signal.aborted) return;
+        // Chromium can invalidate the worker's GPU mailbox on termination.
+        // Give the page its own copy for later fades and context restoration.
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        canvas.getContext("2d", { alpha: false }).drawImage(image, 0, 0);
+        return canvas.transferToImageBitmap();
+    } catch {
+        // A blocked worker must not prevent the ordinary bitmap decode.
+    } finally {
+        image?.close();
+        if (fallback) signal.removeEventListener("abort", fallback);
+        clearTimeout(timeout);
+        worker?.terminate();
+    }
+}
 /** Abortable image loading. Texture ownership transfers to the successful caller. */
 function createTextureLoader(THREE) {
     const requests = new Set();
@@ -99,6 +130,14 @@ function createTextureLoader(THREE) {
                         if (compressed) {
                             flipped = !compressed.isCompressedTexture;
                             return compressed;
+                        }
+                        if (disposed || controller.signal.aborted) return;
+                    }
+                    if (options.stageSurface) {
+                        const surface = await stageSurface(blob, controller.signal);
+                        if (surface) {
+                            flipped = true;
+                            return surface;
                         }
                         if (disposed || controller.signal.aborted) return;
                     }

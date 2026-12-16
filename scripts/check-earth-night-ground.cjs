@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path")
 const sharp = require("sharp")
 const { chromium, firefox } = require("playwright")
-const { mapboxToken, installProbe, previewURL, reportFailure } = require("./lib/earth-browser.cjs")
+const { mapboxToken, installProbe, settleImagery, previewURL, reportFailure } = require("./lib/earth-browser.cjs")
 // Isolate the photo response from weather and moon color. An almost-white
 // patch and its neutral neighbor should stay close under the same illumination.
 async function checkHighlights(page, browser) {
@@ -42,6 +42,9 @@ async function checkHighlights(page, browser) {
     }
   })
   assert.ok(samples[0] > 3 && samples[64] > samples[0] + 80, "missing night-to-day exposure ramp")
+  // The center sample is clipped white snow at sunset. Keep contrast without midday glare.
+  const horizon = samples[8 * 4]
+  assert.ok(horizon > 150 && horizon < 190, browser + ": sunset highlight " + horizon)
   let largest = 0
   for (let i = 0; i < samples.length; i += 4)
     largest = Math.max(largest, Math.abs(samples[i] - samples[i + 1]), Math.abs(samples[i + 1] - samples[i + 2]))
@@ -51,7 +54,7 @@ async function checkHighlights(page, browser) {
 async function main() {
   const token = await mapboxToken()
   for (const [name, engine, launch] of [
-    ["chromium", chromium, {}],
+    ["chromium", chromium, { args: ["--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--use-vulkan=native"] }],
     ["firefox-webgl1", firefox, { firefoxUserPrefs: { "webgl.enable-webgl2": false } }],
   ]) {
     const browser = await engine.launch(launch)
@@ -71,17 +74,20 @@ async function main() {
       const page = await context.newPage(), errors = []
       page.on("pageerror", error => errors.push(error.message))
       await installProbe(page)
-      await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?mapbox_token=${token}`)
+      await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?view=40.751,-73.986,45,920,71,22&mapbox_token=${token}`)
       await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })
       await page.evaluate(() => {
         const map = window.probe.map
+        // The contrast threshold is for native resolution. Software mode caps the whole frame at 150k pixels.
+        map.pixelRatio = 1
         map.earth.setSunHour(23)
         map.earth.environment.setClouds(false)
         map.earth.buildings.setEnabled(false)
         map.lookAt({ target: { latitude: 40.751, longitude: -73.986, altitude: 45 }, distance: 920, tilt: 71, heading: 22 })
         map.update()
       })
-      await page.waitForTimeout(7000)
+      await settleImagery(page)
+      assert.equal(await page.evaluate(() => window.probe.map.renderer.getContext().drawingBufferWidth), 1280)
       await checkHighlights(page, name)
       const pixels = await sharp(await page.screenshot()).extract({ left: 200, top: 200, width: 800, height: 500 }).removeAlpha().raw().toBuffer()
       let saturated = 0, sum = 0, sumSquares = 0

@@ -7,6 +7,7 @@ const path = require("node:path")
 const { chromium } = require("playwright")
 const {
   installProbe,
+  configurePhotoTest,
   mapboxToken,
   browserErrors,
   previewURL,
@@ -14,6 +15,37 @@ const {
 } = require("./lib/earth-browser.cjs")
 const sharp = require("sharp")
 const landscapePoses = [
+  {
+    name: "rainier",
+    latitude: 46.8892,
+    longitude: -121.80455,
+    altitude: 2220,
+    distance: 14326,
+    tilt: 48,
+    heading: 0,
+    reference: [15, 5296, 11539],
+  },
+  {
+    name: "canyon",
+    latitude: 36.1,
+    longitude: -112.1,
+    altitude: 1000,
+    distance: 14326,
+    tilt: 48,
+    heading: 20,
+    reference: [15, 6179, 12855],
+  },
+  {
+    name: "alps",
+    latitude: 45.91,
+    longitude: 6.87,
+    altitude: 3000,
+    distance: 14326,
+    tilt: 48,
+    heading: 20,
+    // The provider switches photography at level 14 near Mont Blanc.
+    reference: [13, 4251, 2916],
+  },
   {
     name: "manhattan",
     latitude: 40.7529,
@@ -76,7 +108,7 @@ const suites = {
 }
 
 // This function runs in the page, after the ordinary streaming workload has settled.
-async function prepareReference([level, col, row]) {
+async function captureReference([level, col, row]) {
   const { map, THREE } = window.probe
   map.lockVisibleTileSet = true
   map.prepareRenderTiles = () => {}
@@ -101,7 +133,7 @@ async function prepareReference([level, col, row]) {
     }),
   )
   // A power-of-two atlas preserves trilinear mipmaps on WebGL 1. The source
-  // and candidate use the same camera, geometry, filter and pixel grid.
+  // and candidate use the same camera, geometry and pixel grid.
   const texture = new THREE.CanvasTexture(atlas)
   texture.anisotropy = Math.min(8, map.renderer.capabilities.getMaxAnisotropy())
   texture.minFilter = THREE.LinearMipmapLinearFilter
@@ -138,7 +170,17 @@ async function prepareReference([level, col, row]) {
           marker,
           `
           vec2 photo=tileUv*photoUv.xy+photoUv.zw;
+          vec2 dx=dFdx(photo),dy=dFdy(photo);
           if(photo.x<.002||photo.x>.748||photo.y<.252||photo.y>.998){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+          // Integrate a pixel independently of the production mip bias.
+          if(photoMode>2.5){
+            vec3 sum=vec3(0.);
+            for(int x=0;x<4;x++)for(int y=0;y<4;y++){
+              vec2 offset=((float(x)-1.5)*dx+(float(y)-1.5)*dy)*.25;
+              sum+=texture2D(photoReference,photo+offset,-2.).rgb;
+            }
+            gl_FragColor=vec4(sum/16.,1.);return;
+          }
           if(photoMode>1.5){gl_FragColor=vec4(1.,0.,1.,1.);return;}
           gl_FragColor=vec4(photoMode>.5 ? texture2D(photoReference,photo).rgb : pow(albedo,vec3(1./2.2)),1.);return;
           ` + marker,
@@ -146,12 +188,14 @@ async function prepareReference([level, col, row]) {
       mat.needsUpdate = true
     }
   }
-  window.setPhotoMode = mode => {
+  // Keep all passes in one browser task so camera and terrain callbacks
+  // cannot move a ridge between the reference image and its mask.
+  const time = performance.now()
+  return [0, 1, 2, 3].map(mode => {
     for (const mat of materials) mat.uniforms.photoMode.value = mode
-    const frame = map.frameNumber
-    map.update()
-    return frame
-  }
+    map.renderSync(time)
+    return map.canvas.toDataURL().split(",")[1]
+  })
 }
 
 // Non-overlapping 8x8 luminance blocks. Only blocks completely inside the
@@ -224,12 +268,6 @@ async function main() {
   const suite = process.env.EARTH_PHOTO_SUITE || "landscape"
   const poses = suites[suite]
   assert.ok(poses, "EARTH_PHOTO_SUITE must be landscape or street")
-  const memory = Number(process.env.EARTH_PHOTO_MEMORY_GIB || 0)
-  const codec = process.env.EARTH_PHOTO_CACHE
-  assert.ok(
-    !codec || ["off", "auto", "bc7", "etc2"].includes(codec),
-    "invalid EARTH_PHOTO_CACHE",
-  )
   const out = process.argv[2] && path.resolve(process.argv[2])
   if (out) await fs.mkdir(out, { recursive: true })
   const token = await mapboxToken()
@@ -254,34 +292,27 @@ async function main() {
         viewport: { width: 960, height: 720 },
       })
       const errors = browserErrors(page)
-      if (memory > 0) {
-        await page.addInitScript(value => {
-          Object.defineProperty(navigator, "deviceMemory", { get: () => value })
-        }, memory)
-      }
       await installProbe(page)
       const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
       url.searchParams.set("mapbox_token", token)
-      if (codec) url.searchParams.set("texture_cache", codec)
+      url.searchParams.set("cloud", "off")
+      url.searchParams.set("view", [
+        pose.latitude, pose.longitude, pose.altitude, pose.distance, pose.tilt, pose.heading,
+      ].join(","))
+      await configurePhotoTest(page, url.searchParams)
       await page.goto(url.href, { waitUntil: "domcontentloaded" })
-      await page.waitForFunction(() => window.probe?.map?.earth)
-      await page.evaluate(p => {
+      await page.waitForFunction(
+        () => window.probe?.map?.earth && !document.getElementById("earth-start"),
+        null,
+        { timeout: 90000 },
+      )
+      await page.evaluate(() => {
         const m = window.probe.map
         m.earth.environment.setClouds(false)
         m.earth.buildings.setEnabled(false)
         m.earth.setSunHour(14)
-        m.lookAt({
-          target: {
-            latitude: p.latitude,
-            longitude: p.longitude,
-            altitude: p.altitude,
-          },
-          distance: p.distance,
-          tilt: p.tilt,
-          heading: p.heading,
-        })
         m.update()
-      }, pose)
+      })
       await page.waitForFunction(
         () => {
           const m = window.probe.map,
@@ -291,7 +322,9 @@ async function main() {
             )
           return (
             t?.allVisibleTileLoaded &&
+            getComputedStyle(m.canvas).opacity === "1" &&
             s.detailBindings > 0 &&
+            s.matchedSamples === s.feedbackSamples &&
             !m.cameraIsMoving &&
             !s.fading &&
             !s.pending
@@ -303,16 +336,12 @@ async function main() {
       const stats = await page.evaluate(() => ({
         ...window.probe.map.earth.stats,
       }))
-      await page.evaluate(prepareReference, pose.reference)
-      const frames = []
-      for (const [i, kind] of ["candidate", "reference", "mask"].entries()) {
-        const frame = await page.evaluate(i => window.setPhotoMode(i), i)
-        await page.waitForFunction(f => window.probe.map.frameNumber > f, frame)
-        frames.push(
-          await page.screenshot({
-            path: out ? path.join(out, `${pose.name}-${kind}.png`) : undefined,
-          }),
-        )
+      const images = await page.evaluate(captureReference, pose.reference)
+      const frames = images.map(data => Buffer.from(data, "base64"))
+      if (out) {
+        const labels = ["candidate", "reference", "mask", "supersampled"]
+        for (const [i, kind] of labels.entries())
+          await fs.writeFile(path.join(out, `${pose.name}-${kind}.png`), frames[i])
       }
       assert.deepEqual(errors, [])
       console.log(
@@ -321,7 +350,8 @@ async function main() {
           nativeLevel: pose.reference[0],
           compressedPages: stats.compressedPages,
           meanMissingLevels: stats.meanMissingLevels,
-          ...(await compare(...frames)),
+          ...(await compare(frames[0], frames[1], frames[2])),
+          supersampled: await compare(frames[0], frames[3], frames[2]),
           imageryBytes: stats.encodedBytes,
           imageryRequests: stats.requests,
         }),

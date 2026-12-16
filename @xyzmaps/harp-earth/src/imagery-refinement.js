@@ -48,7 +48,7 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
     const capacityFor = extras => Math.max(0,Math.min(slots,available-Number(extras)));
     const roadSlots=capacityFor(1);
     let activeSlots = slots;
-    const anisotropy = Math.max(1, Math.min(2, map.renderer.capabilities.getMaxAnisotropy()));
+    const anisotropy = Math.max(1, Math.min(4, map.renderer.capabilities.getMaxAnisotropy()));
     const sample = createCoverage(THREE);
     const previousCamera = new THREE.Matrix4(),
         previousProjection = new THREE.Matrix4(),
@@ -83,7 +83,7 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
         const nextBudget=residentBudget?.();
         const budgetChanged=nextBudget && (nextBudget.baseLimit!==budget.baseLimit || nextBudget.pageLimit!==budget.pageLimit);
         const footprint =
-            capacity && mode === "a" && map.zoomLevel >= 12 && !map.cameraIsMoving ? anisotropy : 1;
+            capacity && mode === "a" && map.zoomLevel >= 12 && detailEligible ? anisotropy : 1;
         if (
             capacity === activeSlots &&
             !budgetChanged &&
@@ -140,7 +140,8 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
             const offset = Math.log2(512 / openSource.tileSize);
             for (const s of samples) s.z = Math.min(openSource.maxZoom, s.z + offset);
         }
-        const enabled = activeSlots && mode === "a" && detailEligible && !(shareOverview && regional);
+        const canDrawDetail = activeSlots && mode === "a" && !(shareOverview && regional);
+        const enabled = canDrawDetail && detailEligible;
         const cover = enabled ? splitPageBudget(budget, samples) : budget;
         const previousBase = plan.base;
         plan = selectPages(
@@ -149,8 +150,16 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
             enabled ? cover.pageLimit : 0,
             plan.selected
         );
-        plan.pageLimit = cover.pageLimit;
-        plan.base = selectBase(rendered.values(), plan.tiles, cover.baseLimit, previousBase);
+        // On tight caches, lend idle detail slots to visible meshes while reserving the root.
+        const extra = enabled && options.localCompression && map.zoomLevel >= 13
+            ? Math.min(cover.pageLimit - plan.selected.size, Math.max(0, plan.tiles.size + 1 - cover.baseLimit))
+            : 0;
+        const base = selectBase(rendered.values(), plan.tiles, cover.baseLimit + extra, previousBase);
+        plan.base = base.levels;
+        // Reuse cached detail in spare base slots without scheduling extra downloads.
+        // During a descent, cached approach images can be sharper than the current mesh.
+        const reuse = canDrawDetail && !detailEligible && !openSource && map.zoomLevel >= 8;
+        plan.residentLimit = plan.selected.size || reuse ? cover.pageLimit - extra + base.spare : 0;
         plan.samples = samples;
         plan.gridCells =
             24 * Math.max(6, Math.min(32, Math.round((24 * height) / Math.max(1, width))));
@@ -160,9 +169,9 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
         return true;
     }
     function residentPages(cache, revision) {
-        if (!activeSlots || !plan.selected.size) return undefined;
+        if (!plan.residentLimit) return undefined;
         if (drawSource !== plan || drawRevision !== revision) {
-            drawPlan = selectPages(plan.samples, activeSlots, plan.pageLimit, drawPlan?.selected, cache);
+            drawPlan = selectPages(plan.samples, activeSlots, plan.residentLimit, drawPlan?.selected, cache);
             drawSource = plan;
             drawRevision = revision;
         }
@@ -197,19 +206,22 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
                 continue;
             }
             const target = planned ? Number(wanted.some(p => p.key === page.entry.key)) : page.alpha;
-            if (active.length > activeSlots || (!target && page.alpha <= elapsed)) {
+            // The last bind can predate a long idle period or a change in fade direction.
+            const step = page.target === target ? elapsed : 0;
+            page.target = target;
+            if (active.length > activeSlots || (!target && page.alpha <= step)) {
                 active.splice(i, 1);
                 continue;
             }
             page.alpha +=
-                Math.sign(target - page.alpha) * Math.min(elapsed, Math.abs(target - page.alpha));
+                Math.sign(target - page.alpha) * Math.min(step, Math.abs(target - page.alpha));
             if (page.alpha !== target) fading = true;
         }
         for (const page of wanted) {
             if (mode !== "a" || active.length === activeSlots) break;
             const entry = cache.get(page.key);
             if (!entry || active.some(p => p.entry === entry)) continue;
-            active.push({ entry, alpha: 0, uv: transform(state.tile, entry) });
+            active.push({ entry, alpha: 0, target: 1, uv: transform(state.tile, entry) });
             fading = true;
         }
         active.sort((a, b) => a.entry.z - b.entry.z);

@@ -62,3 +62,33 @@ test("quantized mesh rejects edge indices outside the vertex array", () => {
     view.setUint16(westCountOffset + 4, vertexCount, true);
     assert.throws(() => decode(tile), RangeError);
 });
+
+test("bundled relief retains pixel centres, bounds and slopes through adaptive tile edges", () => {
+    const { sampleRelief } = require("@xyzmaps/harp-terrain-datasource/raster/baseline-heights");
+    const { makeAdaptiveTerrain } = require("@xyzmaps/harp-terrain-datasource/raster/terrain-adaptive");
+    const size = 16, stride = size + 2;
+    const ramp = Int16Array.from({ length: stride ** 2 }, (_, i) => 8 * (i % stride) + 4 * Math.floor(i / stride));
+    const frame = {
+        xAxis: { x: 0, y: 1, z: 0 }, yAxis: { x: 0, y: 0, z: 1 },
+        zAxis: { x: 1, y: 0, z: 0 }, position: { x: 0, y: 0, z: 0 }
+    };
+    const radius = 6378137;
+    for (const x of [0, 1]) {
+        const { width, heights } = sampleRelief(ramp, { size, scale: 2, x, y: 1 }, true);
+        const key = { level: 12, row: 2048, column: 2048 + x };
+        const mesh = makeAdaptiveTerrain(heights, width, width, key, 64, frame, radius, 1, true);
+        for (let i = 0; i < mesh.surfaceCount; i++) {
+            const u = mesh.uv[2 * i], v = 1 - mesh.uv[2 * i + 1];
+            const expected = 38 + 64 * (x + u) + 32 * v;
+            const altitude = Math.hypot(...mesh.positions.subarray(3 * i, 3 * i + 3)) - radius;
+            assert.ok(Math.abs(altitude - expected) < 0.3, "unclamped slope up to both edges");
+        }
+    }
+    const ridge = Int16Array.from(ramp, (_, i) => i % stride === 5 ? 110 : -20);
+    const { width, heights, minHeight, maxHeight } = sampleRelief(ridge, { size, scale: 1, x: 0, y: 0 }, true);
+    assert.equal(minHeight, -20);
+    assert.equal(maxHeight, 110);
+    assert.equal(heights[4 * width + 18], 110);
+    assert.equal(heights[4 * width + 17], heights[4 * width + 19]);
+    assert.ok(heights[4 * width + 17] > 110 - 130 / 4, "slope eases into the peak");
+});

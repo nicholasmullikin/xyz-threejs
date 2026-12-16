@@ -73,11 +73,15 @@ function checkGrazingDepth(cloudDepthGLSL) {
 // Compare the lit bank above a snowy ridge during a short lateral pan.
 // A uniform-opacity test cannot detect bands in reflected cloud light.
 async function checkMovingCloudBank(mode) {
-  const forecast = mode === "forecast"
+  const dateline = mode === "dateline"
+  const checkMip = dateline || mode === "polar"
+  const forecast = checkMip || mode === "forecast"
   const regional = mode === "regional"
   const routes = {
     ridge: [-49.31, -72.96, 1600, 24000, 81, 0, 337, 0],
     forecast: [33, -119, 0, 23000, 12, 8, 80, 0],
+    polar: [-89.98, 0, 0, 30000, 21, .25, 0, 6],
+    dateline: [-26, 179.96, 0, 30000, 21, .25, 0, 6],
     regional: [38, -85, 0, 145000, 40, 0.025, 21, 0.04],
   }
   const [latitude, longitude, altitude, distance, tilt, tiltStep, heading, headingStep] =
@@ -97,7 +101,12 @@ async function checkMovingCloudBank(mode) {
   // Hold each forecast layer constant across the sweep to isolate sampling.
   const coverage = map.earth.environment.uniforms.cloudMap
   const historical = coverage.value
-  const fixture = forecast
+  // A broad bank centered on the wrap. At 30 km the entire footprint
+  // resolves mip zero, even as a pixel quad crosses the date line.
+  const rows = dateline ? 1 : 256
+  const fixture = checkMip
+    ? new THREE.DataTexture(new Uint8Array(512 * rows * 4), 512, rows)
+    : forecast
     ? new THREE.DataTexture(new Uint8Array([185, 117, 94, 255]), 1, 1)
     : null
   let last,
@@ -110,6 +119,18 @@ async function checkMovingCloudBank(mode) {
     map.earth.environment.setCloudQuality("balanced")
     map.earth.setSunHour((12 + (-112.15 + 72.96) / 15 + 24) % 24)
     if (fixture) {
+      if (dateline) {
+        fixture.image.data.fill(255, 0, 16)
+        fixture.image.data.fill(255, -16)
+      } else if (checkMip) {
+        // The first latitude row spans 78 km. Longitude must not blur it away.
+        fixture.image.data.fill(180, 0, 512 * 4)
+      }
+      if (checkMip) {
+        fixture.wrapS = THREE.RepeatWrapping
+        fixture.generateMipmaps = true
+        fixture.magFilter = THREE.LinearFilter
+      }
       fixture.needsUpdate = true
       coverage.value = fixture
       map.earth.environment.uniforms.cloudPreset.value = -1
@@ -155,11 +176,15 @@ async function checkMovingCloudBank(mode) {
         if (regional) cloudTime.value = 30
         let current
         for (const reference of [false, true]) {
-          if (reference && regional) {
+          if (checkMip) {
+            fixture.minFilter = reference ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter
+            fixture.needsUpdate = true
+          } else if (reference && regional) {
             directMaterial.uniforms = material.uniforms
             mesh.material = directMaterial
           } else if (reference) {
-            cloudSteps.value = 160
+            // Balanced adaptive sampling can already reach 160. Use a distinct grid.
+            cloudSteps.value = 251
             cloudStepRefinement.value = 0
           }
           renderer.setRenderTarget(target)
@@ -221,6 +246,8 @@ async function main() {
     await installProbe(page)
     const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
     url.searchParams.set("mapbox_token", await mapboxToken())
+    // The orbital opening uses a coverage shell and never fills volume history.
+    url.searchParams.set("view", "49.95,-123.04,1650,1800,72,330")
     await page.goto(url.href)
     await page.waitForFunction(
       () => window.probe?.map.earth.environment.cloudStats.historyFrames > 0,
@@ -258,13 +285,15 @@ async function main() {
     await page.waitForTimeout(6000)
     await page.evaluate(() => {
       const material = window.cloudVolumeMaterial
-      const original = "density*=orbitalDensity;"
-      if (!material.fragmentShader.includes(original))
-        throw Error("Cloud density probe no longer matches shader")
-      material.fragmentShader = material.fragmentShader.replace(
-        original,
-        "density=1.;",
-      )
+      // Use a diagnostic color so the sun and haze cannot look like a leak.
+      for (const [original, replacement] of [
+        ["density*=orbitalDensity;", "density=1.;"],
+        ["gl_FragColor=vec4(color,weight);", "gl_FragColor=vec4(0.,weight,0.,weight);"],
+      ]) {
+        if (!material.fragmentShader.includes(original))
+          throw Error("Cloud density probe no longer matches shader")
+        material.fragmentShader = material.fragmentShader.replace(original, replacement)
+      }
       material.needsUpdate = true
       window.probe.map.update()
     })
@@ -275,18 +304,11 @@ async function main() {
       .extract({ left: 440, top: 70, width: 420, height: 140 })
       .raw()
       .toBuffer()
-    let colorful = 0
-    for (let i = 0; i < pixels.length; i += 3)
-      if (
-        Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) -
-          Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) >
-        25
-      )
-        colorful++
-    assert.ok(
-      colorful < 50,
-      `constant-density skyline leaked ${colorful} colorful terrain pixels`,
-    )
+    let leaks = 0
+    for (let i = 0; i < pixels.length; i += 3) {
+      if (pixels[i] > 25 || pixels[i + 1] < 230 || pixels[i + 2] > 25) leaks++
+    }
+    assert.ok(leaks < 50, `constant-density skyline leaked ${leaks} pixels`)
     // Start with the unmodified density shader for the moving-bank check.
     await page.reload()
     await page.waitForFunction(
@@ -306,6 +328,12 @@ async function main() {
       forecast.samples > 5000 && forecast.absoluteRms < 9,
       "Layered forecast lost coverage as the camera tilted",
     )
+    const seam = await page.evaluate(checkMovingCloudBank, "dateline")
+    console.log("Date-line opacity error against mip zero", seam)
+    assert.ok(seam.samples > 5000 && seam.absoluteRms < 0.1, "Cloud coverage broke at the date line")
+    const polar = await page.evaluate(checkMovingCloudBank, "polar")
+    console.log("Polar opacity error against mip zero", polar)
+    assert.ok(polar.samples > 5000 && polar.absoluteRms < 0.1, "Cloud coverage faded near the pole")
     const regional = await page.evaluate(checkMovingCloudBank, "regional")
     console.log("Regional opacity error against direct column samples", regional)
     assert.ok(
@@ -313,7 +341,7 @@ async function main() {
       "Regional cloud edge diverged from directly sampled weather during the pan",
     )
     assert.deepEqual(errors, [])
-    console.log(`Constant-density skyline: ${colorful} leaked terrain pixels`)
+    console.log(`Constant-density skyline: ${leaks} leaked terrain pixels`)
   } finally {
     await browser.close()
   }

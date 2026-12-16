@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rendering comparisons · Earth</title>
+<style>
+/* player */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{max-width:1600px;background:#0a1119;padding:0 4% 80px;--line:#263441;--mint:#89e5d1}
+a{text-underline-offset:4px}
+header{border-bottom:1px solid var(--line);padding:18px 0;font-size:14px}
+header a{text-decoration:none}
+.brand{display:flex;align-items:center;gap:12px;color:white;font-weight:650;font-size:17px}
+.brand span{font-weight:400;color:#a3b4c4}
+h1{font-size:clamp(28px,3.2vw,48px);line-height:1.15;letter-spacing:-.045em;margin:38px 0 10px}
+h2{font-size:21px;letter-spacing:-.025em}
+#filters{display:flex;gap:10px;flex-wrap:wrap;margin:26px 0 30px}
+#filters>*{min-height:43px}
+select,input,button{max-width:100%}
+#filters select,#filters input,#clear,#topic{border:1px solid #344452;border-radius:8px;background:#111e2a;color:#edf5fa;font:inherit;font-size:14px;padding:10px 14px}
+#filters input{flex:1;min-width:min(100%,230px)}
+input::placeholder{color:#9dadbe}
+#clear{color:var(--mint)}
+#layout{display:grid;grid-template-columns:225px minmax(0,1fr);gap:3%}
+aside{position:sticky;top:20px;align-self:start;max-height:calc(100dvh - 40px);overflow:auto}
+small,#count,#meta{font:600 11px/1.4 system-ui;text-transform:uppercase;letter-spacing:.12em;color:#91aabe}
+#count{display:block;margin:7px 10px 16px}
+#topics button{display:flex;justify-content:space-between;text-align:left;width:100%;font-size:14px;padding:10px;color:#bdcdda;background:none;border:0}
+#topics button:hover{background:#142333}
+#topics [aria-pressed=true]{color:var(--mint);background:#153235}
+#topics span{font-variant-numeric:tabular-nums;opacity:.8}
+#results h2{margin:0}
+#results p{margin:2px 0 16px;font-size:14px}
+#results h2 span{color:#8ca5b9;font-size:14px;letter-spacing:0;font-weight:450;margin-left:10px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:38px}
+.card{display:flex;flex-direction:column;text-decoration:none;border-radius:12px;border:1px solid var(--line);background:#111e2a;overflow:hidden;color:#f3f7fb}
+.card:hover,.card:focus-visible{border-color:var(--mint)}
+.card img{display:block;width:100%;height:auto;aspect-ratio:2;object-fit:cover}
+.copy{display:flex;flex:1;flex-direction:column;padding:14px;gap:6px;font-size:14px;line-height:1.35}
+.copy small,#meta{color:var(--mint);font-size:10px}
+.copy b{font-weight:620;font-size:16px;letter-spacing:-.02em}
+.copy span{color:#acbdcc;font-size:13px}
+.copy em{font:500 12px system-ui;color:#c2d2df;border-top:1px solid var(--line);padding-top:10px;margin-top:auto}
+.copy span{padding-bottom:9px}
+#studyNav{justify-content:space-between;border-bottom:1px solid var(--line);padding:16px 0;margin-bottom:26px;font-size:14px}
+#studyNav a{text-decoration:none}
+#studyNav a:hover,header a:hover{text-decoration:underline}
+#studyNav a:first-child{margin-right:auto}
+#panel{max-width:1200px;margin:auto;overflow-wrap:anywhere}
+#panel section{margin:0 auto!important;max-width:100%!important}
+#panel img,#panel svg{max-width:100%}
+#panel select{white-space:normal}
+#panel nav{margin:14px 0}
+#panel h2{font-size:clamp(22px,2.5vw,34px);margin:6px 0 14px;line-height:1.25}
+#panel figure{max-width:100%}
+#panel input[type=range]{cursor:ew-resize;min-height:30px}
+#panel table{display:block;overflow:auto}
+#topic{display:none}
+@media(max-width:1280px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1020px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){
+ #layout{display:block}aside{position:static}#topic{display:block;width:100%}#topics{display:none}
+ #filters{margin:20px 0 8px;gap:6px}#filters select{flex:1;min-width:0;padding:8px}#filters input,#filters #question{flex-basis:100%}
+ #count{margin:15px 0}h1{margin-top:25px}.grid{gap:10px}.copy{padding:11px}#panel label{max-width:100%}
+}
+@media(max-width:500px){.grid{grid-template-columns:1fr}.brand{gap:6px;font-size:15px}header{font-size:13px}#filters button{padding:6px}}
+</style>
+<header>
+<a class="brand" href="./"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" stroke="#89e5d1" fill="none" stroke-width="1.4"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="5" ry="10"/><path d="M2 12h20M4 6.5q8 3 16 0M4 17.5q8-3 16 0"/></svg>Earth <span>/ Research</span></a>
+<a href="/forecast/viewer/rendering_globe-atmosphere.html">Open viewer ↗</a>
+</header>
+<main id="library">
+<h1>Rendering comparisons</h1>
+<p>Browse by research question. Choose a subject to include related studies across the collection.</p>
+<div id="filters">
+<input type="search" id="query" aria-label="Search studies" placeholder="Search by place, effect or experiment">
+<select id="question" aria-label="Research question"><option value="">All questions</option></select>
+<select id="kind" aria-label="Comparison method"><option value="">All methods</option></select>
+<select id="format" aria-label="Format"><option value="">All formats</option></select>
+<button id="clear">Reset</button>
+</div>
+<div id="layout">
+<aside><select id="topic" aria-label="Topic"></select><div id="count" role="status"></div><nav id="topics" aria-label="Topics"></nav></aside>
+<div id="results"></div>
+</div>
+</main>
+<main id="study" hidden>
+<nav id="studyNav" aria-label="Comparison navigation"><a id="back" href="#">← All comparisons</a><a id="previous">← Previous</a><a id="following">Next →</a></nav>
+<div id="panel"><div id="meta" tabindex="-1"></div></div>
+</main>
+<!-- studies -->
+<script>
+(() => {
+ const studies = /* catalog */
+ const prompts = /* prompts */
+ const el = id => document.getElementById(id)
+ const topics = [...new Set(studies.map(s=>s.topic))]
+ const controls = ['query','kind','format','topic','question'].map(el)
+ const [query,kind,format,topic,question] = controls
+ const groups=Object.keys(prompts)
+ for(const name of groups) question.add(new Option(name,name))
+ studies.sort((a,b)=>groups.indexOf(a.question)-groups.indexOf(b.question))
+ const distinct = values => [...new Set(values)].sort()
+ for(const k of distinct(studies.map(s=>s.kind))) kind.add(new Option(k,k))
+ for(const f of distinct(studies.flatMap(s=>s.formats))) format.add(new Option(f,f))
+ for(const name of ['',...topics]){
+    topic.add(new Option(name || 'All topics',name))
+    const button = document.createElement('button')
+    button.append(name || 'All topics',document.createElement('span'))
+    button.onclick = () => {topic.value=name; filter(); window.scrollTo(0,0)}
+    el('topics').append(button)
+ }
+ function filter(){
+    const url = new URL(location.href)
+    for(const c of controls) c.value ? url.searchParams.set(c.id,c.value) : url.searchParams.delete(c.id)
+    history.replaceState(null,'',url)
+    render()
+ }
+ for(const c of controls) c.oninput=filter
+ el('clear').onclick=()=>{for(const c of controls)c.value='';filter();query.focus()}
+ const normalize = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+ for(const s of studies){
+    const fragment = el('study-'+s.id)?.content
+    s.text=normalize([s.title,s.topic,s.question,...s.related,s.place,s.kind,s.id,...(fragment?.querySelectorAll('p,option,h2,h3')||[])].map(n=>n.textContent||n).join(' '))
+ }
+ let savedTop=0, active
+ function render(){
+    const params=new URLSearchParams(location.search)
+    for(const c of controls) if(c.value!==(params.get(c.id)||"")) c.value=params.get(c.id)||""
+    const words=normalize(query.value.trim()).split(/\s+/)
+    const matches=studies.filter(s=>(!question.value||s.question===question.value)&&(!kind.value||s.kind===kind.value)&&(!format.value||s.formats.includes(format.value))&&words.every(w=>s.text.includes(w)))
+    const inTopic=(s,name)=>!name||s.topic===name||s.related.includes(name)
+    const visible=matches.filter(s=>inTopic(s,topic.value))
+    const selected=studies.find(s=>s.id===location.hash.slice(1)&&!s.href)
+    if(active){
+        active.querySelectorAll('video').forEach(v=>v.pause())
+        // Keep the motion player mounted while its timing reports are in flight.
+        if(active.id==='motion') active.hidden=true
+        else active.remove()
+        active=null
+    }
+    el('study').hidden=!selected
+    el('library').hidden=!!selected
+    document.title=(selected?.title||'Rendering comparisons')+' · Earth'
+    if(selected){
+        const group=visible.includes(selected) ? visible : studies.filter(s=>s.question===selected.question)
+        const index=group.indexOf(selected)
+        for(const [id,offset] of [['previous',-1],['following',1]]){
+            const next=group[index+offset],link=el(id)
+            link.hidden=!next
+            if(next){link.href=next.href||'#'+next.id;link.title=next.title;link.setAttribute('aria-label',link.textContent+' '+next.title)}
+        }
+        el('back').textContent=location.search?'← Filtered results':'← All comparisons'
+        el('meta').textContent=[selected.question,[selected.topic,...selected.related].join(" · "),selected.kind,selected.formats.join(' + ')].join('  /  ')
+        if(selected.id==='scene' && el('motion')){
+            active=el('motion')
+            active.hidden=false
+        }else{
+            active=document.importNode(el('study-'+selected.id).content,true).firstElementChild
+            for(const v of active.querySelectorAll("video[data-poster]")) v.poster=v.dataset.poster
+            el('panel').append(active)
+        }
+        el('meta').focus({preventScroll:true})
+        window.scrollTo(0,0)
+        return
+    }
+    el('count').textContent=visible.length+' of '+studies.length+' studies'
+    for(const [i,button] of [...el('topics').children].entries()){
+        const name=topic.options[i].value
+        button.setAttribute('aria-pressed',String(name===topic.value))
+        const count=matches.filter(s=>inTopic(s,name)).length
+        button.lastChild.textContent=count
+        topic.options[i].textContent=(name||'All topics')+' ('+count+')'
+    }
+    el('results').replaceChildren()
+    if(!visible.length) el('results').textContent='No matching studies. Try another topic or reset the filters.'
+    for(const name of groups){
+        const rows=visible.filter(s=>s.question===name)
+        if(!rows.length)continue
+        const heading=document.createElement('h2'),grid=document.createElement('div')
+        const prompt=document.createElement('p')
+        prompt.textContent=prompts[name]
+        heading.innerHTML=name+' <span>'+rows.length+'</span>'
+        grid.className='grid'
+        for(const s of rows){
+            const card=document.createElement('a')
+            card.className='card'
+            card.href=s.href||'#'+s.id
+            card.onclick=()=>{savedTop=scrollY}
+            card.innerHTML='<img alt="" loading="lazy" width="480" height="240" src="/previews/'+s.id+'.webp"><div class="copy"><small>'+s.topic+'</small><b>'+s.title+(s.href?' ↗':'')+'</b><span>'+s.place+'</span><em>'+s.kind+' · '+s.formats.join(' + ')+'</em></div>'
+            grid.append(card)
+        }
+        el('results').append(heading,prompt,grid)
+    }
+ }
+ window.onhashchange=()=>{render();if(!location.hash)window.scrollTo(0,savedTop)}
+ render()
+})()
+</script>
+</html>

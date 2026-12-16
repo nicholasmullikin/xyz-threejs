@@ -37,6 +37,8 @@ async function main() {
       { waitUntil: "domcontentloaded" },
     )
     await page.waitForFunction(() => window.probe?.map.earth)
+    // Cancel the opening flight before aiming the camera across the date line.
+    await page.keyboard.press("Escape")
     await page.evaluate(() => {
       const map = window.probe.map
       map.earth.environment.setClouds(false)
@@ -116,6 +118,8 @@ async function main() {
       }
     })
     const grab = async reference => {
+      const longitude = await page.evaluate(() => window.probe.map.target.longitude)
+      assert.ok(Math.abs(longitude - 179.8) < 0.01, "Camera left the date line")
       const frame = await page.evaluate(
         value => window.renderComparison(value),
         reference,

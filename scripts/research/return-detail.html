@@ -1,0 +1,48 @@
+<section id="return-detail" class="still">
+<h2>Ground detail on a repeat descent</h2>
+<p>Both cameras dive seven zoom levels, pull away and repeat the dive. On the left, Earth predicts the next even zoom level at the target. On the right, if that image is already cached, Earth requests its parent to cover the surrounding area.</p>
+<p><strong>Experimental.</strong> The gap in image resolution narrowed on return in six of eight trials. The first dive was less consistent, and canceled image requests averaged 63 kB more per flight. The main viewer retains the earlier approach.</p>
+<nav>
+<label>Route <select><option value="city-descent">Manhattan</option><option value="descent">Mount Rainier</option><option value="chicago-descent">Chicago</option><option value="tokyo-descent">Tokyo</option></select></label>
+<label>Camera stop <select><option value="1">Return · 9.67 s</option><option value="0">First dive · 4.67 s</option></select></label>
+<label>Replay <select><option value="0">First pair</option><option value="1">Second pair · reversed test order</option></select></label>
+</nav>
+<figure>
+<img src="/return/visbefore-city-descent/arrival1.png" width="960" height="720" style="height:auto" alt="Earlier prediction at the camera stop">
+<img src="/return/visparent-city-descent/arrival1.png" width="960" height="720" style="height:auto" alt="Prediction with the surrounding parent tile at the same stop">
+</figure>
+<input type="range" aria-label="Reveal earlier prediction" oninput="this.previousElementSibling.style.setProperty('--split',this.value+'%')">
+<table style="text-align:left;border-spacing:1em .4em">
+<thead><tr><th>Measurement</th><th>Earlier</th><th>Revised</th></tr></thead>
+<tbody aria-live="polite"></tbody>
+</table>
+<p>Look beyond the towers in Manhattan and Tokyo, or to the left of the snowfield on Rainier. Missing levels measure the average gap between requested and visible image resolution within 170 ms of the selected stop. Lower is better. The traffic totals cover both dives. Canceled bytes count only the body data observed before cancellation.</p>
+<p>Each replay uses separate live downloads on a simulated 500 kB/s connection with 150 ms latency. The camera follows the same path, but terrain and buildings can finish at different times. Extra coverage can cost bandwidth and some views still have sharp tile edges.</p>
+<a href="#stride">Compare the original prediction films →</a>
+<script>
+{
+    const results = /* arrivals */
+    const panel = document.getElementById("return-detail")
+    const [route, stop, pair] = panel.querySelectorAll("select")
+    const refresh = () => {
+        const rows = results[route.value][pair.value]
+        panel.querySelectorAll("img").forEach((image,i) => {
+            image.src = "/return/" + rows[i].folder + "/arrival" + stop.value + ".png"
+        })
+        const table = panel.querySelector("tbody")
+        table.replaceChildren()
+        for(const [name,read] of [
+            ["Missing zoom levels", r=>r.missing[stop.value].toFixed(2)],
+            ["Completed imagery", r=>r.kb+" kB"],
+            ["Canceled imagery", r=>r.canceled+" kB"]
+        ]) {
+            const row = table.insertRow()
+            row.insertCell().textContent = name
+            for(const data of rows) row.insertCell().textContent = read(data)
+        }
+    }
+    route.onchange = stop.onchange = pair.onchange = refresh
+    refresh()
+}
+</script>
+</section>

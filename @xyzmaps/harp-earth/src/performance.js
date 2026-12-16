@@ -148,6 +148,10 @@ function createProfiler(map) {
         get gpuSample() {
             return gpuSample;
         },
+        get gpuOverloaded() {
+            const times = gpu.frame;
+            return times?.length >= 3 && times.slice(-3).every(ms => ms > 60);
+        },
         gpuFrameMs() {
             const values = gpu.frame;
             return values?.length >= 4 ? values[values.length - 1] : undefined;
@@ -175,8 +179,10 @@ function createQualityController() {
     let level = 0,
         started,
         changed = -Infinity,
-        average = 0,
-        slow = 0,
+        lastSample,
+        cpuLoad = 0,
+        slowCpu = 0,
+        slowGpu = 0,
         fast = 0;
     return {
         get current() {
@@ -185,7 +191,7 @@ function createQualityController() {
         get level() {
             return level;
         },
-        observe({ now, cpuMs, gpuMs, ready, active }) {
+        observe({ now, cpuMs, gpuMs, gpuSample, ready, active }) {
             if (!ready) {
                 started = undefined;
                 return false;
@@ -193,23 +199,28 @@ function createQualityController() {
             if (started === undefined) started = now;
             // Exclude initial uploads and shader compilation; require sustained pressure.
             if (now - started < 3000) return false;
-            const load = Math.max(cpuMs / 14, gpuMs === undefined ? 0 : gpuMs / (active ? 20 : 8));
-            average = average ? average * 0.85 + load * 0.15 : load;
-            slow = average > 1 ? slow + 1 : 0;
-            fast = average < 0.45 ? fast + 1 : 0;
+            cpuLoad = cpuLoad ? cpuLoad * 0.85 + cpuMs / 14 * 0.15 : cpuMs / 14;
+            slowCpu = cpuLoad > 1 ? slowCpu + 1 : 0;
+            // A GPU query covers every sixth draw and can stay pending for several more.
+            const gpuLoad = gpuMs === undefined ? 0 : gpuMs / (active ? 20 : 8);
+            if (gpuLoad <= 1) slowGpu = 0;
+            else if (gpuSample === undefined || gpuSample !== lastSample) slowGpu++;
+            lastSample = gpuSample;
+            fast = Math.max(cpuLoad, gpuLoad) < 0.45 ? fast + 1 : 0;
             let next = level;
-            if (slow >= 8 && now - changed > 5000) next = Math.min(level + 1, levels.length - 1);
+            if ((slowCpu >= 8 || slowGpu >= 3) && now - changed > 5000)
+                next = Math.min(level + 1, levels.length - 1);
             if (fast >= 90 && now - changed > 30000) next = Math.max(level - 1, 0);
             if (next === level) return false;
             level = next;
             changed = now;
-            slow = fast = 0;
+            slowCpu = slowGpu = fast = 0;
             return true;
         },
         suspend() {
             started = undefined;
-            slow = fast = 0;
-            average = 0;
+            slowCpu = slowGpu = fast = 0;
+            cpuLoad = 0;
         }
     };
 }
@@ -220,6 +231,7 @@ function createNavigationQuality(map, profiler) {
     const scales = [1, 0.8, 0.65, 0.5];
     let level = 0,
         lastSample = -1,
+        lastTiming = -Infinity,
         lastChange = -Infinity,
         slow = 0,
         fast = 0,
@@ -233,7 +245,7 @@ function createNavigationQuality(map, profiler) {
     }
     function tick(now) {
         raf = undefined;
-        if (!map.cameraIsMoving || document.hidden || profiler.gpuSupported) {
+        if (!map.cameraIsMoving || document.hidden) {
             stopCadence();
             return;
         }
@@ -254,15 +266,23 @@ function createNavigationQuality(map, profiler) {
         if (now - previousMovement > 15000) level = 0;
         previousMovement = now;
         const ms = profiler.gpuFrameMs();
-        if (profiler.gpuSupported === false) {
+        // A supported timer can stop delivering results or repeatedly report disjoint.
+        if (ms === undefined || (profiler.gpuSample === lastSample && now - lastTiming > 1500)) {
+            slow = fast = 0;
             if (raf === undefined) raf = requestAnimationFrame(tick);
-        } else if (ms === undefined) level = 0;
-        else if (profiler.gpuSample !== lastSample) {
+        } else if (profiler.gpuSample !== lastSample) {
+            if (raf !== undefined) stopCadence();
+            lastTiming = now;
             lastSample = profiler.gpuSample;
             slow = ms > 21 ? slow + 1 : 0;
             fast = ms < 9 ? fast + 1 : 0;
             let next = level;
-            if (slow >= 3 && now - lastChange > 650) next = Math.min(scales.length - 1, level + 1);
+            // Three slow timings can span seconds on a low-power GPU. Include
+            // completed draws from immediately before the gesture.
+            if (now - lastChange > 650) {
+                if (profiler.gpuOverloaded) next = Math.min(scales.length - 1, level + 2);
+                else if (slow >= 3) next = Math.min(scales.length - 1, level + 1);
+            }
             if (fast >= 12 && now - lastChange > 2500) next = Math.max(0, level - 1);
             if (next !== level) {
                 level = next;

@@ -36,4 +36,15 @@ function surveyBudget(small, clock = () => performance.now(), available = Infini
         }
     };
 }
-module.exports = { surveyBudget, lidarEnterDistance: 1100, lidarExitDistance: 1350 };
+
+// Start the next level when only one batch remains. The deadlines keep slow
+// peripheral tiles from indefinitely holding back the center of the view.
+function surveyErrorTarget(tiles, age, fineError) {
+    const { errorTarget, stats, downloadQueue } = tiles;
+    const ready = stats.downloading + stats.parsing <= downloadQueue.maxJobs;
+    if (errorTarget === fineError || age >= 5200 || (ready && errorTarget === 23)) return fineError;
+    if (errorTarget === 23 || age >= 1900 || ready) return 23;
+    return errorTarget;
+}
+
+module.exports = { surveyBudget, surveyErrorTarget, lidarEnterDistance: 1100, lidarExitDistance: 1350 };

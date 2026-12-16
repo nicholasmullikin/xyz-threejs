@@ -49,3 +49,50 @@ test("roof archive reads stay bounded and queued records eventually load", async
     await catalog.get(extra).promise;
     assert.equal(completed, records.length + 1);
 });
+
+test("the global terrain index skips missing branches but permits neighbors and explicit repairs", async t => {
+    const { WorldTerrain } = require("../@xyzmaps/harp-earth/src/world-terrain");
+    const { TileKey } = require("@xyzmaps/harp-geoutils");
+    const world = new WorldTerrain(() => {});
+    const requests = [];
+    const fetch = globalThis.fetch;
+    t.after(() => {
+        globalThis.fetch = fetch;
+        world.dispose();
+    });
+    globalThis.fetch = async url => {
+        requests.push(new URL(url).pathname);
+        return new Response(new Blob(["test"]));
+    };
+    const ocean = TileKey.fromRowColumnLevel(56, 108, 7);
+    assert.equal(await world.read(ocean, true), undefined);
+    assert.equal(await world.read(TileKey.fromRowColumnLevel(113, 217, 8), true), undefined);
+    assert.equal(await world.read(TileKey.fromRowColumnLevel(28 * 128, 54 * 128, 13), true), undefined);
+    assert.equal(world.stats.skipped, 3);
+    assert.equal(requests.length, 0);
+    const coast = await world.read(TileKey.fromRowColumnLevel(58, 108, 7), true);
+    assert.equal(coast.sourceLevel, 7);
+    const repaired = await world.read(ocean, true, undefined, true);
+    assert.equal((await world.read(ocean, true)).page, repaired.page);
+    assert.deepEqual(requests, ["/6/54/29.webp", "/6/54/28.webp"]);
+});
+
+test("regional terrain skips empty Pacific archives but probes surveys and explicit repairs", async t => {
+    const { WorldTerrain } = require("../@xyzmaps/harp-earth/src/world-terrain");
+    const { TileKey } = require("@xyzmaps/harp-geoutils");
+    const world = new WorldTerrain(() => {});
+    const requests = [];
+    t.after(() => world.dispose());
+    t.mock.method(globalThis, "fetch", async url => {
+        requests.push(new URL(url).pathname);
+        return new Response(null, { status: 404 });
+    });
+    const child = (x, y) => TileKey.fromRowColumnLevel(y * 256, x * 256, 14);
+    const ocean = child(7, 26);
+    assert.equal(world.canRefine(ocean.parent()), false);
+    assert.equal(await world.read(ocean, false), undefined);
+    assert.equal(world.stats.indexRequests, 0);
+    assert.equal(await world.read(child(10, 25), false), undefined);
+    assert.equal(await world.read(ocean, false, undefined, true), undefined);
+    assert.deepEqual(requests, ["/6-10-25.pmtiles", "/6-7-26.pmtiles"]);
+});

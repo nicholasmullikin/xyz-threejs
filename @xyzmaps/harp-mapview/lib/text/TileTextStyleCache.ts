@@ -24,6 +24,14 @@ export class TileTextStyleCache {
         this.tile = tile;
     }
 
+    private get styleCache() {
+        const renderer = this.tile.mapView.textElementsRenderer;
+        if (!renderer) {
+            throw new Error("Text styles require map label support");
+        }
+        return renderer.styleCache;
+    }
+
     clear() {
         this.textRenderStyles.length = 0;
         this.textLayoutStyles.length = 0;
@@ -36,7 +44,7 @@ export class TileTextStyleCache {
         if (style === undefined) {
             style = this.textRenderStyles[
                 technique._index
-            ] = this.tile.mapView.textElementsRenderer.styleCache.createRenderStyle(
+            ] = this.styleCache.createRenderStyle(
                 this.tile,
                 technique
             );
@@ -51,7 +59,7 @@ export class TileTextStyleCache {
         if (style === undefined) {
             style = this.textLayoutStyles[
                 technique._index
-            ] = this.tile.mapView.textElementsRenderer.styleCache.createLayoutStyle(
+            ] = this.styleCache.createLayoutStyle(
                 this.tile,
                 technique
             );

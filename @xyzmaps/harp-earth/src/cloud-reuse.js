@@ -18,6 +18,7 @@ function createCloudReuse(intervalMs = 120) {
             state.height === s.height &&
             state.steps === s.steps &&
             state.preset === s.preset &&
+            state.lightStep === s.lightStep &&
             state.coverage === s.coverage &&
             state.noise === s.noise &&
             version(state.coverage) === s.coverageVersion &&
@@ -48,6 +49,7 @@ function createCloudReuse(intervalMs = 120) {
             height: state.height,
             steps: state.steps,
             preset: state.preset,
+            lightStep: state.lightStep,
             coverage: state.coverage,
             noise: state.noise,
             coverageVersion: version(state.coverage),

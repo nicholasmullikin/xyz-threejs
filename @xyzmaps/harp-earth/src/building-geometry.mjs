@@ -9,6 +9,9 @@ import tileCoordinates from "./building-coordinates.js";
 import roofShapes from "./roof-shapes.js";
 const R = math.R,
     TAU = Math.PI * 2;
+// Adjacent source IDs are often consecutive. Decorrelate finish from window spacing.
+const masonry = [[119, 102, 93], [135, 124, 112], [154, 148, 137], [117, 115, 112]];
+const glazing = [[74, 85, 91], [96, 110, 118], [120, 123, 121], [88, 95, 96]];
 export function signedArea(ring) {
     let sum = 0;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
@@ -68,7 +71,7 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
         uv = [],
         base = [],
         colors = [],
-        seeds = [],
+        facades = [],
         tileUv = [],
         index = [];
     const flush = () => {
@@ -79,7 +82,7 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
             uv: new Float32Array(uv),
             baseUv: tileCoordinates.pack(base),
             color: new Uint8Array(colors),
-            seed: new Uint16Array(seeds),
+            facadeData: new Uint16Array(facades),
             tileUv: tileCoordinates.pack(tileUv),
             index: new Uint16Array(index)
         });
@@ -88,7 +91,7 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
         uv = [];
         base = [];
         colors = [];
-        seeds = [];
+        facades = [];
         tileUv = [];
         index = [];
     };
@@ -96,13 +99,14 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
         if (pos.length / 3 + count > 65535) flush();
     };
     let count = 0, shapedRoofs = 0;
-    const vertex = (p, normal, wallUv, center, color, seed, xy) => {
+    const vertex = (p, normal, wallUv, center, color, seed, xy, belowRoof = 0) => {
         pos.push(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]);
         normals.push(...normal);
         uv.push(...wallUv);
         base.push(...center);
         colors.push(...color);
-        seeds.push(seed);
+        // Decimetres below the eave share the seed slot on eight-attribute devices.
+        facades.push(seed, Math.min(65535, Math.round(belowRoof * 10)));
         tileUv.push(xy.x / extent, xy.y / extent);
     };
     const quad = (points, tex, center, color, seed, xy, desired) => {
@@ -117,7 +121,10 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
         n = n.map(v => Math.round(Math.max(-1, Math.min(1, v)) * 32767));
         reserve(4);
         const first = pos.length / 3;
-        for (let i = 0; i < 4; i++) vertex(points[i], n, tex[i], center, color, seed, xy[i]);
+        for (let i = 0; i < 4; i++) {
+            const depth = i < 2 ? tex[3 - i][1] - tex[i][1] : 0;
+            vertex(points[i], n, tex[i], center, color, seed, xy[i], depth);
+        }
         if (reverse) index.push(first, first + 2, first + 1, first, first + 3, first + 2);
         else index.push(first, first + 1, first + 2, first, first + 2, first + 3);
     };
@@ -129,21 +136,24 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
         const feature = layer.feature(i),
             props = feature.properties;
         if (feature.type !== 3 || props.hide_3d === true || props.hide_3d === "true") continue;
-        const rings = feature.loadGeometry(),
-            anchor = rings[0]?.[0];
-        if (!anchor) continue;
-        const column = Math.max(
-            0,
-            Math.min(divisions - 1, Math.floor((anchor.x / extent) * divisions))
-        );
-        const row = Math.max(
-            0,
-            Math.min(divisions - 1, Math.floor((anchor.y / extent) * divisions))
-        );
-        cells[row * divisions + column].push({ feature, i, rings });
+        // One feature may contain disconnected buildings spread across the tile.
+        for (const rings of polygons(feature.loadGeometry())) {
+            const outer = rings[0],
+                center = [
+                    outer.reduce((s, p) => s + p.x, 0) / outer.length / extent,
+                    outer.reduce((s, p) => s + p.y, 0) / outer.length / extent
+                ];
+            if (center[0] < -0.1 || center[0] > 1.1 || center[1] < -0.1 || center[1] > 1.1)
+                continue;
+            const column = Math.max(0, Math.min(divisions - 1, Math.floor(center[0] * divisions)));
+            const row = Math.max(0, Math.min(divisions - 1, Math.floor(center[1] * divisions)));
+            const cell = cells[row * divisions + column];
+            if (cell.at(-1)?.i !== i) cell.push({ feature, i, footprints: [] });
+            cell.at(-1).footprints.push({ rings, center });
+        }
     }
     for (const cell of cells) {
-        for (const { feature, i, rings: geometry } of cell) {
+        for (const { feature, i, footprints } of cell) {
             const props = feature.properties;
             const height = Math.max(2, Math.min(1000, Number(props.render_height) || 6));
             const bottom = Math.max(0, Number(props.render_min_height) || 0);
@@ -157,14 +167,8 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
             const seed = Math.round(seedValue * 16383) * 4 + family;
             const color = taggedColor || [0.48 + seedValue * 0.1, 0.47 + seedValue * 0.1, 0.44 + seedValue * 0.12]
                 .map(v => Math.round(v * 255));
-            for (const rings of polygons(geometry)) {
-                const outer = rings[0],
-                    center = [
-                        outer.reduce((s, p) => s + p.x, 0) / outer.length / extent,
-                        outer.reduce((s, p) => s + p.y, 0) / outer.length / extent
-                    ];
-                if (center[0] < -0.1 || center[0] > 1.1 || center[1] < -0.1 || center[1] > 1.1)
-                    continue;
+            for (const { rings, center } of footprints) {
+                const outer = rings[0];
                 const flat = [],
                     holes = [],
                     points = [];
@@ -207,6 +211,9 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
                 const wallFamily = !tag ? family : tag.plain || tag.part && [9,10].includes(tag.shape) ? 3 :
                     tag.wallClass===7 ? 2 : tag.wallClass ? 1 : family;
                 const wallSeed=(seed & ~3)+wallFamily;
+                const finish = Math.imul(feature.id || i + 1, 0x9e3779b1) >>> 30;
+                const wallTint = tag?.wallColor || taggedColor ||
+                    (wallFamily === 2 ? glazing[finish] : masonry[finish]);
                 const metresPerUnit = tag && TAU * R / (2 ** z * extent * Math.cosh(Math.PI * (1 - 2 * (y + center[1]) / 2 ** z)));
                 // A clipped outline has lost the position of its ridge. Buffered
                 // outlines wholly inside the MVT remain suitable across tile edges.
@@ -290,7 +297,7 @@ export function buildTile(buffer, z, x, y, roofTags, includeWater=false) {
                                 [along, ha]
                             ],
                             center,
-                            tag?.wallColor||color,
+                            wallTint,
                             wallSeed,
                             [a, b, b, a],
                             desired

@@ -32,6 +32,7 @@ function planarProbe(THREE, map, sky, water, elevation, environment) {
                     ...source.uniforms,
                     waterOrigin: uniforms.waterOrigin,
                     waterPlaneUp: uniforms.waterPlaneUp,
+                    waterEye: { value: eye },
                     cameraKm: reflectedEye
                 }
             });
@@ -96,7 +97,7 @@ void main(){
  float day=dot(radial,sunDirection);
  vec3 direct=sunlight(p)*cloudShadow(p);
  vec3 illumination=surfaceAmbient(radial,normal,day,vec3(.025)+vec3(.28,.34,.43)*smoothstep(-.12,.18,day))
-     +direct*(.45+.55*max(dot(normal,sunDirection),0.))*smoothstep(-.03,.06,day);
+     +direct*photoDiffuse(day,max(dot(normal,sunDirection),0.));
  vec3 light=photographicReflectance(pow(max(albedo,vec3(0.)),vec3(2.2)),day)*illumination;
  // Negative mirrored-camera altitudes are virtual. Apply the short air
  // segment from the water surface to the real shoreline above it.

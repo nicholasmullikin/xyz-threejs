@@ -384,6 +384,7 @@ export interface DataSourceTileList {
 
 /** Read-only view of the requested and rendered tiles for one source in the current frame. */
 export interface DataSourceTileSelection {
+    readonly allVisibleTileLoaded: boolean;
     readonly visibleTiles: readonly Tile[];
     readonly renderedTiles: ReadonlyMap<number, Tile>;
 }

@@ -1,6 +1,6 @@
 const ZOOM = 13,
     GRID = 2 ** ZOOM;
-function nearest(points, mx, my, metres, limit) {
+function nearest(points, mx, my, metres, limit, view) {
     const list = [];
     for (const [id, record] of points) {
         const x = id % GRID,
@@ -11,18 +11,35 @@ function nearest(points, mx, my, metres, limit) {
             const dx = u - mx - Math.round(u - mx),
                 dy = v - my;
             const r2 = (dx * dx + dy * dy) * metres * metres;
-            if (r2 < 1770 ** 2) list.push({ mx: u, my: v, r2, record, index: i, id });
+            if (r2 >= 1770 ** 2) continue;
+            let rank = r2;
+            if (view) {
+                const forward = metres * (dx * view.x + dy * view.y);
+                const side = metres * (dx * view.y - dy * view.x);
+                const depth = forward * view.sin + view.height * view.cos;
+                const vertical = forward * view.cos - view.height * view.sin;
+                // Penalize distance outside the flat-ground frustum without clipping hillside lights.
+                const outside = Math.max(
+                    0,
+                    Math.abs(side) * view.px - depth,
+                    Math.abs(vertical) * view.py - depth
+                );
+                rank = (forward - view.focus) ** 2 + side * side + 384 * outside * outside;
+            }
+            list.push({ mx: u, my: v, r2, rank, record, index: i, id });
         }
     }
     if (list.length > limit) {
-        list.sort((a, b) => a.r2 - b.r2);
+        list.sort((a, b) => a.rank - b.rank);
         list.length = limit;
     }
     return list;
 }
-function streetLights(THREE, map, sky, env, height, small) {
+function streetLights(THREE, map, sky, env, height, small, cityDetail) {
     const instanced =
         map.renderer.capabilities.isWebGL2 || map.renderer.extensions.has("ANGLE_instanced_arrays");
+    const spill = cityDetail && !small && map.renderer.capabilities.isWebGL2 && map.renderer.capabilities.maxTextures >= 16
+        ? require("./facade-spill").facadeSpill(THREE) : undefined;
     const stats = {
         enabled: false,
         supported: instanced,
@@ -55,6 +72,7 @@ function streetLights(THREE, map, sky, env, height, small) {
         abort?.abort();
         abort = undefined;
         records.clear();
+        spill?.clear();
         mesh?.dispose();
         mesh = undefined;
         read = undefined;
@@ -97,7 +115,7 @@ function streetLights(THREE, map, sky, env, height, small) {
         }, 180);
     }
     let nextGroundRefresh = 0;
-    function update(mode) {
+    function update(mode, streetMask, roadRevision) {
         if (!stats.enabled) return;
         const pos = map.camera.position;
         const day = up.copy(pos).normalize().dot(sky.uniforms.sunDirection.value);
@@ -163,12 +181,21 @@ function streetLights(THREE, map, sky, env, height, small) {
         const ground = keys.map(id =>
             height.revisionForTile(id % GRID, Math.floor(id / GRID), ZOOM)
         );
+        const matrix = map.camera.projectionMatrix.elements;
         const draw = [
             revision,
+            spill && streetMask && roadRevision,
             Math.floor(mx * GRID * 48),
             Math.floor(my * GRID * 48),
+            Math.round(map.heading / 4),
+            Math.round(map.tilt / 2),
+            Math.round(map.targetDistance / 50),
+            matrix[0],
+            matrix[5],
             ground
         ].join("/");
+        const spillFade = uniforms.fade.value * (1 - THREE.MathUtils.smoothstep(map.targetDistance, 1250, 1800));
+        spill?.update(mx, my, meters, up, spillFade);
         if (lastDraw === draw) return;
         if (performance.now() < nextGroundRefresh) {
             if (!drawTimer)
@@ -182,7 +209,23 @@ function streetLights(THREE, map, sky, env, height, small) {
             return;
         }
         nextGroundRefresh = performance.now() + 220;
-        const selected = nearest(records, mx, my, meters, small ? 380 : 850);
+        const heading = THREE.MathUtils.degToRad(map.heading);
+        const angle = THREE.MathUtils.degToRad(map.tilt);
+        const selected = nearest(records, mx, my, meters, small ? 380 : 850, {
+            x: Math.sin(heading),
+            y: -Math.cos(heading),
+            sin: Math.sin(angle),
+            cos: Math.cos(angle),
+            height: map.targetDistance * Math.cos(angle),
+            // Keep the center of selection on the orbit pivot until the lamp shader starts fading.
+            focus: Math.min(1000, map.targetDistance) * Math.sin(angle),
+            px: matrix[0],
+            py: matrix[5]
+        });
+        if (spill && (selected.length || streetMask) && map.targetDistance < 1850) {
+            spill.fill(selected, map.target, meters, streetMask);
+            spill.update(mx, my, meters, up, spillFade);
+        } else spill?.clear();
         if (selected.length || mesh) {
             mesh ??= require("./street-light-mesh").streetLightMesh(
                 THREE,
@@ -216,6 +259,7 @@ function streetLights(THREE, map, sky, env, height, small) {
     }
     return {
         stats,
+        spill: spill?.uniforms,
         update,
         setEnabled,
         dispose() {

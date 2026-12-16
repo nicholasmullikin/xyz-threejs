@@ -24,7 +24,8 @@ function clip(x0, y0, x1, y1) {
     return [x0+lo*dx,y0+lo*dy,x0+hi*dx,y0+hi*dy];
 }
 function segment(mask, x0, y0, x1, y1, value) {
-    const c = clip(x0,y0,x1,y1);
+    // Vector coordinates start on tile edges. The sampler reads texel centers.
+    const c = clip(x0-.5,y0-.5,x1-.5,y1-.5);
     if (!c) return;
     const [ax,ay,bx,by] = c, dx = bx-ax, dy = by-ay;
     const steps = Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*2));

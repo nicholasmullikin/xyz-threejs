@@ -120,6 +120,8 @@ void main(){
             colorMap: { value: history[0].texture },
             depthMap: { value: raw.depthTexture },
             texel: u.texel,
+            nightMap: environment.nightMap,
+            lightsEnabled: environment.lightsEnabled,
             cloudMap: environment.cloudMap,
             cloudTime: environment.cloudTime,
             orbitalMix,
@@ -134,9 +136,12 @@ void main(){
 uniform mat4 inverseProjection;uniform mat3 cameraRotation;uniform float logFactor,cloudCameraAltitude;
 #if EARTH_DEPTH_FILTER == 0
 uniform float orbitalMix,cloudTime;
-uniform sampler2D cloudMap;
+uniform sampler2D cloudMap,nightMap;
+uniform float lightsEnabled;
+${require("./cloud-lighting").skyglow}
 #define ATMOSPHERE_STEPS 4
 ${require("./atmosphere").glsl}
+${require("./panorama-sampling").cloudGLSL}
 ${require("./cloud-orbit").glsl}
 #else
 uniform vec3 cameraKm;

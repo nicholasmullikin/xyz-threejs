@@ -1,4 +1,5 @@
 import { TileKey } from "@xyzmaps/harp-geoutils";
+import archive from "./world-coverage.json";
 import { TerrainEndpoint } from "./terrain-endpoint";
 import { retryDelay } from "./imagery-backoff";
 import { FetchSource, SharedPromiseCache, findTile, zxyToTileId } from "pmtiles";
@@ -9,6 +10,14 @@ const REGIONAL_LEVEL = 13;
 const CDN = "https://tiles.mapterhorn.com";
 const ARCHIVES = "https://download.mapterhorn.com";
 
+// The generator checks every regional archive against its z6 overview.
+const coverage = atob(archive.mask);
+function covered(key: TileKey) {
+    const tile = key.level > archive.level ? key.changedLevelBy(archive.level - key.level) : key;
+    const id = zxyToTileId(tile.level, tile.column, tile.row);
+    return (coverage.charCodeAt(id >>> 3) & (1 << (id & 7))) !== 0;
+}
+
 interface WorldRaster {
     blob: Blob;
     page: number;
@@ -16,7 +25,7 @@ interface WorldRaster {
 let nextRaster = 0;
 
 export class WorldTerrain {
-    readonly stats = { indexRequests: 0, indexBytes: 0, requests: 0, bytes: 0, errors: 0 };
+    readonly stats = { skipped: 0, indexRequests: 0, indexBytes: 0, requests: 0, bytes: 0, errors: 0 };
     readonly endpoint = new TerrainEndpoint(true);
     private readonly archives = new Map<
         number,
@@ -138,10 +147,15 @@ export class WorldTerrain {
         }
     }
 
-    private lookup(key: TileKey): Promise<boolean> {
+    private missingRegion(key: TileKey, repair = false) {
+        const region = key.changedLevelBy(6 - key.level);
+        const id = region.mortonCode();
+        return this.missing.has(id) || (!repair && !this.archives.has(id) && !covered(region));
+    }
+
+    private lookup(key: TileKey, repair = false): Promise<boolean> {
+        if (this.missingRegion(key, repair)) return Promise.resolve(false);
         const id = key.mortonCode();
-        if (this.missing.has(key.changedLevelBy(6 - key.level).mortonCode()))
-            return Promise.resolve(false);
         const known = this.known.get(id);
         if (known !== undefined) return Promise.resolve(known);
         let request = this.lookups.get(id);
@@ -166,7 +180,7 @@ export class WorldTerrain {
 
     canRefine(key: TileKey) {
         if (key.level < REGIONAL_LEVEL) return true;
-        if (this.missing.has(key.changedLevelBy(6 - key.level).mortonCode())) return false;
+        if (this.missingRegion(key)) return false;
         const known = this.known.get(key.mortonCode());
         if (known !== undefined) return known;
         if (this.lookups.size < 8 && performance.now() >= this.indexRetryAt)
@@ -294,14 +308,16 @@ export class WorldTerrain {
         try {
             while (source.level >= REGIONAL_LEVEL) {
                 signal?.throwIfAborted();
-                if (await this.lookup(source)) raster = await this.raster(source, signal, repair);
+                if (await this.lookup(source, repair)) raster = await this.raster(source, signal, repair);
                 if (raster) break;
                 if (!globalBase) return;
                 source = source.parent();
             }
             if (!raster) {
                 signal?.throwIfAborted();
-                raster = await this.raster(source, signal, repair);
+                if (repair || covered(source) || this.tiles.has(source.mortonCode()))
+                    raster = await this.raster(source, signal, repair);
+                else this.stats.skipped++;
             }
             this.endpoint.held.delete(key);
         } catch (error) {

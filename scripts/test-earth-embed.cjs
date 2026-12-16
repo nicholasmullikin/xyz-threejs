@@ -14,3 +14,14 @@ test("share links can change the view but cannot supply credentials or enable th
   })
   assert.match(earthDemoUrl({ backdrop: true }), /[?&]backdrop=1/)
 })
+
+test("the embedded viewer can opt out of automatic compression", () => {
+  assert.match(earthDemoUrl({ search: "?texture_cache=off" }), /[?&]texture_cache=off/)
+  assert.doesNotMatch(earthDemoUrl({ search: "?texture_cache=bad" }), /texture_cache/)
+})
+
+test("only the explicit forecast option requests live weather", () => {
+  assert.match(earthDemoUrl({ search: "?cloud=forecast" }), /[?&]cloud=forecast/)
+  assert.doesNotMatch(earthDemoUrl({ search: "?cloud=forecast2" }), /cloud=/)
+  assert.doesNotMatch(earthDemoUrl(), /cloud=/)
+})

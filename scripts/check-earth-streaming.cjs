@@ -33,15 +33,10 @@ async function main() {
     })
     const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
     url.searchParams.set("mapbox_token", await mapboxToken())
+    url.searchParams.set("view", "34.4102,-119.8478,10,380,50,320")
     await page.goto(url.href, { waitUntil: "domcontentloaded" })
     await page.waitForFunction(() => !!window.probe?.map.earth)
-    const coast = {
-      target: { latitude: 34.4102, longitude: -119.8478, altitude: 10 },
-      heading: 320,
-      tilt: 50,
-      distance: 380,
-    }
-    await page.evaluate(pose => {
+    await page.evaluate(() => {
       const m = window.probe.map
       m.earth.environment.setClouds(false)
       const metrics = (window.streamCheck = { maxPending: 0, intermediate: 0 })
@@ -61,8 +56,7 @@ async function main() {
             }
         }
       })
-      m.lookAt(pose)
-    }, coast)
+    })
     await page.waitForFunction(
       () => {
         const m = window.probe.map,

@@ -39,7 +39,8 @@ function makeAdaptiveTerrain(
     segments,
     obb,
     radius,
-    exaggeration
+    exaggeration,
+    vertexGrid = false
 ) {
     const width = segments + 1,
         count = width * width;
@@ -79,7 +80,7 @@ function makeAdaptiveTerrain(
     const world = 2 ** key.level;
     for (let i = 0; i < width; i++) {
         const t = i / segments;
-        cols[i] = Math.max(0, Math.min(imageWidth - 1, t * imageWidth - 0.5));
+        cols[i] = vertexGrid ? t * (imageWidth - 1) : Math.max(0, Math.min(imageWidth - 1, t * imageWidth - 0.5));
         const lon = (((key.column + t) / world) * 2 - 1) * Math.PI;
         const lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (key.row + t)) / world)));
         sinLon[i] = Math.sin(lon);
@@ -92,7 +93,7 @@ function makeAdaptiveTerrain(
         origin = obb.position,
         base = origin.x * up.x + origin.y * up.y + origin.z * up.z;
     for (let y = 0; y < width; y++) {
-        const ty = Math.max(0, Math.min(imageHeight - 1, (y / segments) * imageHeight - 0.5)),
+        const ty = vertexGrid ? y / segments * (imageHeight - 1) : Math.max(0, Math.min(imageHeight - 1, (y / segments) * imageHeight - 0.5)),
             iy = Math.floor(ty),
             fy = ty - iy;
         const top = iy * imageWidth,

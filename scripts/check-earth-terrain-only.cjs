@@ -20,6 +20,7 @@ async function main() {
     )
     await page.goto(process.argv[2] || "http://127.0.0.1:8142/")
     await page.waitForFunction(() => window.viewer)
+    assert.equal(await page.evaluate(() => window.viewer.map.renderLabels), false)
     for (const distance of [35000, 12000]) {
       await page.evaluate(
         distance =>

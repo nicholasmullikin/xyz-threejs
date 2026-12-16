@@ -9,6 +9,9 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cjs")
 const scenarios = {
+  // Daylight views of green lagoon water and the sediment-rich Mississippi.
+  green: [34.40845, -119.8461, 1, 230, 10, 12, 12.51],
+  sediment: [29.948, -90.06, 0, 1650, 37, 285, 10.53],
   lagoon: [34.4092, -119.8453, 1, 260, 78, 325, 15.4],
   coast: [34.4050363, -119.8439841, 4.8, 449, 79.2, -39.88, 16.6],
   lake: [47.3602, 8.546, 406, 560, 80, 55, 5.2],
@@ -27,7 +30,7 @@ const scenarios = {
   overcast: [47.36555, 8.5426, 406, 120, 82, 26, 5.5],
   quay: [47.36555, 8.5426, 406, 120, 82, 26, 9.2],
   down: [34.4092, -119.8453, 1, 430, 10, 282, 14],
-  dry: [35.55, -116.35, 430, 650, 65, 40, 14],
+  dry: [35.55, -116.35, 1336, 650, 65, 40, 14],
   orbit: [0, -140, 0, 3200000, 24, 260, 18.2],
 }
 async function captureStill(page, filename) {
@@ -107,6 +110,8 @@ async function capture(browser, args, visual) {
       "/harp/rendering_globe-atmosphere.html",
       process.env.EARTH_PREVIEW_URL || "http://127.0.0.1:8014",
     )
+    // An active opening flight can overwrite lookAt while the terrain settles.
+    url.searchParams.set("view", scenarios[cases.split(",")[0]].slice(0, 6).join(","))
     url.searchParams.set("reflection", model)
     url.searchParams.set("wind", wind)
     const glint = visual?.glint || process.env.EARTH_GLINT
@@ -186,6 +191,20 @@ async function capture(browser, args, visual) {
           return out
         }
       })
+    function waterColor(file) {
+      // Only the center is water at both cameras. Allow for waves and JPEG rounding.
+      const side = Math.floor(Math.min(width, height) / 8)
+      return require("sharp")(file)
+        .extract({
+          left: Math.floor((width - side) / 2),
+          top: Math.floor((height - side) / 2),
+          width: side,
+          height: side,
+        })
+        .resize(1, 1)
+        .raw()
+        .toBuffer()
+    }
     for (const name of cases.split(",")) {
       const pose = [...scenarios[name]]
       pose[5] += visual?.headingOffset || 0
@@ -236,6 +255,13 @@ async function capture(browser, args, visual) {
           () => true,
           () => false,
         )
+      await page.evaluate(([latitude, longitude, altitude, distance]) => {
+        const { map, THREE } = window.probe
+        const target = map.projection.projectPoint({ latitude, longitude, altitude }, new THREE.Vector3())
+        const range = map.camera.position.distanceTo(target)
+        if (Math.abs(range - distance) > Math.max(80, distance * 0.1))
+          throw Error("Water camera changed during loading, actual range " + range)
+      }, pose)
       if (visual) {
         const info = await page.evaluate(() => {
           const map = window.probe.map,
@@ -370,6 +396,11 @@ async function capture(browser, args, visual) {
           2,
         ),
       )
+      if (model === "coastal" && (name === "green" || name === "sediment")) {
+        const [r, g, b] = await waterColor(stem + ".jpg")
+        if (name === "green" ? b < 80 || g < r + 15 : r < b + 12)
+          throw Error(`Unexpected ${name} water color (${r}, ${g}, ${b})`)
+      }
       if (errors.length || stats.failedPrograms.length)
         throw Error([...errors, ...stats.failedPrograms].join("\n"))
       if (
@@ -378,7 +409,8 @@ async function capture(browser, args, visual) {
         !(stats.cloudAudit?.sunOpacity > 0.8)
       )
         throw Error("Overcast cloud deck failed to occlude the solar disk")
-      if (process.env.EARTH_WATER_ABLATE && stats.reflections?.shore?.draws) {
+      const checkFade = model === "coastal" && name === "green"
+      if (checkFade || (process.env.EARTH_WATER_ABLATE && stats.reflections?.shore?.draws)) {
         await page.evaluate(() => {
           const m = window.probe.map
           window.waterResume = m.prepareRenderTiles
@@ -392,13 +424,20 @@ async function capture(browser, args, visual) {
                 .flatMap(t => t.objects.map(o => o.material))
                 .filter(mat => mat?.defines?.EARTH_MAPPED_WATER),
             ),
-          ]
+          ].map(mat => [mat, mat.uniforms.waterFades.value, mat.uniforms.waterSceneReady.value])
         })
-        for (const part of ["complete", "no-shore", "coverage"]) {
+        const parts = ["complete"]
+        if (process.env.EARTH_WATER_ABLATE) parts.push("no-shore", "coverage")
+        if (checkFade) parts.unshift("start", "half")
+        for (const part of parts) {
           await page.evaluate(async part => {
             const m = window.probe.map
-            for (const mat of window.waterMaterials) {
-              mat.uniforms.waterSceneReady.value = part === "no-shore" ? 0 : 1
+            for (const [mat, fades, ready] of window.waterMaterials) {
+              mat.uniforms.waterSceneReady.value = part === "no-shore" ? 0 : ready
+              mat.uniforms.waterFades.value =
+                part === "start" || part === "half"
+                  ? new Float32Array(16).fill(part === "half" ? 0.5 : 0)
+                  : fades
               if (part === "coverage") {
                 mat.defines.EARTH_WATER_DEBUG = 1
                 mat.needsUpdate = true
@@ -417,13 +456,20 @@ async function capture(browser, args, visual) {
           await page.screenshot({ path: stem + "-" + part + ".png" })
         }
         await page.evaluate(() => {
-          for (const mat of window.waterMaterials) {
+          for (const [mat] of window.waterMaterials) {
             delete mat.defines.EARTH_WATER_DEBUG
             mat.needsUpdate = true
           }
           window.probe.map.prepareRenderTiles = window.waterResume
           window.probe.map.update()
         })
+      }
+      if (checkFade) {
+        const [start, half, end] = await Promise.all(
+          ["start", "half", "complete"].map(async part => (await waterColor(stem + "-" + part + ".png"))[2]),
+        )
+        if (end < start + 20 || half < start + (end - start) * 0.3)
+          throw Error(`Late lagoon fade, blue levels ${start}, ${half}, ${end}`)
       }
       if (process.env.EARTH_WATER_FRAMES) {
         const count = Number(process.env.EARTH_WATER_FRAMES)

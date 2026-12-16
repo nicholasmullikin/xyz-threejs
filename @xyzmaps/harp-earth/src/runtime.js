@@ -30,17 +30,19 @@ function create(THREE, map, source, token, createControls, reference, orbit) {
         elevation.terrainHeight,
         budget.rasterMiB <= 48
     );
-    const water = require("./mapped-water").mappedWater(THREE, map,waterModel==="coastal");
+    const water = require("./mapped-water").mappedWater(THREE, map, waterModel === "coastal", params.get("imagery") === "naip");
+    const cityDetail = params.get("nightDetail") === "city";
     const lamps = require("./street-lights").streetLights(
         THREE,
         map,
         sky,
         environment,
         elevation.terrainHeight,
-        budget.rasterMiB <= 48
+        budget.rasterMiB <= 48,
+        cityDetail
     );
     const roads = require("./roads").createRoads(THREE, map, sky, environment,
-        params.get("nightDetail")==="city" ? elevation.terrainHeight : undefined);
+        cityDetail ? elevation.terrainHeight : undefined);
     const cloudProbe = ["clouds","planar","coastal"].includes(waterModel) && map.renderer.capabilities.maxTextures >= 16
         ? require("./water-reflections").cloudProbe(THREE,map,sky,environment) : undefined;
     const planarProbe = ["planar","coastal"].includes(waterModel) && cloudProbe
@@ -55,7 +57,10 @@ function create(THREE, map, source, token, createControls, reference, orbit) {
         initialSurface: orbit && planet,
         cacheBytes: budget.rasterMiB * 1024 * 1024,
         openImagery: new URLSearchParams(location.search).get("imagery"),
-        compressedPages: new URLSearchParams(location.search).get("texture_cache"),
+        compressedPages: params.get("texture_cache"),
+        localCompression: budget.rasterMiB === 32 && !params.has("texture_cache") &&
+            params.get("backdrop") !== "1" && !params.has("imagery") &&
+            require("./device-budgets").compressLocalImagery(globalThis.navigator, map.renderer),
         waterModel, waterDebug, cloudProbe, planarProbe,
         windScale,slopeGlint,
         roads,
@@ -87,8 +92,10 @@ function create(THREE, map, source, token, createControls, reference, orbit) {
         environment,
         elevation.terrainHeight,
         imagery.getSurfacePages,
-        survey
+        survey,
+        lamps.spill
     );
+    elevation.elevationProvider.getPanAltitude = buildings.getPanAltitude;
     let disposed = false,
         playing = false,
         mode = "a",
@@ -152,10 +159,10 @@ function create(THREE, map, source, token, createControls, reference, orbit) {
             cloudShadows?.update(mode);
             const entry = entries.find(e => e.dataSource === source);
             const surfaceRevision = entry && elevation.update(entry);
-            buildings.update(entries, mode);
+            buildings.update(entries, mode, imagery.approaching, source.terrainHealth?.constrained);
             roads.update(mode, roads.stats.prototype && roads.stats.enabled
                 ? entries.find(e => e.dataSource === buildings.source) : undefined);
-            lamps.update(mode);
+            lamps.update(mode, roads.stats.active ? roads.streetMask : undefined, roads.stats.uploads);
             const blend = environment.uniforms.buildingLightBlend;
             const target = buildings.stats.buildings > 0 ? 1 : 0;
             if (blend.value !== target) {
@@ -166,7 +173,7 @@ function create(THREE, map, source, token, createControls, reference, orbit) {
                 map.update();
             }
             water.update(entries, mode);
-            imagery.update(entries, surfaceRevision);
+            imagery.update(entries, surfaceRevision, !!buildings.source.approachFilter);
             deepWater?.update(mode==="a" && water.stats.enabled,now);
             const waterVisible = mode === "a" && (water.stats.active || imagery.stats.oceanTiles > 0 || deepWater?.stats.visible);
             cloudProbe?.update(waterVisible,now);

@@ -42,8 +42,9 @@ function patchInstances(tile, box, rasters, limit, needleleaf) {
                 variety = hash(x, y, 317),
                 seed = hash(x, y, 2377);
             if (order < 0.34) continue;
-            const mx = (x + 0.15 + 0.7 * order) / (pixelsPerDegree * 360);
-            const lat = 84 - (y + 0.15 + 0.7 * variety) / pixelsPerDegree;
+            // Keep position independent of density thinning and species selection.
+            const mx = (x + hash(x, y, 4099)) / (pixelsPerDegree * 360);
+            const lat = 84 - (y + hash(x, y, 6737)) / pixelsPerDegree;
             const u = mx * n - tile.x,
                 v = 1 - (mercatorY(lat) * n - tile.y);
             if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;

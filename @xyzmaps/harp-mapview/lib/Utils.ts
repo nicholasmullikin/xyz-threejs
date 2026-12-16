@@ -359,11 +359,11 @@ export namespace MapViewUtils {
         maxTiltAngle?: number
     ): void {
         const ppalPoint = CameraUtils.getPrincipalPoint(mapView.camera, cache.vector2[0]);
-        const mapTargetWorld = MapViewUtils.rayCastWorldCoordinates(
-            mapView,
-            ppalPoint.x,
-            ppalPoint.y
-        );
+        // Rotate about the visible surface so high terrain stays under the pointer.
+        const elevation = mapView.elevationProvider;
+        const meshTarget = elevation?.getCameraTarget?.(mapView.camera);
+        const mapTargetWorld = meshTarget ??
+            rayCastWorldCoordinates(mapView, ppalPoint.x, ppalPoint.y);
         if (mapTargetWorld === null) {
             return;
         }
@@ -381,7 +381,10 @@ export namespace MapViewUtils {
         const orbitAroundPpalPoint = orbitCenter.x === ppalPoint.x && orbitCenter.y === ppalPoint.y;
         const rotationTargetWorld = orbitAroundPpalPoint
             ? mapTargetWorld
-            : MapViewUtils.rayCastWorldCoordinates(mapView, orbitCenter.x, orbitCenter.y);
+            : (meshTarget && elevation?.rayCast(
+                  (orbitCenter.x + 1) * 0.5 * mapView.canvas.clientWidth,
+                  (1 - orbitCenter.y) * 0.5 * mapView.canvas.clientHeight
+              )) ?? rayCastWorldCoordinates(mapView, orbitCenter.x, orbitCenter.y);
         if (rotationTargetWorld === null) {
             return;
         }
@@ -562,7 +565,8 @@ export namespace MapViewUtils {
         camera.position.applyQuaternion(tiltQuat);
         camera.position.add(rotationTargetWorld);
 
-        if (MapViewUtils.rayCastWorldCoordinates(mapView, 0, 0) === null) {
+        if (rayCastWorldCoordinates(mapView, 0, 0) === null &&
+            !mapView.elevationProvider?.getCameraTarget?.(camera)) {
             logger.warn("Target got invalidated during rotation.");
             camera.position.copy(posBackup);
             camera.quaternion.copy(quatBackup);

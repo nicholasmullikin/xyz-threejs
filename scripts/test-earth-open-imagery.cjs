@@ -24,3 +24,14 @@ test("Swissimage bounds match the published product extent and zooms", () => {
   assert.equal(swissImageTile(7, 67, 44), undefined)
   assert.equal(swissImageTile(21, 1, 1), undefined)
 })
+test("mosaic requests respect collection-specific minimum zooms", async t => {
+  const { sources } = load("open-imagery.js")
+  t.mock.method(globalThis, "fetch", async () => Response.json({ id: "fixture" }))
+  for (const [name, min, x, y] of [["naip", 11, 342, 815], ["sentinel2", 9, 379, 214], ["sentinel2-spring", 9, 379, 214]]) {
+    const source = sources[name]
+    await source.prepare()
+    assert.equal(source.minZoom, min)
+    assert.equal(source.tile(min - 1, x >> 1, y >> 1), undefined)
+    assert.ok(source.tile(min, x, y).includes(`/WebMercatorQuad/${min}/${x}/${y}.png`))
+  }
+})

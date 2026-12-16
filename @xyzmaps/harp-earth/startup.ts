@@ -13,8 +13,10 @@ export function createEarthMap(canvas: HTMLCanvasElement, backdrop = false, orbi
         orbit,
         pixelRatio: orbit?.pixelRatio,
         synchronousRendering: backdrop,
+        limitQueuedFrames: !backdrop,
         projection: sphereProjection,
-        theme: "resources/earth-theme.json",
+        // Earth shaders supply sunlight directly, including on survey meshes.
+        theme: { clearColor: "#000000", styles: {}, fontCatalogs: [] },
         decoderUrl: earthWorkerUrl("earth-decoder"),
         clipPlanesEvaluator: clipPlanes(),
         logarithmicDepthBuffer: true,

@@ -8,11 +8,23 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cjs")
 
+const refuse = route =>
+  route.fulfill({
+    status: 429,
+    headers: { "retry-after": "600", "access-control-allow-origin": "*" },
+    body: "Unavailable",
+  })
+
 // Start a fresh page so the failed request cannot use the previous tour's cache.
 async function verifyRegionalRepair(browser, damagedBitmap) {
   const page = await browser.newPage({ viewport: { width: 690, height: 440 } })
   const errors = browserErrors(page)
   await installProbe(page)
+  // Routing belongs to the page. A fresh repair page must also refuse
+  // remote elevation, or a real Mapterhorn tile can mask the missing DEM.
+  await page.route("**/*", route =>
+    new URL(route.request().url()).origin === new URL(previewURL).origin
+      ? route.continue() : refuse(route))
   let offline = true
   let unavailable = 0
   let repaired = 0
@@ -42,15 +54,15 @@ async function verifyRegionalRepair(browser, damagedBitmap) {
   await page.waitForFunction(
     () => {
       const map = window.probe?.map
-      const cut = map?.visibleTileSet?.dataSourceTileList.find(
-        s => s.dataSource.name === "terrain",
+      const terrain = map?.getDataSourceByName("terrain")
+      if (!terrain || !map.getDataSourceTiles(terrain)?.allVisibleTileLoaded) return false
+      // Sampling the coarse page directly resolves more height than
+      // cropping its parent mesh. Check the actual provider and native LOD.
+      const hit = map.earth.elevationProvider.queryElevation(
+        { latitude: 27.9881, longitude: 86.925 }, "displayed",
       )
-      if (!cut?.allVisibleTileLoaded) return false
-      const h = map.earth.elevationProvider.getHeight({
-        latitude: 27.9881,
-        longitude: 86.925,
-      })
-      return h > 3000 && h < 5000
+      return hit?.sourceId === "bundled-relief" && hit.sourceLevel === 3 &&
+        hit.height > 3000 && hit.height < 5500
     },
     null,
     { timeout: 90000 },
@@ -102,12 +114,6 @@ async function main() {
     let paid = 0,
       local = 0,
       world = 0
-    const refuse = route =>
-      route.fulfill({
-        status: 429,
-        headers: { "retry-after": "600", "access-control-allow-origin": "*" },
-        body: "Unavailable",
-      })
     await page.route("**/mapbox.terrain-rgb/**", route => {
       paid++
       return refuse(route)
@@ -163,13 +169,15 @@ async function main() {
       await page.waitForFunction(
         previous => {
           const map = window.probe.map
-          const entry = map.visibleTileSet.dataSourceTileList.find(
-            s => s.dataSource.name === "terrain",
-          )
+          const entry = map.getDataSourceTiles(map.getDataSourceByName("terrain"))
+          // A loaded mesh can still be morphing away from a coarse
+          // spherical chord. Measure the final height, including at sea.
           return (
             map.frameNumber > previous &&
             entry?.allVisibleTileLoaded &&
-            entry.renderedTiles.size > 0
+            entry.renderedTiles.size > 0 &&
+            !Array.from(entry.renderedTiles.values()).some(tile =>
+              tile.objects.some(o => o.geometry?.userData.terrainTransition))
           )
         },
         frame,

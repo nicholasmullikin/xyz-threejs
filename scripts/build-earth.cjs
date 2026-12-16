@@ -7,13 +7,14 @@ const root = path.resolve(__dirname, ".."),
     earth = path.join(root, "@xyzmaps/harp-earth"),
     examples = path.join(root, "@xyzmaps/harp-examples");
 const destination = path.resolve(process.argv[2] || path.join(root, "dist/earth"));
-const { common: base, aliases, req } = require("./map-webpack.cjs");
+const { common: base, aliases, req, withoutLabels } = require("./map-webpack.cjs");
 const webpack = req("webpack");
 const common = { ...base, output: { path: destination } };
 const configs = [
     {
         ...common,
         name: "browser",
+        plugins: [withoutLabels],
         target: "web",
         // Resolve individual Three modules so survey-only exports stay in the survey chunk.
         resolve: { ...base.resolve, alias: { "three$": path.join(aliases.three, "src/Three.js"), ...aliases } },
@@ -58,6 +59,13 @@ const configs = [
         target: "webworker",
         entry: path.join(earth, "src/terrain-horizon-worker.js"),
         output: { ...common.output, filename: "earth-horizon.[contenthash:12].js" }
+    },
+    {
+        ...common,
+        name: "earth-surface",
+        target: "webworker",
+        entry: path.join(earth, "src/surface-worker.js"),
+        output: { ...common.output, filename: "earth-surface.[contenthash:12].js" }
     },
     {
         ...common,
@@ -172,6 +180,7 @@ webpack(configs, (error, stats) => {
         ["earth-worker", "earth-decoder"],
         ["earth-horizon", "earth-horizon"],
         ["earth-noise", "earth-noise"],
+        ["earth-surface", "earth-surface"],
         ["earth-bc7", "earth-bc7"],
         ["earth-lidar", "earth-lidar"],
         ["earth-canopy", "earth-canopy"],
@@ -190,7 +199,7 @@ webpack(configs, (error, stats) => {
         `<meta name="earth-worker-${workerName}" content="${name}">`
     ).join("");
     // Retain prior lazy chunks when a page crosses a deployment boundary.
-    const versionedMeta = browser.getAssets()
+    const versionedMeta = browser.getAssets().concat(workers)
         .map(asset => asset.name)
         .filter(name => /^(?:[0-9]+|earth-[a-z0-9-]+|earth-background\.bundle|rendering_globe-atmosphere_bundle)\.[a-f0-9]{12}\.js$/.test(name))
         .map(name => `<meta name="earth-versioned-asset" content="${name}">`)
@@ -211,10 +220,11 @@ webpack(configs, (error, stats) => {
         ],
         ["earth-background.bundle", "earth-background.html", "Earth background"]
     ]) {
-        const scripts = browser.entrypoints
+        const entries = browser.entrypoints
             .get(entry)
             .getFiles()
-            .filter(name => name.endsWith(".js"))
+            .filter(name => name.endsWith(".js"));
+        const scripts = entries
             .map(name => `<script defer src="${name}"></script>`)
             .join("");
         let page = html.replace("<title>", workerMeta + versionedMeta + "<title>")
@@ -231,9 +241,10 @@ webpack(configs, (error, stats) => {
             const draw = `(${drawOpeningSphere})(surface, ${JSON.stringify(atlas)}, ${openingPose}, ${cameraPose})`;
             fs.writeFileSync(path.join(destination, "resources/earth/opening-preview.js"),
                 `window.drawEarthOpening = surface => ${draw};\n`);
-            // Keep the entry scripts inert until the browser has painted the
-            // opening silhouette. Fetch both together, execute in source order.
-            page = page.replace(scriptTag, "")
+            // Start the downloads before the first canvas upload can block the main thread.
+            // Keep execution behind the first paint and leave Explore chunks lazy.
+            const preload = entries.map(name => `<link rel="preload" as="script" href="${name}">`).join("");
+            page = page.replace(scriptTag, preload)
                 .replace("</body>", `<div id="earth-start" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:${surface}"></div>
 <template id="earth-entries">${scripts}</template>
 <script>

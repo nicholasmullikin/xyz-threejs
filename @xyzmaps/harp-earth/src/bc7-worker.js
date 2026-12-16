@@ -1,3 +1,4 @@
+const { uniformColor } = require("./uniform-color");
 // Satellite pages stay JPEG/WebP on the wire. Encode bounded local mip chains
 // only after the initial decode, in WebGL upload orientation.
 let encoder, active, canvas, context;
@@ -44,7 +45,8 @@ async function compress(job) {
                     break;
                 }
             }
-            if (opaque) {
+            // Keep solid oceans lossless for the one-pixel reduction on the main thread.
+            if (opaque && !uniformColor(rgba)) {
                 const source = native.__heap_base.value,
                     output = source + rgba.byteLength;
                 const memory = new Uint8Array(native.memory.buffer);

@@ -10,7 +10,7 @@ const MAX_DISTANCE = 36,
 const fragment = `precision highp float;
 #include <logdepthbuf_pars_fragment>
 varying vec2 tileUv;
-varying vec3 worldKm;
+vec3 worldKm;varying vec3 localMeters;
 uniform sampler2D oceanSlope;
 uniform vec3 oceanUv,oceanAlbedo;
 uniform float oceanBandBlend,oceanRange;
@@ -80,11 +80,12 @@ vec3 oceanLight(vec3 surface,vec3 up,vec3 view,vec3 direct,float day){
  #endif
 }
 void main(){
+ worldKm=cameraKm+localMeters*.001;
  #include <logdepthbuf_fragment>
  vec3 up=normalize(worldKm),surface=up*planetRadius,delta=surface-cameraKm;
  float distance=length(delta),day=dot(up,sunDirection);
  vec3 dir=delta/max(.00001,distance),direct=sunlight(surface)*cloudShadow(surface);
- vec3 lit=photographicReflectance(oceanAlbedo,day)*(surfaceAmbient(up,up,day,vec3(.025)+vec3(.28,.34,.43)*smoothstep(-.12,.18,day))+direct*(.45+.55*max(0.,day))*smoothstep(-.03,.06,day));
+ vec3 lit=photographicReflectance(oceanAlbedo,day)*(surfaceAmbient(up,up,day,vec3(.025)+vec3(.28,.34,.43)*smoothstep(-.12,.18,day))+direct*photoDiffuse(day,max(0.,day)));
  float weight=(1.-smoothstep(oceanRange*.45,oceanRange,distance))*smoothstep(0.,2.,oceanRange);
 
  if(weight>.001 && skyViewEnabled>.5) lit=mix(lit,oceanLight(surface,up,-dir,direct,day),weight);

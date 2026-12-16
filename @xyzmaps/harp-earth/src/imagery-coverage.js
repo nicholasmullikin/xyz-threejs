@@ -14,7 +14,7 @@ const key = (z, x, y) => `${z}/${x}/${y}`;
 // The screen pixel projects to an ellipse in source UV space. A grazing
 // view can resolve a narrow strip across a road even when it covers many
 // source texels along the road. Limit refinement to the available filter.
-function pixelFootprint(ux, vx, uy, vy, anisotropy) {
+function pixelFootprint(ux, vx, uy, vy, anisotropy, basePixel = 0) {
     const xx = ux * ux + vx * vx,
         yy = uy * uy + vy * vy;
     if (anisotropy <= 1) return Math.sqrt(Math.max(xx, yy));
@@ -22,7 +22,9 @@ function pixelFootprint(ux, vx, uy, vy, anisotropy) {
     const major = Math.sqrt((xx + yy + Math.sqrt((xx - yy) ** 2 + 4 * xy * xy)) * 0.5);
     if (!major) return 0;
     const minor = Math.abs(ux * vy - uy * vx) / major;
-    return Math.max(major / anisotropy, minor);
+    // Allow a sharper base at grazing angles. Keep the two-axis ratio
+    // capped at 2 for extra pages so they cannot crowd out broad coverage.
+    return Math.max(major / anisotropy, minor, Math.min(major / 2, basePixel));
 }
 
 // Low-altitude views can see past a ridge that an overly sparse feedback
@@ -172,7 +174,8 @@ function createCoverage(THREE) {
                             ((vx - v * wx) * cols) / width,
                             ((uy - u * wy) * rows) / height,
                             ((vy - v * wy) * rows) / height,
-                            anisotropy
+                            anisotropy,
+                            iw / PAGE_SIZE
                         );
                         const texelsPerPixel = (PAGE_SIZE * footprint) / iw;
                         const z = Math.max(
@@ -389,44 +392,62 @@ function selectBase(tiles, coverage, limit, previous) {
             page.gain += row.weight * z;
         }
     }
-    const selected = new Set();
-    // The root page always covers an unsampled tile and costs one slot.
-    for (let slot = 1; slot < limit; slot++) {
-        let best,
-            highest = 0;
-        for (const page of candidates.values()) {
-            const score = page.gain * page.retention;
-            if (score > highest) {
-                best = page;
-                highest = score;
-            }
-        }
-        if (!best) break;
-        selected.add(best.id);
-        for (const row of best.rows) {
-            const old = row.level;
-            if (old >= best.z) continue;
-            row.level = best.z;
-            // Only ancestors overlapping a newly improved mesh lose benefit.
-            for (const page of row.ancestors) {
-                const advance = Math.min(page.z, best.z) - old;
-                if (advance > 0) page.gain -= row.weight * advance;
-            }
-        }
-    }
+    let selected = new Map();
     const result = new Map();
-    for (const row of rows) {
-        const tk = row.tile.tileKey;
-        // A sharper shared page may already cover this whole mesh without
-        // spending another slot, even when this mesh requested a lower level.
-        for (let z = tk.level; z > row.level; z--)
-            if (selected.has(baseId(tk, z))) {
-                row.level = z;
-                break;
+    // The root page always covers an unsampled tile and costs one slot.
+    for (;;) {
+        while (selected.size + 1 < limit) {
+            let best,
+                highest = 0;
+            for (const page of candidates.values()) {
+                const score = page.gain * page.retention;
+                if (score > highest) {
+                    best = page;
+                    highest = score;
+                }
             }
-        result.set(row.tile, row.level);
+            if (!best) break;
+            candidates.delete(best.id);
+            selected.set(best.id, undefined);
+            for (const row of best.rows) {
+                const old = row.level;
+                if (old >= best.z) continue;
+                row.level = best.z;
+                // Only ancestors overlapping a newly improved mesh lose benefit.
+                for (const page of row.ancestors) {
+                    const advance = Math.min(page.z, best.z) - old;
+                    if (advance > 0) page.gain -= row.weight * advance;
+                }
+            }
+        }
+        const used = new Map();
+        for (const row of rows) {
+            const tk = row.tile.tileKey;
+            // A sharper shared page may already cover this whole mesh without
+            // spending another slot, even when this mesh requested a lower level.
+            let level = row.level;
+            for (let z = tk.level; z > row.level; z--)
+                if (selected.has(baseId(tk, z))) {
+                    level = z;
+                    break;
+                }
+            result.set(row.tile, level);
+            if (level) {
+                const id = baseId(tk, level);
+                used.set(id, used.has(id) ? undefined : row);
+            }
+        }
+        // Shared parents can become unused after their children win slots.
+        if (used.size === selected.size) {
+            // An image serving just one mesh can be replaced at the same cost.
+            for (const single of used.values()) {
+                if (single && single.ancestors.length > result.get(single.tile))
+                    result.set(single.tile, single.ancestors.length);
+            }
+            return { levels: result, spare: limit - used.size - 1 };
+        }
+        selected = used;
     }
-    return result;
 }
 
 module.exports = { createCoverage, selectPages, selectBase, carriedPages, pixelFootprint };

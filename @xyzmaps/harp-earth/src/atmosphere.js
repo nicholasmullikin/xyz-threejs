@@ -65,6 +65,7 @@ vec2 airCoordinates(vec3 p){
 vec3 directLight(vec2 uv){
  return texture2D(transmittanceLut,(uv*vec2(255.,63.)+.5)/vec2(256.,${atlasHeight}.)).rgb;
 }
+// The LUT already includes planet occlusion at this altitude, including peaks after sunset.
 vec3 sunlight(vec3 p){return directLight(airCoordinates(p));}
 vec3 scatteredLight(vec2 uv){
  vec3 encoded=texture2D(transmittanceLut,(uv*vec2(${multiple.width - 1}.,${multiple.height - 1}.)+vec2(.5,64.5))/vec2(256.,${atlasHeight}.)).rgb;
@@ -78,6 +79,10 @@ vec3 densities(vec3 p){
 // it with transmittance at the midpoint underestimates long, dense horizons.
 vec3 scatterIntegral(vec3 tau, vec3 stepTrans){
  return mix(vec3(1.)-.5*tau,(1.-stepTrans)/max(tau,vec3(.0002)),step(vec3(.0002),tau));
+}
+// Preserve local and orbital exposure when looking across the landscape.
+float landscapeWeight(float rangeKm,float daylight){
+ return daylight*smoothstep(3.,18.,rangeKm)*(1.-smoothstep(45.,130.,rangeKm));
 }
 vec3 integrateAir(vec3 origin,vec3 dir,float start,float end,int steps,out vec3 transmission){
  transmission=vec3(1.);
@@ -93,7 +98,14 @@ vec3 integrateAir(vec3 origin,vec3 dir,float start,float end,int steps,out vec3 
   float sa=nearDense?a*a:1.-(1.-a)*(1.-a),sb=nearDense?b*b:1.-(1.-b)*(1.-b);
   float ta=start+(end-start)*sa,tb=start+(end-start)*sb;
   float stepSize=tb-ta;
-  vec3 p=origin+dir*((ta+tb)*.5),density=densities(p);
+  float sampleDistance=(ta+tb)*.5;
+ #ifdef EARTH_ORBIT_GROUND_STEPS
+ // With quadratic spacing, midpoints underestimate dense air near the ground.
+ // Bias toward the surface by a fraction of the shortest interval, calibrated
+ // against 64-step day, dusk and ocean views. Keep the interval weights intact.
+ if(steps==EARTH_ORBIT_GROUND_STEPS)sampleDistance+=.14*(end-start)/float(steps*steps);
+ #endif
+ vec3 p=origin+dir*sampleDistance,density=densities(p);
   vec3 tau=(betaR*density.x+vec3(.00444)*density.y+betaO*density.z)*stepSize;
   vec3 stepTrans=exp(-tau);
   vec2 airUv=airCoordinates(p);
@@ -102,7 +114,21 @@ vec3 integrateAir(vec3 origin,vec3 dir,float start,float end,int steps,out vec3 
   scatter+=transmission*scatterIntegral(tau,stepTrans)*phaseSource*stepSize;
   transmission*=stepTrans;
  }
- return scatter*8.;
+ // Keep the horizon bright, but taper the sky gain on rays into terrain.
+ // Use accumulated extinction so a short path or thin mountain air stays clear.
+ float down=smoothstep(.04,.55,-dot(normalize(origin+dir*end),dir));
+ float loss=max(0.,1.-transmission.g);
+ float orbitalView=smoothstep(100.,1400.,length(origin)-planetRadius);
+ // The satellite imagery already contains blue haze. Reduce the added
+ // chroma over sunlit ground while retaining the sky and grazing limb.
+ float daylight=smoothstep(0.,.35,dot(normalize(origin+dir*end),sunDirection));
+ float luminance=dot(scatter,vec3(.2126,.7152,.0722));
+ scatter=mix(scatter,vec3(luminance),.56*orbitalView*down*daylight);
+ // Short daylight paths into terrain need the surface gain even at low optical depth.
+ float nearby=daylight*(1.-smoothstep(3.,18.,end));
+ float gain=mix(8.,2.,mix(down*max(nearby,loss/(loss+.025)),1.,orbitalView));
+ // Reduce added airlight over photographs without flattening the horizon.
+ return scatter*gain*(1.-.55*down*landscapeWeight(end,daylight));
 }
 vec3 atmosphere(vec3 origin,vec3 dir,float limit,out vec3 transmission){
  vec2 interval=sphereInterval(origin,dir,atmosphereRadius);
@@ -150,6 +176,10 @@ vec3 aerialPerspective(vec3 origin,vec3 dir,float distance,out vec3 transmission
  if(distance<100. && heightChange<4.) return integrateAir(origin,dir,0.,distance,4,transmission);
  return atmosphere(origin,dir,distance,transmission);
 }
+// Reduce the flat photographic fill at grazing angles so the sun lights facing slopes.
+float photoDiffuse(float day,float incidence){
+ return mix(incidence,1.,.45*smoothstep(-.02,.12,day));
+}
 // Satellite photographs are already display-referred. Undo our filmic curve
 // before relighting so a unit-lit photo round-trips through displayColor.
 vec3 photographicRadiance(vec3 displayLinear){
@@ -161,7 +191,7 @@ vec3 photographicRadiance(vec3 displayLinear){
 // diffuse reflectance; reserve the inverse display transform for daylight.
 vec3 photographicReflectance(vec3 linearPhoto,float sunElevation){
  vec3 reflectance=clamp(linearPhoto,0.,1.);
- float daylight=smoothstep(-.10,.12,sunElevation);
+ float daylight=smoothstep(-.05,.14,sunElevation);
  if(daylight<=0.)return reflectance;
  vec3 radiance=photographicRadiance(reflectance);
  // The inverse curve becomes steep near white. In bright, pale highlights
@@ -182,7 +212,13 @@ vec3 displayColor(vec3 color){
 function create(THREE, map, options = {}) {
     const { ephemeris, direction } = require("./ephemeris");
     const lunarCenter = new THREE.Vector3();
+    const localLights = options.surfaceFallback && map.renderer.capabilities.maxTextures >= 12;
     const uniforms = {
+        ...(localLights ? {
+            roadAtlas: { value: null },
+            fallbackRoadUv: { value: new THREE.Vector4(0, 0, 0, 0) },
+            fallbackRoadHeight: { value: 0 }
+        } : {}),
         ...(options.orbitWater ? {globalWaterMask:{value:null},globalWaterStrength:{value:0}} : {}),
         oceanReliefWeight: { value: 0 },
         ...(options.surfaceFallback
@@ -204,7 +240,7 @@ function create(THREE, map, options = {}) {
         transmittanceLut: { value: makeLut(THREE) },
         sunDirection: { value: new THREE.Vector3() },
         starAtlas: { value: null },
-        useStarAtlas: { value: 0 },
+        useStarAtlas: { value: options.orbitalCache ? -1 : 0 },
         cameraKm: { value: new THREE.Vector3() },
         inverseProjection: { value: new THREE.Matrix4() },
         cameraRotation: { value: new THREE.Matrix3() }
@@ -229,6 +265,8 @@ function create(THREE, map, options = {}) {
         defines: {
             ...(options.orbitWater ? {EARTH_WATER_ORBIT:1} : {}),
             ATMOSPHERE_STEPS: 24,
+            ...(options.backdrop ? { EARTH_ORBIT_GROUND_STEPS: 14 } : {}),
+            ...(localLights ? { EARTH_LOCAL_LIGHTS: 1 } : {}),
             ...(options.surfaceFallback ? { EARTH_SURFACE_FALLBACK: 1 } : {})
         },
         vertexShader: `varying vec2 ndc;void main(){ndc=position.xy;gl_Position=vec4(position.xy,1.,1.);}`,
@@ -242,6 +280,12 @@ function create(THREE, map, options = {}) {
  uniform sampler2D fallbackSurface, fallbackLights, fallbackPreview;
  uniform vec4 fallbackPage;
  uniform float fallbackLightStrength,fallbackRegionalNight;
+ #ifdef EARTH_LOCAL_LIGHTS
+ uniform vec4 fallbackRoadUv;
+ uniform float fallbackRoadHeight;
+ ${require("./night-emission").detail}
+ ${require("./night-emission").roads}
+ #endif
  #endif
  void main(){vec4 p=inverseProjection*vec4(ndc,1.,1.);vec3 dir=normalize(cameraRotation*p.xyz);
  vec2 ground=sphereInterval(cameraKm,dir,planetRadius);float end=ground.x>0.?ground.x:1e8;
@@ -250,6 +294,12 @@ function create(THREE, map, options = {}) {
  bool hitsSurface=ground.x>0. && ground.y>=ground.x;
  #ifdef EARTH_SURFACE_FALLBACK
  if(skyViewEnabled>.5 && !hitsSurface)sampleSkyView(dir,color,trans);else
+ #endif
+ #ifdef EARTH_ORBIT_GROUND_STEPS
+ if(hitsSurface && length(cameraKm)>planetRadius+1400.){
+  float entry=sphereInterval(cameraKm,dir,atmosphereRadius).x;
+  color=integrateAir(cameraKm,dir,entry,end,EARTH_ORBIT_GROUND_STEPS,trans);
+ }else
  #endif
  color=atmosphere(cameraKm,dir,end,trans);
  #ifdef EARTH_SURFACE_FALLBACK
@@ -269,26 +319,61 @@ function create(THREE, map, options = {}) {
   float day=dot(up,sunDirection);
   albedo=photographicReflectance(oceanCartography(albedo,fallbackSurface,uv),day);
   vec3 lit=albedo*(surfaceAmbient(up,up,day,vec3(.025)+vec3(.28,.34,.43)*smoothstep(-.12,.18,day))+
-      sunlight(point)*(.45+.55*max(day,0.))*smoothstep(-.03,.06,day));
+      sunlight(point)*photoDiffuse(day,max(day,0.)));
   #ifdef EARTH_WATER_ORBIT
   lit+=orbitalGlint(up,-dir,uv,sunlight(point));
   #endif
   float night=1.-smoothstep(-.12,.025,day);
   if(night*fallbackLightStrength>0.){
    float signal=cityExposure(samplePanorama(fallbackLights,uv).r);
+   #ifdef EARTH_LOCAL_LIGHTS
+   signal=refineCitySignal(uv,up.z,signal);
+   #endif
    lit+=citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
         1000.*max(length(dFdx(point)),length(dFdy(point))),fallbackRegionalNight)*night*fallbackLightStrength;
+   #ifdef EARTH_LOCAL_LIGHTS
+   if(fallbackRoadUv.z>0. && abs(up.z)<.99627208){
+    // Approximate the missing terrain by the city's elevation to avoid road parallax.
+    float hit=sphereInterval(cameraKm,dir,planetRadius+fallbackRoadHeight).x;
+    vec3 roadUp=hit>0. && hit<=ground.x?normalize(cameraKm+dir*hit):up;
+    float col=atan(roadUp.y,roadUp.x)/6.283185307+.5;
+    float row=.5-log((1.+roadUp.z)/(1.-roadUp.z))*.07957747155;
+    vec2 delta=vec2(fract(col-fallbackRoadUv.x+.5)-.5,row-fallbackRoadUv.y);
+    addRoadLights(lit,delta*fallbackRoadUv.zw+.5,signal,night*fallbackLightStrength,
+                  max(0.,length(cameraKm)-planetRadius),fallbackRegionalNight,hit>0. && hit<=ground.x?hit:ground.x);
+   }
+   #endif
   }
   color+=lit*trans;
  }
  #endif
+ float starPixel=max(1.e-6,max(length(dFdx(dir)),length(dFdy(dir))));
  if(!hitsSurface){
   float angle=atan(length(cross(dir,sunDirection)),dot(dir,sunDirection));
   float disc=1.-smoothstep(sunRadius*.978,sunRadius*1.022,angle);
   vec2 uv=vec2(fract(atan(dir.y,dir.x)/6.2831853+.5+siderealTurns),asin(clamp(dir.z,-1.,1.))/3.14159265+.5);
-  vec2 grid=uv*vec2(2048.,1024.);
-  float h=fract(sin(dot(floor(grid),vec2(12.9898,78.233)))*43758.5453);
-  vec3 star=useStarAtlas>.5?samplePanorama(starAtlas,uv).rgb:vec3(step(.998,h)*(1.-smoothstep(.05,.5,length(fract(grid)-.5))));
+  vec3 star=vec3(0.);
+  if(useStarAtlas<0.){
+   vec2 grid=uv*vec2(2048.,1024.);
+   float h=fract(sin(dot(floor(grid),vec2(12.9898,78.233)))*43758.5453);
+   star=vec3(step(.998,h)*(1.-smoothstep(.05,.5,length(fract(grid)-.5))));
+  }else if(useStarAtlas>0.){
+   const float cellAngle=6.283185307/1024.;
+   vec2 grid=uv*vec2(1024.,512.);
+   vec3 record=floor(texture2D(starAtlas,uv).rgb*255.+.5);
+   if(record.b>0.){
+    vec2 offset=(record.rg-128.)/80.;
+    vec2 delta=fract(grid)-.5;
+    delta.x*=max(.01,sin((grid.y-delta.y+offset.y)*cellAngle));
+    float brightness=mod(record.b,32.)/31.;
+    float tint=floor(record.b/32.)/7.;
+    float sigma=.57+min(.48,.00016/starPixel)+.12*brightness;
+    vec2 radial=(delta-offset)*(cellAngle/(sigma*starPixel));
+    vec3 spectrum=mix(vec3(.72,.84,1.),vec3(1.,.84,.57),tint);
+    spectrum+=vec3(.12,.16,.18)*(1.-abs(2.*tint-1.));
+    star=useStarAtlas*spectrum*brightness*(1.+brightness)*exp(-.5*dot(radial,radial));
+   }
+  }
   vec3 moonDir=moonDirection;
   vec3 lunarRay=(dir-moonDir)/moonRadius;float r2=dot(lunarRay,lunarRay);
   float moon=dot(dir,moonDir)>0.?1.-smoothstep(.92,1.,r2):0.;
@@ -311,6 +396,7 @@ function create(THREE, map, options = {}) {
     map.scene.add(sky);
     let disposed = false;
     let starRequest,
+        starReadyAt,
         starRetry = 0,
         starEligibleSince,
         starWake;
@@ -337,15 +423,18 @@ function create(THREE, map, options = {}) {
         if (now - starEligibleSince < 500) return;
         starRequest = new AbortController();
         require("./star-atlas")
-            .createStarAtlas(THREE, starRequest.signal)
+            .createStarAtlas(THREE, starRequest.signal, options.allowWebGPU)
             .then(texture => {
                 if (disposed) return texture.dispose();
                 uniforms.starAtlas.value = texture;
-                uniforms.useStarAtlas.value = 1;
+                starReadyAt = performance.now();
+                uniforms.useStarAtlas.value = 0;
                 map.update();
             })
             .catch(() => {
+                uniforms.useStarAtlas.value = -1;
                 starRetry = performance.now() + 60000;
+                if (!disposed) map.update();
             })
             .finally(() => {
                 starRequest = undefined;
@@ -377,6 +466,10 @@ function create(THREE, map, options = {}) {
         uniforms.cameraRotation.value.setFromMatrix4(map.camera.matrixWorld);
         if (!options.orbitalCache) moonSurface.update();
         requestStars();
+        if (starReadyAt !== undefined && uniforms.useStarAtlas.value < 1) {
+            uniforms.useStarAtlas.value = Math.min(1, (performance.now() - starReadyAt) / 450);
+            if (uniforms.useStarAtlas.value < 1) map.update();
+        }
         cache?.update();
         skyView?.update();
         aerial?.update();

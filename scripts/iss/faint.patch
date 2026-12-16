@@ -1,0 +1,15 @@
+--- a/@xyzmaps/harp-earth/src/night-emission.js
++++ b/@xyzmaps/harp-earth/src/night-emission.js
+@@ -19,7 +19,11 @@
+  if(nightOverlap.z>0.)fade*=mix(1.,nightPageWeight(nightPageUv(uv,nightOverlap.xy)),nightOverlap.z);
+  if(fade>0.){
+   if(nightPilotBlend>0.)pageUv.y*=.5;
+-  base=mix(base,cityExposure(texture2D(nightDetailMap,pageUv).r),fade);
++  float local=cityExposure(texture2D(nightDetailMap,pageUv).r);
++  // Lift faint towns while leaving the darkest sea and near-ground views alone.
++  float faint=smoothstep(.028,.13,local)*(1.-smoothstep(.14,.26,local));
++  local+=smoothstep(150.,360.,length(cameraKm)-planetRadius)*(.056*faint-.05*smoothstep(.28,.56,local));
++  base=mix(base,local,fade);
+   if(nightPilotBlend>0.){
+    float s=clamp(z,-.99999,.99999);
+    vec2 mercator=vec2(uv.x,.5-log((1.+s)/(1.-s))/12.566370614);

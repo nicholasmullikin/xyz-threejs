@@ -14,10 +14,10 @@ function earthDemoUrl({
     if (pack) params.set("terrain_pack", pack);
     if (shared.get("terrain") === "mapterhorn") params.set("terrain", "mapterhorn");
     const textureCache = shared.get("texture_cache");
-    if (textureCache && ["bc7", "etc2", "auto"].includes(textureCache))
+    if (textureCache && ["off", "bc7", "etc2", "auto"].includes(textureCache))
         params.set("texture_cache", textureCache);
     const cloud = shared.get("cloud");
-    if (cloud && /^(off|[0-9]|10)$/.test(cloud)) params.set("cloud", cloud);
+    if (cloud && /^(off|forecast|[0-9]|10)$/.test(cloud)) params.set("cloud", cloud);
     const glint = shared.get("glint");
     if (glint === "slopes" || glint === "ggx") params.set("glint", glint);
     const reflection = shared.get("reflection");

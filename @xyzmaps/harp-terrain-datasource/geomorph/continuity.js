@@ -172,7 +172,7 @@ function invalidate(dirty, field) {
 }
 
 const { nativeGeometry, patchEdgeFaces, releaseEdgeFaces } = require("./terrain-edge-faces");
-const { surfaceNormals, boundaryFaces, refreshBoundaryNormals } = require("./terrain-normals");
+const { edgeMask, surfaceNormals, boundaryFaces, refreshBoundaryNormals } = require("./terrain-normals");
 const { perimeterIndices, gridWidth, prepareTerrainGrid } = require("./terrain-grid");
 
 function saveVertices(attribute, vertices) {
@@ -185,8 +185,12 @@ function saveVertices(attribute, vertices) {
         saved[3 * j + 2] = array[i + 2];
     }
     return { saved, restore() {
-        for (let j = 0; j < vertices.length; j++)
-            array.set(saved.subarray(3 * j, 3 * j + 3), 3 * vertices[j]);
+        for (let j = 0; j < vertices.length; j++) {
+            const i = 3 * vertices[j];
+            array[i] = saved[3 * j];
+            array[i + 1] = saved[3 * j + 1];
+            array[i + 2] = saved[3 * j + 2];
+        }
         attribute.needsUpdate = true;
     } };
 }
@@ -357,7 +361,7 @@ function create(THREE, dataSource, transition, requestFrame) {
             topology = createTopology(worldWidth);
         }
         for (const t of tiles) {
-            t.seamChanged = false;
+            t.changedEdges = 0;
             t.surfaceChanged = !t.prepared;
             t.normalChanged = !t.prepared;
         }
@@ -437,11 +441,12 @@ function create(THREE, dataSource, transition, requestFrame) {
             Math.fround(v.z) !== attribute.getZ(i);
         for (const node of dirty) {
             const value = resolve(node, "world", ({ t, j }) => vector.fromArray(t.original, 3 * j));
-            for (const { t, i } of node.refs) {
+            for (const { t, i, j } of node.refs) {
                 vector.copy(value).applyMatrix4(t.inverse);
                 if (differs(t.position, i, vector)) {
                     t.position.setXYZ(i, vector.x, vector.y, vector.z);
-                    t.seamChanged = t.surfaceChanged = true;
+                    t.changedEdges |= edgeMask(j, t.perimeter.length);
+                    t.surfaceChanged = true;
                 }
             }
         }
@@ -467,20 +472,21 @@ function create(THREE, dataSource, transition, requestFrame) {
                     normal = new THREE.BufferAttribute(values, 3);
                     t.geometry.setAttribute("normal", normal);
                 }
-            } else if (t.seamChanged) {
+            } else if (t.changedEdges) {
                 if (!t.normalPlan) {
                     t.normalPlan = boundaryFaces(index, t.surfaceCount, end, t.perimeter);
                     t.saveBoundaryNormals?.(t.normalPlan.vertices);
                 }
-                refreshBoundaryNormals(t.position.array, index, normal.array, t.normalPlan);
+                refreshBoundaryNormals(t.position.array, index, normal.array, t.normalPlan, t.changedEdges);
             }
             t.normalChanged = true;
             t.perimeter.forEach((i, j) => {
+                if (t.prepared && !(t.normalPlan.perimeterMasks[j] & t.changedEdges)) return;
                 vector
                     .fromBufferAttribute(normal, i)
                     .transformDirection(t.matrix)
                     .toArray(t.surfaceNormals, j * 3);
-                dirtyNormals.add(t.nodes.get(t.logicalPerimeter[j]));
+                dirtyNormals.add(t.refs[j].node);
             });
         }
         invalidate(dirtyNormals, "normal");
@@ -512,7 +518,7 @@ function create(THREE, dataSource, transition, requestFrame) {
             for (let j = 0; j < t.perimeter.length; j++) {
                 const i = t.perimeter[j],
                     top = first + 2 * j;
-                if (t.surfaceChanged) {
+                if (!t.prepared || (t.changedEdges & edgeMask(j, t.perimeter.length))) {
                     vector.fromBufferAttribute(t.position, i);
                     if (t.prepared) t.geometry.boundingBox.expandByPoint(vector);
                     t.position.setXYZ(top, vector.x, vector.y, vector.z);

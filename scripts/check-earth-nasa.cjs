@@ -17,7 +17,7 @@ const output = path.resolve(process.argv[2] || "/tmp/earth-nasa")
 const views = [
   {
     name: "Africa",
-    baseline: 58.81,
+    baseline: 37.35,
     id: "20151031093647",
     utc: "09:31:58",
     lat: -5.310059,
@@ -26,12 +26,51 @@ const views = [
   },
   {
     name: "Americas",
-    baseline: 57.15,
+    baseline: 34.71,
     id: "20151031164859",
     utc: "16:44:10",
     lat: -5.412598,
     lon: -83.283691,
     km: 1451569,
+  },
+  {
+    name: "Asia",
+    baseline: 32.09,
+    id: "20151031022436",
+    utc: "02:19:47",
+    lat: -5.229492,
+    lon: 132.736816,
+    km: 1453070,
+  },
+  {
+    name: "Indian",
+    baseline: 36.98,
+    id: "20160320074842",
+    utc: "07:43:54",
+    lat: -4.313965,
+    lon: 57.971191,
+    km: 1537597,
+    disc: [541, 539, 411],
+  },
+  {
+    name: "Pacific",
+    baseline: 30.81,
+    id: "20230621210132",
+    utc: "20:56:42",
+    lat: 19.665527,
+    lon: -145.50293,
+    km: 1522056,
+    disc: [543, 538, 414],
+  },
+  {
+    name: "Europe",
+    baseline: 33.84,
+    id: "20230621100657",
+    utc: "10:02:08",
+    lat: 19.731445,
+    lon: 18.105469,
+    km: 1523602,
+    disc: [543, 538, 414],
   },
 ]
 async function capture(browser, view) {
@@ -40,12 +79,15 @@ async function capture(browser, view) {
   })
   const errors = browserErrors(page)
   await installProbe(page)
-  const time = Date.parse("2015-10-31T" + view.utc + "Z")
-  await page.clock.setFixedTime(new Date(time))
-  const midnight = Date.UTC(2015, 9, 31)
+  const time = Date.parse(view.date + "T" + view.utc + "Z")
+  let midnight = Date.parse(view.date + "T00:00:00Z")
+  // An early UTC observation can fall on the previous local solar day.
+  if (time < solarUtc(midnight, 0)) midnight -= 86400000
+  await page.clock.setFixedTime(new Date(midnight))
   let hour = 12
   for (let i = 0; i < 3; i++)
     hour += (time - solarUtc(midnight, hour)) / 3600000
+  assert(hour >= 0 && hour < 24 && Math.abs(time - solarUtc(midnight, hour)) < 1000)
   const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
   url.searchParams.set(
     "view",
@@ -131,6 +173,7 @@ async function main() {
   try {
     const results = []
     for (const view of views) {
+      view.date = view.id.slice(0, 8).replace(/(....)(..)(..)/, "$1-$2-$3")
       const frame = await capture(browser, view)
       const raw = { width: 1080, height: 1080, channels: 3 }
       const photo = await sharp(
@@ -138,7 +181,7 @@ async function main() {
       )
         .raw()
         .toBuffer()
-      const { reference, radius } = align(photo, frame, view.km)
+      const { reference, radius } = align(photo, frame, view.km, view.disc)
       const { heat, metrics } = compare(reference, frame.pixels, radius)
       for (const [key, image] of Object.entries({
         reference,
@@ -184,20 +227,20 @@ input{width:100%;margin:1em 0;accent-color:#8edbff}strong{color:white}
 @media(max-width:650px){section{grid-template-columns:1fr}}
 </style>
 <h1>Earth against NASA EPIC</h1>
-<p>31 October 2015 · NASA EPIC on NOAA DSCOVR · <a href="metrics.json">Measurements</a></p>
+<p>NASA EPIC on NOAA DSCOVR · <a href="metrics.json">Measurements</a></p>
 <p>Drag to compare the aligned photograph on the left with the simulator on the right.
 Yellow marks larger RGB differences. Space and the outermost 2% of the radius are excluded.
 Clouds are simulated independently of the day's weather.</p>
 ${rows
   .map(
     r => `<h2>${r.name}</h2>
-<p>${r.utc} UTC · <a href="https://epic.gsfc.nasa.gov/archive/natural/2015/10/31/jpg/epic_1b_${r.id}.jpg">Original NASA photo</a> · <a href="${r.name}-render.png">Renderer capture</a></p>
+<p>${r.date} · ${r.utc} UTC · <a href="https://epic.gsfc.nasa.gov/archive/natural/${r.date.replaceAll("-", "/")}/jpg/epic_1b_${r.id}.jpg">Original NASA photo</a> · <a href="${r.name}-render.png">Renderer capture</a></p>
 <section>
 <figure><figcaption>NASA / Simulator</figcaption><div><img src="${r.name}-render.png" alt="Simulated ${r.name}"><img src="${r.name}-reference.png" alt="NASA view of ${r.name}"></div>
 <input aria-label="NASA share of ${r.name} comparison" type="range" value="50" oninput="this.previousElementSibling.lastChild.style.clipPath='inset(0 '+(100-this.value)+'% 0 0)'"></figure>
 <figure><figcaption>Absolute difference</figcaption><img src="${r.name}-heat.png" alt="Color differences over ${r.name}"></figure>
 </section>
-<p>Mean absolute RGB error out of 255 · per pixel <strong>${r.pixelMAE}</strong> · 36 px blocks <strong>${r.blockMAE}</strong> · original block score ${r.baseline}</p>
+<p>Mean absolute RGB error out of 255 · per pixel <strong>${r.pixelMAE}</strong> · 36 px blocks <strong>${r.blockMAE}</strong> · regression baseline ${r.baseline}</p>
 <p>Simulator minus NASA · red, green, blue <strong>${r.rgbBias.join(", ")}</strong> · central brightness <strong>${r.centerBias}</strong> · rim brightness <strong>${r.rimBias}</strong></p>`,
   )
   .join("")}</html>`

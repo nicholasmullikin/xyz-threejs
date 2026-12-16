@@ -6,7 +6,7 @@ export interface EarthRuntime {
     update(entries: ReadonlyArray<DataSourceTileList>): void;
     createTileMaterial(tile?: Tile): Material;
     dispose(): void;
-    performance: { snapshot(): unknown; gpuFrameMs(): number | undefined };
+    performance: { snapshot(): unknown; readonly gpuSample: number; gpuFrameMs(): number | undefined };
     stats: {
         requests: number;
         failures: number;

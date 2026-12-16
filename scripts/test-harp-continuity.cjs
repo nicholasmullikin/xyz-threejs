@@ -234,6 +234,25 @@ test("antimeridian uses one shared boundary, including coarse/fine corners", () 
   }
 })
 
+test("survey detail wraps at the dateline and retreats one level at a time", () => {
+  const { surveyWindow } = require("./lib/earth-source.cjs").load("terrain-selection.js")
+  const focus = { latitude: 0, longitude: -180 }
+  const windowAt = (distance, active = false) =>
+    surveyWindow(focus, distance, 6378137, 15, active)
+  const west = { level: 15, column: 0, row: 16384 }
+  const east = { ...west, column: 32767 }
+  const child = { level: 16, column: 0, row: 32768 }
+  assert.equal(windowAt(1900), undefined)
+  assert.equal(windowAt(2200, true), undefined)
+  assert.equal(windowAt(1900, true)(west, true), true)
+  assert.equal(windowAt(1900, true)(west, false), false)
+  assert.equal(windowAt(1600)(east, false), true)
+  assert.equal(windowAt(1600)({ ...west, column: 1 }, false), false)
+  assert.equal(windowAt(1000)(child, false), false)
+  assert.equal(windowAt(1000)(child, true), true)
+  assert.equal(windowAt(800)(child, false), true)
+})
+
 test("every desired terrain leaf has exactly one selected ancestor at every positive budget", () => {
   const { selectTerrainTiles } = require("./lib/earth-source.cjs").load(
     "terrain-selection.js",
@@ -346,6 +365,16 @@ test("cold terrain requests establish broad coverage before detail and retain a 
   assert.equal(cold.rendered.length, 0)
   assert.equal(cold.requests.length, 2)
   assert.ok(cold.requests.every(e => e.tileKey.level === 12))
+  cache.set(cold.requests[0].tileKey.mortonCode(), "ready")
+  const next = planTerrainTiles(
+    desired, state, [], 1, undefined, undefined,
+    k => (k.mortonCode() < start + 64 ? 1 : 0),
+  )
+  assert.equal(
+    next.requests[0].tileKey.mortonCode(),
+    cold.requests[1].tileKey.mortonCode(),
+    "uncovered terrain gets the last slot even with no depth samples",
+  )
   for (const e of cold.requests) cache.set(e.tileKey.mortonCode(), "ready")
   for (let step = 0; step < 20; step++) {
     const current = plan(),
@@ -688,6 +717,14 @@ test("compact elevation and terrain picking use the same triangles, including ed
     assert.equal(perimeterIndex(x, y, edgeSegments), j)
     packed.positions[j * 3 + 2] += Math.sin(j) * 3
   }
+  // Missing boundary midpoints must interpolate the two retained seam vertices.
+  for (let j = 0; j < 4 * edgeSegments; j++) {
+    const next = (j + 1) % (4 * edgeSegments)
+    const u = (packed.uv[2 * j] + packed.uv[2 * next]) / 2
+    const v = 1 - (packed.uv[2 * j + 1] + packed.uv[2 * next + 1]) / 2
+    const expected = (packed.positions[3 * j + 2] + packed.positions[3 * next + 2]) / 2
+    assert.ok(Math.abs(samplePosition(surface, u, v, {}).z - expected) < 1e-6)
+  }
   for (let face = 0; face < triCount; face++) {
     const ids = packed.index.subarray(3 * face, 3 * face + 3)
     const weights = [0.22, 0.63, 0.15]
@@ -799,10 +836,22 @@ test("seam-only normal repair matches full area-weighted normals, including inte
   compare()
   const plan = boundaryFaces(index, position.count, index.length, edge)
   assert.ok(plan.faces.length < index.length / 6)
-  for (const bump of [1, 4, -0.3]) {
-    for (const i of edge) position.setZ(i, bump * Math.sin(i))
-    refreshBoundaryNormals(position.array, index, normal, plan)
-    refreshBoundaryNormals(position.array, index, packed, plan)
+  const again = (indices, perimeter = edge) =>
+    boundaryFaces(indices, position.count, indices.length, perimeter)
+  assert.equal(again(index.slice()), plan)
+  const flipped = index.slice()
+  flipped.set([0, n + 1, n + 2, 0, n + 2, 1])
+  assert.notDeepEqual(again(flipped).faceMasks, plan.faceMasks)
+  assert.deepEqual(again(index), plan)
+  assert.notDeepEqual(again(index, edge.slice().reverse()).vertexMasks, plan.vertexMasks)
+  for (const mask of [255, 1, 2, 4, 8, 16, 32, 64, 128, 129, 85, 255]) {
+    for (let j = 0; j < edge.length; j++) {
+      if (mask & (1 << Math.floor(8 * j / edge.length))) {
+        position.setZ(edge[j], position.getZ(edge[j]) + Math.cos(j))
+      }
+    }
+    refreshBoundaryNormals(position.array, index, normal, plan, mask)
+    refreshBoundaryNormals(position.array, index, packed, plan, mask)
     compare()
   }
 })
@@ -1075,6 +1124,29 @@ test("regional sunlight follows distant relief, Earth curvature and the date lin
   assert.equal(horizonRegion(0, 0, { x: 1, y: 0, z: 0 }), undefined)
 })
 
+test("repeated terrain samples recover a smooth slope without rounding isolated cliffs", () => {
+  const { removeRasterSteps } = terrainRequire("../raster/terrain-steps.js")
+  const size = 256
+  const grid = f => Float32Array.from({ length: size * size }, (_, i) =>
+    f(i % size, Math.floor(i / size)))
+  const repeated = grid((x, y) => 4 * (Math.floor(x / 4) + Math.floor(y / 4)))
+  removeRasterSteps(repeated, size)
+  for (let y = 2; y < size - 2; y++) {
+    for (let x = 2; x < size - 2; x++) {
+      assert.equal(repeated[y * size + x], x + y - 3)
+    }
+  }
+  for (const heights of [
+    grid(() => 1469),
+    grid((x, y) => Math.floor(x / 4) + y),
+    grid((x, y) => 0.1 * (x + y) + (x > 92 && y > 128 ? 600 : 0)),
+  ]) {
+    const original = heights.slice()
+    removeRasterSteps(heights, size)
+    assert.deepEqual(heights, original)
+  }
+})
+
 test("adaptive lighting follows the source slope on a rotated globe tile", () => {
   const { makeAdaptiveTerrain } = terrainRequire("../raster/terrain-adaptive.js")
   const key = { level: 14, column: 14229, row: 4563 }
@@ -1279,6 +1351,9 @@ test("live sweep measures a 30 m jump on a second vertex, excluding skipped fram
       requestAnimationFrame(cb) {
         tick++
         map.frameNumber += tick === 2 ? 2 : 1
+        const tiles = map.visibleTileSet.dataSourceTileList[0].renderedTiles
+        if (tick === 6) tiles.clear()
+        if (tick === 7) tiles.set(1, { objects: [mesh] })
         if (tick === 3) {
           mesh.geometry = {
             id: 2, attributes: { position: { count: 3, getZ: () => 0 } },
@@ -1293,6 +1368,7 @@ test("live sweep measures a 30 m jump on a second vertex, excluding skipped fram
       },
     },
   )
+  assert.equal(result.emptyFrames, 1)
   assert.equal(result.largestStepMeters, 30)
   assert.ok(result.largestStepFraction > 0.99)
   assert.equal(result.steps, 2)

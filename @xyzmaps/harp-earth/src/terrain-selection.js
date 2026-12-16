@@ -121,7 +121,24 @@ function selectTerrainTiles(
     }
     return [...selected].map(node => node.entry).sort((a, b) => a.distance - b.distance);
 }
-module.exports = { selectTerrainTiles };
+// Split progressively around the focus instead of switching the whole frustum at once.
+function surveyWindow(focus, distance, radius, base, active) {
+    const enter = 1800, exit = 2200;
+    if (distance >= (active ? exit : enter)) return undefined;
+    const lat = focus.latitude * Math.PI / 180;
+    const fx = (focus.longitude + 180) / 360;
+    const fy = (1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2;
+    const scale = 2 * Math.PI * radius * Math.cos(lat);
+    return (key, split) => {
+        const n = 2 ** key.level;
+        const x = Math.abs(fx * n - key.column - 0.5);
+        const dx = Math.max(0, Math.min(x, n - x) - 0.5);
+        const dy = Math.max(0, Math.abs(fy * n - key.row - 0.5) - 0.5);
+        const limit = (split ? exit : enter) / 2 ** (key.level - base);
+        return distance ** 2 + (dx * dx + dy * dy) * (scale / n) ** 2 < limit ** 2;
+    };
+}
+module.exports = { selectTerrainTiles, surveyWindow };
 
 // An opaque terrain surface needs a nonoverlapping draw cover and an
 // independent set of requests for regions that will benefit from more detail.
@@ -206,6 +223,7 @@ function planTerrainTiles(
             candidates.set(code, group);
             groups.push(group);
         }
+        group.missing ||= missing;
         group.area += score;
     }
     const focusX = focus ? (focus.longitude + 180) / 360 : -1;
@@ -273,7 +291,8 @@ function planTerrainTiles(
         const node = nodes.get(key.mortonCode());
         if (node && node.state !== "ready") request(node, 1e6, true);
     }
-    groups.sort((a, b) => b.area - a.area);
+    // Uncovered ground cannot earn depth samples until its first mesh arrives.
+    groups.sort((a, b) => Number(b.missing) - Number(a.missing) || b.area - a.area);
     if (selectRequests)
         return { requests: selectRequests(groups, limit), rendered, retain, complete: false };
     const requests = [];

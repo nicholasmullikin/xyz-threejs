@@ -56,6 +56,36 @@ async function checkZoomInterruption(page) {
   assert.ok(Math.abs(result.after - result.before - expected) < 0.07, "Wheel resumed an interrupted zoom")
 }
 
+// Fix a known roof height over open water to isolate controls from building coverage.
+async function checkRaisedPan(page) {
+  await page.evaluate(() => {
+    const { map } = window.probe
+    map.lookAt({ target: { latitude: 0, longitude: -150, altitude: 0 }, distance: 1200, tilt: 0, heading: 0 })
+  })
+  await page.waitForTimeout(300)
+  await page.evaluate(() => {
+    const provider = window.probe.map.elevationProvider
+    window.restorePick = provider.getPanAltitude
+    window.picks = 0
+    provider.getPanAltitude = () => (++window.picks === 1 ? 300 : undefined)
+  })
+  await page.mouse.move(480, 360)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(660, 432, { steps: 12 })
+    const [picks, drift] = await page.evaluate(() => {
+      const point = window.probe.map.getScreenPosition({ latitude: 0, longitude: -150, altitude: 300 })
+      return [window.picks, Math.hypot(point.x - 660, point.y - 432)]
+    })
+    console.log("Raised pan", { picks, drift })
+    assert.equal(picks, 1)
+    assert.ok(drift < 2, "Dragged surface slipped from under the cursor")
+  } finally {
+    await page.mouse.up()
+    await page.evaluate(() => { window.probe.map.elevationProvider.getPanAltitude = window.restorePick })
+  }
+}
+
 async function main() {
   const useFirefox = process.env.EARTH_GESTURE_BROWSER === "firefox"
   const browser = useFirefox
@@ -65,9 +95,35 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 960, height: 720 } })
     await installProbe(page)
     const errors = browserErrors(page)
-    await page.goto(previewURL + "/harp/rendering_globe-atmosphere.html?mapbox_token=" + await mapboxToken())
+    await page.goto(previewURL + "/harp/rendering_globe-atmosphere.html?view=46.85,-121.76,4350,18500,0,0&mapbox_token=" + await mapboxToken())
     await page.waitForFunction(() => window.probe?.map.earth)
     await page.evaluate(() => window.probe.map.earth.environment.setClouds(false))
+    // A summit should remain under the cursor while orbiting, even after resizing.
+    for (const height of [600, 900]) {
+      await page.setViewportSize({ width: 960, height })
+      await page.evaluate(() => window.probe.map.lookAt({
+        target: { latitude: 46.85, longitude: -121.76, altitude: 4350 },
+        distance: 18500, tilt: 0, heading: 0,
+      }))
+      await settleImagery(page)
+      const anchor = await page.evaluate(() => {
+        const map = window.probe.map
+        const point = map.elevationProvider.getCameraTarget(map.camera)
+        return map.projection.unprojectPoint(point)
+      })
+      await page.mouse.move(480, height / 2)
+      await page.mouse.down({ button: "right" })
+      await page.mouse.move(480, height * 0.3, { steps: 12 })
+      await page.mouse.up({ button: "right" })
+      const result = await page.evaluate(anchor => {
+        const map = window.probe.map
+        const point = map.getScreenPosition(anchor)
+        return { tilt: map.tilt, drift: Math.hypot(point.x - 480, point.y - innerHeight / 2) }
+      }, anchor)
+      console.log("Rainier orbit", height, result)
+      assert.ok(Math.abs(result.tilt - 30) < 0.3 && result.drift < 3)
+    }
+    await page.setViewportSize({ width: 960, height: 720 })
     for (const [pose, latitude, longitude, altitude, distance, tilt, heading] of [
       ["Garibaldi", 49.95, -123.04, 1650, 3500, 78, 330],
       ["Alps", 45.91, 6.87, 3000, 5700, 78, 185],
@@ -176,6 +232,7 @@ async function main() {
       assert.ok(sweep.zooms[i] < 3 && sweep.zooms[i + 1] > 8, "Orbit-to-ground reversal stalled")
     }
     await checkZoomInterruption(page)
+    await checkRaisedPan(page)
     assert.deepEqual(errors, [])
   } finally {await browser.close()}
 }

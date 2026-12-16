@@ -299,7 +299,7 @@ async function sweep(pose) {
     largestStepFraction = 0,
     worstStep,
     lastFrame = -1
-  let steps = 0
+  let steps = 0, emptyFrames = 0
   const scales = new Set()
   for (const end of [82, 32, 80, 32]) {
     const start = map.tilt
@@ -317,6 +317,7 @@ async function sweep(pose) {
       const cut = map.visibleTileSet.dataSourceTileList.find(
         e => e.dataSource.name === "terrain",
       )
+      if (!cut.renderedTiles.size) emptyFrames++
       let retiring = 0
       for (const tile of cut.renderedTiles.values()) {
         const mesh = tile.objects[0]
@@ -437,6 +438,7 @@ async function sweep(pose) {
     }
   }
   return {
+    emptyFrames,
     coarsened: coarsened.size,
     reversed: reversed.size,
     peak,
@@ -482,13 +484,16 @@ async function verifyDisplay(browser, display) {
   for (const [place, latitude, longitude, altitude, distance, heading] of [
     ["Garibaldi", 49.95, -123.04, 1650, 3500, 330],
     ["Campus Point", 34.406, -119.846, 8, 3500, 320],
+    // Traverse the nearby cliff tiles and the wider coastal foothills.
+    ["Campus cliffs", 34.406, -119.846, 8, 1300, 320],
+    ["Campus foothills", 34.406, -119.846, 8, 7600, 320],
   ]) {
     const result = await page.evaluate(sweep, {
       target: { latitude, longitude, altitude },
       distance,
       heading,
     })
-    results.push(result)
+    results.push({ place, ...result })
     console.log(display, place, result)
     if (process.env.EARTH_TEST_SCREENSHOTS) {
       await page.screenshot({
@@ -501,6 +506,7 @@ async function verifyDisplay(browser, display) {
       45,
       Math.max(6, Math.ceil(result.drawingBuffer[1] / 100)),
     )
+    assert.equal(result.emptyFrames, 0, place + " lost terrain coverage")
     assert.ok(result.largestStepFraction <= 1.5 / minFrames + 0.0001)
     assert.ok(
       result.peak <=
@@ -508,8 +514,8 @@ async function verifyDisplay(browser, display) {
     )
   }
   assert.ok(
-    results.some(r => r.steps > 0 && r.coarsened > 0),
-    "No visible mesh eased toward its parent",
+    results.some(r => r.place.startsWith("Campus") && r.steps > 0 && r.coarsened > 0),
+    "No coastal mesh eased toward its parent",
   )
   assert.ok(
     results.some(r => r.reversed > 0),

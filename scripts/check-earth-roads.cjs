@@ -26,15 +26,12 @@ async function main() {
       const page = await context.newPage(), errors = browserErrors(page), requests = []
       page.on("request", request => { if (request.url().includes("earth-road-worker")) requests.push(request.url()) })
       await installProbe(page)
-      await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?mapbox_token=${token}`)
-      await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })
-      await page.evaluate(() => {
-        const map = window.probe.map
-        map.earth.setSunHour(14)
-        map.earth.environment.setClouds(false)
-        map.lookAt({ target: { latitude: 40.751, longitude: -73.986, altitude: 45 }, distance: 5000, tilt: 60, heading: 22 })
-        map.update()
+      const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
+      url.search = new URLSearchParams({
+        view: "40.751,-73.986,45,5000,60,22", sun: "9.5", cloud: "off", mapbox_token: token,
       })
+      await page.goto(url.href)
+      await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })
       await page.waitForTimeout(1500)
       assert.equal(await page.evaluate(() => window.probe.map.earth.roads.stats.enabled), false)
       assert.equal(requests.length, 0, `${name}: worker loaded by default`)
@@ -48,7 +45,7 @@ async function main() {
       assert.equal(requests.length, 0, `${name}: worker loaded during daylight`)
       await page.evaluate(() => {
         window.probe.map.earth.buildings.setEnabled(false)
-        window.probe.map.earth.setSunHour(23)
+        window.probe.map.earth.setSunHour(21.5)
       })
       await page.waitForFunction(() => window.probe.map.earth.roads.stats.active, null, { timeout: 60000 })
       const active = await page.evaluate(() => ({ ...window.probe.map.earth.roads.stats }))
@@ -57,7 +54,7 @@ async function main() {
       assert.ok(requests.length > 0, `${name}: lazy worker request missing`)
       await page.waitForFunction(() => {
         let found=false
-        window.probe.map.scene.traverse(object => { if (object.material?.defines?.EARTH_STYLIZED_ROADS) found=true })
+        window.probe.map.scene.traverse(object => { if (object.material?.defines?.EARTH_STYLIZED_ROADS && object.material.uniforms.roadFade.value === 1) found=true })
         return found
       }, null, { timeout: 15000 })
       await page.evaluate(() => window.probe.map.renderSync())
@@ -80,7 +77,7 @@ async function main() {
       })
       await page.waitForFunction(previous => window.probe.map.earth.roads.stats.uploads > previous, beforePan, { timeout: 60000 })
       assert.ok(await page.evaluate(() => window.probe.map.earth.roads.stats.cache <= 20), `${name}: pan exceeded the road cache bound`)
-      await page.evaluate(() => window.probe.map.earth.setSunHour(14))
+      await page.evaluate(() => window.probe.map.earth.setSunHour(9.5))
       await page.waitForFunction(() => !window.probe.map.earth.roads.stats.active)
       const afterDay = await page.evaluate(() => ({ ...window.probe.map.earth.roads.stats }))
       assert.equal(afterDay.enabled, true); assert.equal(afterDay.active, false)
