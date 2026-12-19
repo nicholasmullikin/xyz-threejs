@@ -42,7 +42,8 @@ function attachSurveyLight(shader: import("three").WebGLProgramParametersWithUni
             return displayColor((emission+photographicReflectance(albedo,day)*(skyLight+direct))*trans+haze);
         }
         vec3 surveyLight(vec3 albedo,float incidence){return surveyRadiance(albedo,incidence,vec3(0.),normalize(cameraKm+surveyRelative));}\n` +
-        shader.fragmentShader;
+        // displayColor already encodes the result for the canvas.
+        shader.fragmentShader.replace("#include <colorspace_fragment>", "");
 }
 function createSurveyTerrainMask(THREE: typeof import("../three"), camera: import("three").PerspectiveCamera, group: Object3D, visibility: { value: number; }, clipRange: { value: number; }, resolution: Vector2) {
     const maskRay = new THREE.Raycaster(), screen = new THREE.Vector3(), forward = new THREE.Vector3();

@@ -40,15 +40,23 @@ function measureCoverage({ disable = false, checkElevation = false } = {}) {
     color = r.getClearColor(new THREE.Color()),
     alpha = r.getClearAlpha()
   try {
-    r.autoClear = false
-    r.setClearColor(0, 1)
-    r.clear(true, false, false)
-    r.render(scene, camera)
     const w = Math.floor(gl.drawingBufferWidth * 0.45),
       h = Math.floor(gl.drawingBufferHeight * 0.32)
     const pixels = new Uint8Array(w * h * 4)
     const left = Math.floor((gl.drawingBufferWidth - w) / 2),
       bottom = Math.floor(gl.drawingBufferHeight * 0.2)
+    // A single coarse parent can fill the stencil and still hide the whole city.
+    gl.readPixels(left, bottom, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    let sum = 0, squares = 0
+    for (let i = 1; i < pixels.length; i += 4) {
+      sum += pixels[i]
+      squares += pixels[i] ** 2
+    }
+    const contrast = Math.sqrt(Math.max(0, squares / (w * h) - (sum / (w * h)) ** 2))
+    r.autoClear = false
+    r.setClearColor(0, 1)
+    r.clear(true, false, false)
+    r.render(scene, camera)
     gl.readPixels(left, bottom, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
     let hits = 0
     for (let i = 0; i < pixels.length; i += 4) if (pixels[i] > 127) hits++
@@ -86,6 +94,7 @@ function measureCoverage({ disable = false, checkElevation = false } = {}) {
     }
     return {
       coverage,
+      contrast,
       elevationSamples,
       elevationMismatches,
       gl: gl.getError(),
@@ -166,12 +175,13 @@ async function check(engine: string) {
         })
         m.update()
       }, pose)
-      const measurements = []
+      const measurements = [], contrasts = []
       for (let i = 0; i < 12; i++) {
         await page.waitForTimeout(2000)
         const row = await page.evaluate(measureCoverage, {})
         assert.equal(row.gl, 0)
         measurements.push(row.coverage)
+        contrasts.push(row.contrast)
       }
       const off = await page.evaluate(measureCoverage, {
         disable: true,
@@ -183,11 +193,13 @@ async function check(engine: string) {
         JSON.stringify({
           start,
           afterApproach: measurements,
+          contrast: contrasts,
           disabled: off.coverage,
           elevationSamples: initial.elevationSamples,
           elevationMismatches: initial.elevationMismatches,
         }),
       )
+      assert.ok(Math.max(...contrasts.slice(-4)) > 12, name + " close view stayed flat")
       assert.ok(
         Math.min(...measurements) > 0.65,
         name + " lost resident survey coverage on approach",

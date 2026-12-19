@@ -198,7 +198,9 @@ export function createSurveyMesh(
     tiles.surveyRadius = small ? 2600 : 4200;
     const fineError = small ? 13 : 8;
     tiles.errorTarget = source.continuous ? 50 : fineError;
-    tiles.loadAncestors = !!source.continuous;
+    // The 0.5 ancestor strategy holds the root until every sibling is ready.
+    // Our stencil fallback fills only uncovered pixels with resident parents.
+    tiles.loadAncestors = false;
     tiles.downloadQueue.maxJobsPerOrigin = small ? 2 : 3;
     tiles.parseQueue.maxJobs = 1;
     tiles.lruCache.minSize = small ? 55 : 85;
@@ -449,6 +451,16 @@ export function createSurveyMesh(
             tiles.setResolution(camera, resolution.x, resolution.y);
 
             fallbackMeshes?.clear();
+            // 0.5 otherwise suppresses all ready children when one sibling is
+            // pending. Let traversal select them and leave gaps to the stencil
+            // pass. Keep visibility intact so normal detach events still run.
+            if (fallbackMeshes) {
+                for (const tile of tiles.activeTiles) {
+                    if (!tile.children?.length || !("active" in tile.traversal)) continue;
+                    tile.traversal.active = false;
+                    tiles.activeTiles.delete(tile);
+                }
+            }
             tiles.update();
             stats.fallbackMeshes = fallbackMeshes?.update(map.targetDistance, camera) || 0;
             setDrawTransform();
