@@ -36,7 +36,7 @@
         "@types/mocha": "^8.2.0",
         "@types/node": "^14.0.5",
         "@types/sinon": "^9.0.10",
-        "@types/three": "^0.149.0",
+        "@types/three": "0.187.0",
         "@xyzmaps/harp-fetch": "^2.0.0",
         "@xyzmaps/harp-test-utils": "^2.0.0",
         "chai": "^4.0.2",
@@ -48,7 +48,7 @@
         "typescript": "^5.8.3"
     },
     "peerDependencies": {
-        "three": "^0.149.0"
+        "three": "0.187.0"
     },
     "publishConfig": {
         "access": "public"

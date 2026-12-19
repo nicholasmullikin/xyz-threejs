@@ -41,7 +41,6 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         transparent: !hasDepth,
         depthTest: true,
         depthWrite: hasDepth,
-        extensions: { fragDepth: true, derivatives: true, shaderTextureLOD: true },
         defines: { ATMOSPHERE_STEPS: 8, CLOUD_OFFSCREEN: hasDepth ? 1 : 0 },
         vertexShader,
         fragmentShader: `precision highp float;varying vec2 ndc;uniform float cloudSteps,cloudStepRefinement;uniform bool cloudLayerLighting;uniform float cloudCameraAltitude;uniform vec2 cloudBounds;uniform mat4 inverseProjection;uniform mat3 cameraRotation;

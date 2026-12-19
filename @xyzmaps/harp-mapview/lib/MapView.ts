@@ -305,7 +305,7 @@ export interface MapViewOptions extends TextElementsRendererOptions, Partial<Loo
     clipPlanesEvaluator?: ClipPlanesEvaluator;
     /** Preserve depth precision for scenes spanning ground level to orbit. */
     logarithmicDepthBuffer?: boolean;
-    /** Prefer a WebGL 2 context, with Three's normal fallback to WebGL 1. */
+    /** @deprecated Three r187 always requires WebGL 2. */
     preferWebGL2?: boolean;
 
     /**
@@ -686,51 +686,51 @@ export class MapView extends EventDispatcher {
     /**
      * Keep the events here to avoid a global reference to MapView (and thus prevent garbage collection).
      */
-    private readonly UPDATE_EVENT: RenderEvent = { type: MapViewEventNames.Update };
-    private readonly RENDER_EVENT: RenderEvent = { type: MapViewEventNames.Render };
-    private readonly DID_RENDER_EVENT: RenderEvent = { type: MapViewEventNames.AfterRender };
-    private readonly FIRST_FRAME_EVENT: RenderEvent = { type: MapViewEventNames.FirstFrame };
-    private readonly FRAME_COMPLETE_EVENT: RenderEvent = {
+    private readonly UPDATE_EVENT: Omit<RenderEvent, "target"> = { type: MapViewEventNames.Update };
+    private readonly RENDER_EVENT: Omit<RenderEvent, "target"> = { type: MapViewEventNames.Render };
+    private readonly DID_RENDER_EVENT: Omit<RenderEvent, "target"> = { type: MapViewEventNames.AfterRender };
+    private readonly FIRST_FRAME_EVENT: Omit<RenderEvent, "target"> = { type: MapViewEventNames.FirstFrame };
+    private readonly FRAME_COMPLETE_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.FrameComplete
     };
 
-    private readonly TILES_RENDERED_EVENT: RenderEvent = {
+    private readonly TILES_RENDERED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.TilesRendered
     };
 
-    private readonly THEME_LOADED_EVENT: RenderEvent = {
+    private readonly THEME_LOADED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.ThemeLoaded
     };
 
-    private readonly ANIMATION_STARTED_EVENT: RenderEvent = {
+    private readonly ANIMATION_STARTED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.AnimationStarted
     };
 
-    private readonly ANIMATION_FINISHED_EVENT: RenderEvent = {
+    private readonly ANIMATION_FINISHED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.AnimationFinished
     };
 
-    private readonly MOVEMENT_STARTED_EVENT: RenderEvent = {
+    private readonly MOVEMENT_STARTED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.MovementStarted
     };
 
-    private readonly MOVEMENT_FINISHED_EVENT: RenderEvent = {
+    private readonly MOVEMENT_FINISHED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.MovementFinished
     };
 
-    private readonly CONTEXT_LOST_EVENT: RenderEvent = {
+    private readonly CONTEXT_LOST_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.ContextLost
     };
 
-    private readonly CONTEXT_RESTORED_EVENT: RenderEvent = {
+    private readonly CONTEXT_RESTORED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.ContextRestored
     };
 
-    private readonly COPYRIGHT_CHANGED_EVENT: RenderEvent = {
+    private readonly COPYRIGHT_CHANGED_EVENT: Omit<RenderEvent, "target"> = {
         type: MapViewEventNames.CopyrightChanged
     };
 
-    private readonly DISPOSE_EVENT: RenderEvent = { type: MapViewEventNames.Dispose };
+    private readonly DISPOSE_EVENT: Omit<RenderEvent, "target"> = { type: MapViewEventNames.Dispose };
 
     /**
      * The instance of {@link MapRenderingManager} managing the rendering of the map. It is a public
@@ -985,9 +985,8 @@ export class MapView extends EventDispatcher {
         this.canvas.addEventListener("webglcontextlost", this.onWebGLContextLost);
         this.canvas.addEventListener("webglcontextrestored", this.onWebGLContextRestored);
 
-        // Initialization of the renderer, enable backward compatibility with three.js <= 0.117
-        const Renderer = options.preferWebGL2 ? THREE.WebGLRenderer : (THREE.WebGL1Renderer ?? THREE.WebGLRenderer);
-        this.m_renderer = orbit?.renderer ?? new Renderer({
+        this.m_renderer = orbit?.renderer ?? new THREE.WebGLRenderer({
+            stencil: true,
             canvas: this.canvas,
             logarithmicDepthBuffer: options.logarithmicDepthBuffer === true,
             context: this.m_options.context,
@@ -2623,7 +2622,8 @@ export class MapView extends EventDispatcher {
      * @param fallback - Whether to compute a fallback position if the earth surface is not hit.
      */
     getWorldPositionAt(x: number, y: number, fallback?: boolean): THREE.Vector3 | null {
-        this.m_raycaster.setFromCamera(this.getNormalizedScreenCoordinates(x, y), this.m_camera);
+        const ndc = this.getNormalizedScreenCoordinates(x, y);
+        this.m_raycaster.setFromCamera(cache.vector2[0].set(ndc.x, ndc.y), this.m_camera);
         const worldPos =
             this.projection.type === ProjectionType.Spherical
                 ? this.m_raycaster.ray.intersectSphere(this.m_sphere, cache.vector3[0])

@@ -6,7 +6,7 @@
     "main": "index.ts",
     "types": "index.ts",
     "dependencies": {
-        "3d-tiles-renderer": "0.3.43",
+        "3d-tiles-renderer": "0.5.5",
         "@mapbox/vector-tile": "2.0.4",
         "@xyzmaps/harp-datasource-protocol": "^2.0.0",
         "@xyzmaps/harp-geoutils": "^2.0.0",
@@ -20,11 +20,11 @@
         "pmtiles": "4.5.0"
     },
     "peerDependencies": {
-        "three": "^0.149.0"
+        "three": "0.187.0"
     },
     "devDependencies": {
         "@types/emscripten": "1.41.6",
-        "@types/three": "^0.149.0",
-        "three": "^0.149.0"
+        "@types/three": "0.187.0",
+        "three": "0.187.0"
     }
 }

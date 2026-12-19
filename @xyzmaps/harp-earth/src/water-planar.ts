@@ -57,7 +57,6 @@ function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/har
     const ground = new THREE.ShaderMaterial({
         side: THREE.FrontSide,
         defines: { ATMOSPHERE_STEPS: 4 },
-        extensions: { fragDepth: true },
         uniforms: {
             ...sky.uniforms,
             ...environment.uniforms,
@@ -112,7 +111,7 @@ void main(){
  gl_FragColor=vec4(sqrt(light/(1.+light)),.5+.5*clamp(log2(max(1.,1./gl_FragCoord.w))/13.,0.,1.));
 }`
     });
-    ground.defaultAttributeValues.terrainSourceOffset = [0];
+    Object.assign(ground.defaultAttributeValues, { terrainSourceOffset: [0] });
     const lakeSample = new THREE.Vector2();
     const forward = new THREE.Vector3(),
         up = new THREE.Vector3();

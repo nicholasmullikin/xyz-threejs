@@ -53,6 +53,8 @@ export namespace Object3DUtils {
 
         // May be HTMLImage or ImageData
         const image = texture.image;
+        if (typeof image !== "object" || !("width" in image) || !("height" in image) ||
+            typeof image.width !== "number" || typeof image.height !== "number") return;
         // Assuming RGBA
         const imageBytes = 4 * image.width * image.height;
         objectSize.heapSize += imageBytes;

@@ -528,7 +528,6 @@ export class SolidLineMaterial
         this.stencilWrite = false;
 
         enforceBlending(this);
-        this.extensions.derivatives = true;
 
         // Apply initial parameter values.
         if (params) {

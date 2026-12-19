@@ -13,16 +13,9 @@
  * in shadow and a reduced color value when in shadow (currently 50% of the material's color).
  */
 export const simpleLightingShadowChunk = `
-    struct PhysicalMaterial {
-        vec3	diffuseColor;
-        float	specularRoughness;
-        vec3	specularColor;
-    };
-
-    #define DEFAULT_SPECULAR_COEFFICIENT 0.04
-
-    void RE_Direct_Physical( const in IncidentLight directLight,
-        const in GeometricContext geometry,
+    void RE_Direct_Map( const in IncidentLight directLight,
+        const in vec3 geometryPosition, const in vec3 geometryNormal,
+        const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
         const in PhysicalMaterial material,
         inout ReflectedLight reflectedLight ) {
         // directLight.color is the light color * shadow, internally three.js uses a step function, so
@@ -37,23 +30,28 @@ export const simpleLightingShadowChunk = `
         #endif
     }
 
-    void RE_IndirectDiffuse_Physical( const in vec3 irradiance,
-        const in GeometricContext geometry,
+    void RE_IndirectDiffuse_Map( const in vec3 irradiance,
+        const in vec3 geometryPosition, const in vec3 geometryNormal,
+        const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
         const in PhysicalMaterial material,
         inout ReflectedLight reflectedLight ) {
-            // Disable influence of indirect light (it is handled in the RE_Direct_Physical function)
+            // Disable influence of indirect light (it is handled in the RE_Direct_Map function)
     }
 
-    void RE_IndirectSpecular_Physical( const in vec3 radiance,
+    void RE_IndirectSpecular_Map( const in vec3 radiance,
         const in vec3 irradiance,
-        const in vec3 clearcoatRadiance,
-        const in GeometricContext geometry,
+        const in vec3 irradiance, const in vec3 clearcoatRadiance,
+        const in vec3 geometryPosition, const in vec3 geometryNormal,
+        const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
         const in PhysicalMaterial material,
         inout ReflectedLight reflectedLight) {
             // Disable specular reflection of light.
     }
 
-    #define RE_Direct               RE_Direct_Physical
-    #define RE_IndirectDiffuse      RE_IndirectDiffuse_Physical
-    #define RE_IndirectSpecular     RE_IndirectSpecular_Physical
+    #undef RE_Direct
+    #undef RE_IndirectDiffuse
+    #undef RE_IndirectSpecular
+    #define RE_Direct               RE_Direct_Map
+    #define RE_IndirectDiffuse      RE_IndirectDiffuse_Map
+    #define RE_IndirectSpecular     RE_IndirectSpecular_Map
 `;

@@ -1,4 +1,4 @@
-import type { Object3D, WebGLMultipleRenderTargets, WebGLRenderTarget } from "three";
+import type { Object3D, WebGLRenderTarget } from "three";
 import type { Sky, Environment } from "./render-types";
 import * as cloudLightingModule from "./cloud-lighting.ts";
 import * as cloudModelModule from "./cloud-model.ts";
@@ -80,7 +80,7 @@ vec3 reflectedShore(vec3 sky,vec3 world,vec3 outgoing,float roughness){
  return mix(sky,reflected,confidence);
 }
 #endif`;
-function renderTo(renderer: import("three").WebGLRenderer, target: WebGLRenderTarget | WebGLMultipleRenderTargets | null, scene: Object3D, camera: import("three").Camera, THREE: typeof import("../three")) {
+function renderTo(renderer: import("three").WebGLRenderer, target: WebGLRenderTarget | null, scene: Object3D, camera: import("three").Camera, THREE: typeof import("../three")) {
     const viewport = renderer.getViewport(new THREE.Vector4()),
         scissor = renderer.getScissor(new THREE.Vector4());
     const clear = renderer.getClearColor(new THREE.Color()),
@@ -119,7 +119,6 @@ function cloudProbe(THREE: typeof import("../three"), map: import("@xyzmaps/harp
         uniforms: { ...sky.uniforms, ...env.uniforms, ...uniforms, origin, bounds },
         depthTest: false,
         depthWrite: false,
-        extensions: { derivatives: true, shaderTextureLOD: true },
         defines: { ATMOSPHERE_STEPS: 8, EARTH_REGIONAL_CLOUDS: 0 },
         vertexShader:
             "varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}",

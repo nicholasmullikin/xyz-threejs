@@ -89,7 +89,7 @@ export interface MaterialOptions {
 function createTextureFromURL(
     url: string,
     onLoad: (texture: THREE.Texture) => void,
-    onError: (error: ErrorEvent | string) => void,
+    onError: (error: unknown) => void,
     isObjectURL: boolean
 ) {
     const texture = new THREE.TextureLoader().load(
@@ -110,14 +110,38 @@ function createTextureFromURL(
 function createTextureFromRawImage(
     textureBuffer: TextureBuffer,
     onLoad: (texture: THREE.Texture) => void,
-    onError: (error: ErrorEvent | string) => void
+    onError: (error: unknown) => void
 ) {
     const properties = textureBuffer.dataTextureProperties;
     if (properties) {
         const textureDataType: THREE.TextureDataType | undefined = properties.type
             ? toTextureDataType(properties.type)
             : undefined;
-        const buffer = getTextureBuffer(textureBuffer.buffer, textureDataType);
+        let buffer = getTextureBuffer(textureBuffer.buffer, textureDataType);
+        const format = properties.format;
+        // WebGL2's red and red/green formats do not replicate luminance or preserve alpha.
+        if (format === "Luminance" || format === "LuminanceAlpha" || format === "Alpha") {
+            const count = properties.width * properties.height;
+            const stride = format === "LuminanceAlpha" ? 2 : 1;
+            if (buffer.length !== count * stride) {
+                onError("Invalid legacy texture size");
+                return;
+            }
+            const rgba = getTextureBuffer(new ArrayBuffer(count * 4 * buffer.BYTES_PER_ELEMENT), textureDataType);
+            const opaque = buffer instanceof Float32Array ? 1 :
+                textureDataType === THREE.HalfFloatType ? 0x3c00 :
+                buffer instanceof Int8Array ? 127 :
+                buffer instanceof Int16Array ? 32767 :
+                buffer instanceof Int32Array ? 2147483647 :
+                2 ** (8 * buffer.BYTES_PER_ELEMENT) - 1;
+            for (let i = 0; i < count; i++) {
+                const light = format === "Alpha" ? 0 : buffer[i * stride];
+                rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = light;
+                rgba[4 * i + 3] = format === "Alpha" ? buffer[i] :
+                    format === "LuminanceAlpha" ? buffer[i * stride + 1] : opaque;
+            }
+            buffer = rgba;
+        }
 
         const texture = new THREE.DataTexture(
             buffer,
@@ -180,7 +204,7 @@ function createTexture(
             material.needsUpdate = true;
             resolve(texture);
         };
-        const onError = (error: ErrorEvent | string) => {
+        const onError = (error: unknown) => {
             logger.error("#createMaterial: Failed to load texture: ", error);
             reject(error);
         };
@@ -888,7 +912,7 @@ function getBaseColorPropName(technique: Technique): string | undefined {
 function getTextureBuffer(
     buffer: ArrayBuffer,
     textureDataType: THREE.TextureDataType | undefined
-): BufferSource {
+): THREE.TypedArray {
     if (textureDataType === undefined) {
         return new Uint8Array(buffer);
     }

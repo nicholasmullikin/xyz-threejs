@@ -375,7 +375,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                     }
                     const readyAt = performance.now();
                     const page = Object.assign(entry, { texture, last: readyAt, readyAt, bytes: estimatedBytes(texture) });
-                    if(compressedPages && !entry.compact && !entry.key.startsWith("c:") && texture.image?.width===512){
+                    if(compressedPages && !entry.compact && !entry.key.startsWith("c:") && (texture.image as {width: number} | undefined)?.width===512){
                         measuredPageBytes=.88*measuredPageBytes+.12*page.bytes;
                         if(texture.isCompressedTexture)stats.compressedPages++;
                     }
@@ -502,7 +502,6 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 ...(orbital ? { EARTH_ORBITAL: 1 } : {}),
                 ...(orbital && sky.cache ? { EARTH_ATMOSPHERE_CACHE: 1 } : {})
             },
-            extensions: { fragDepth: true, derivatives: true, shaderTextureLOD: true },
             uniforms: {
                 ...sky.uniforms,
                 ...environment.uniforms,
@@ -539,13 +538,12 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         updateReference(result);
         liveMaterials.add(result);
         result.addEventListener("dispose", () => liveMaterials.delete(result));
-        result.defaultAttributeValues.terrainSourceOffset = [0];
-        result.defaultAttributeValues.terrainSourceNormal = [0, 0, 0];
+        Object.assign(result.defaultAttributeValues, { terrainSourceOffset: [0], terrainSourceNormal: [0, 0, 0] });
         return result;
     }
     function drawRef(ctx: CanvasRenderingContext2D, ref: PageRef, tile: PageAddress, alpha = 1) {
-        const image = ref.entry.texture.image;
-        if (!image || !image.width || image.data) return false;
+        const image = ref.entry.texture.image as HTMLCanvasElement | HTMLImageElement | ImageBitmap;
+        if (!image || !image.width || "data" in image) return false;
         ctx.globalAlpha = alpha;
         if (image.width === 1 && image.height === 1) {
             ctx.drawImage(image, 0, 0, 512, 512);
@@ -723,7 +721,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 } else {
                     const scale = 2 ** (entry.z - child.tile.z);
                     const size = 512 / scale;
-                    const image = entry.texture.image;
+                    const image = entry.texture.image as {width: number; height: number};
                     ctx.globalAlpha = alpha;
                     drawRaster(ctx, entry.texture, 0, 0, image.width, image.height,
                         (entry.x - child.tile.x * scale) * size,

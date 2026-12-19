@@ -155,7 +155,7 @@ export class FontCatalog {
         return fontCatalogInfo;
     }
 
-    static async loadTexture(url: string): Promise<THREE.Texture> {
+    static async loadTexture(url: string): Promise<THREE.Texture<{ width: number; height: number }>> {
         return await new Promise(resolve => {
             new THREE.TextureLoader().load(url, resolve);
         });
@@ -173,10 +173,10 @@ export class FontCatalog {
     private readonly m_glyphTextureCache: GlyphTextureCache;
 
     private readonly m_loadingJson: Map<string, Promise<FontBlockJson>>;
-    private readonly m_loadingPages: Map<string, Promise<THREE.Texture>>;
+    private readonly m_loadingPages: Map<string, Promise<THREE.Texture<{ width: number; height: number }>>>;
     private readonly m_loadingGlyphs: Map<string, Promise<GlyphData>>;
     private readonly m_loadedJson: Map<string, FontBlockJson>;
-    private readonly m_loadedPages: Map<string, THREE.Texture>;
+    private readonly m_loadedPages: Map<string, THREE.Texture<{ width: number; height: number }>>;
     private readonly m_loadedGlyphs: Map<string, Map<number, GlyphData>>;
 
     /** If `true`, a replacement glyph is returned for every missing glyph. */
@@ -222,10 +222,10 @@ export class FontCatalog {
         );
 
         this.m_loadingJson = new Map<string, Promise<FontBlockJson>>();
-        this.m_loadingPages = new Map<string, Promise<THREE.Texture>>();
+        this.m_loadingPages = new Map<string, Promise<THREE.Texture<{ width: number; height: number }>>>();
         this.m_loadingGlyphs = new Map<string, Promise<GlyphData>>();
         this.m_loadedJson = new Map<string, FontBlockJson>();
-        this.m_loadedPages = new Map<string, THREE.Texture>();
+        this.m_loadedPages = new Map<string, THREE.Texture<{ width: number; height: number }>>();
         this.m_loadedGlyphs = new Map<string, Map<number, GlyphData>>();
     }
 
@@ -331,7 +331,7 @@ export class FontCatalog {
             }
         }
 
-        const pagePromises: Array<Promise<THREE.Texture>> = [];
+        const pagePromises: Array<Promise<THREE.Texture<{ width: number; height: number }>>> = [];
         if (loadPages === true) {
             for (const page of json!.pages) {
                 pagePromises.push(this.loadPage(`${assetsPath}/${page}`));
@@ -601,7 +601,7 @@ export class FontCatalog {
         return glyphData;
     }
 
-    private async loadPage(pagePath: string): Promise<THREE.Texture> {
+    private async loadPage(pagePath: string): Promise<THREE.Texture<{ width: number; height: number }>> {
         let page = this.m_loadedPages.get(pagePath);
         if (page === undefined) {
             let pagePromise = this.m_loadingPages.get(pagePath);

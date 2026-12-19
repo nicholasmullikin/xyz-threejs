@@ -311,7 +311,7 @@ async function capture(page: import("playwright").Page, dir: string) {
       let linked = 0, stale = 0
       for (const mesh of m.mapAnchors.children) {
         if (!mesh.visible || !mesh.userData.lidarSurface) continue
-        const { uniforms } = m.renderer.properties.get((mesh as ProbeMesh).material)
+        const { uniforms } = m.renderer.properties.get((mesh as ProbeMesh).material) as {uniforms?: ProbeMesh["material"]["uniforms"]}
         if (!uniforms) continue
         linked++
         if (uniforms.toMap !== (mesh as ProbeMesh).material.uniforms.toMap) stale++

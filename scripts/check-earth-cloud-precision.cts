@@ -120,11 +120,11 @@ async function checkMovingCloudBank(mode = "ridge") {
     map.earth.setSunHour((12 + (-112.15 + 72.96) / 15 + 24) % 24)
     if (fixture) {
       if (dateline) {
-        fixture.image.data.fill(255, 0, 16)
-        fixture.image.data.fill(255, -16)
+        fixture.image.data!.fill(255, 0, 16)
+        fixture.image.data!.fill(255, -16)
       } else if (checkMip) {
         // The first latitude row spans 78 km. Longitude must not blur it away.
-        fixture.image.data.fill(180, 0, 512 * 4)
+        fixture.image.data!.fill(180, 0, 512 * 4)
       }
       if (checkMip) {
         fixture.wrapS = THREE.RepeatWrapping

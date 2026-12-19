@@ -305,7 +305,7 @@ test("building foundations use one height per footprint and refresh on local ele
   const tile = {
     center: new THREE.Vector3(6378137, 0, 0),
     tileKey: { column: 4824, row: 6157, level: 14 },
-    objects: [] as { isMesh: boolean; geometry: THREE.BufferGeometry }[],
+    objects: [] as { isMesh: boolean; geometry: import("three").BufferGeometry }[],
   }
   const material = style.create(tile)
   tile.objects.push({ isMesh: true, geometry })

@@ -139,7 +139,6 @@ function createPatch(THREE: typeof import("../three"), map: import("@xyzmaps/har
         fragmentShader: fragment,
         // Blend the fringe over opaque terrain. Keep depth writes for overlapping crowns.
         transparent: true,
-        extensions: { fragDepth: true }
     });
     const mesh = new THREE.Mesh(geometry, material);
     Object.assign(mesh, { anchor });

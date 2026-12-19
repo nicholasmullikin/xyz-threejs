@@ -286,11 +286,9 @@ export class GlyphTextureCache {
                 throw new Error("GlyphTextureCache clear geometry index is uninitialized!");
             }
             this.m_clearPositionAttribute.needsUpdate = true;
-            this.m_clearPositionAttribute.updateRange.offset = 0;
-            this.m_clearPositionAttribute.updateRange.count = this.m_clearGeometryDrawCount * 8;
+            this.m_clearPositionAttribute.addUpdateRange(0, this.m_clearGeometryDrawCount * 8);
             this.m_clearGeometry.index.needsUpdate = true;
-            this.m_clearGeometry.index.updateRange.offset = 0;
-            this.m_clearGeometry.index.updateRange.count = this.m_clearGeometryDrawCount * 6;
+            this.m_clearGeometry.index.addUpdateRange(0, this.m_clearGeometryDrawCount * 6);
             this.m_clearGeometry.setDrawRange(0, this.m_clearGeometryDrawCount * 6);
 
             this.m_clearMesh.visible = true;
@@ -313,11 +311,9 @@ export class GlyphTextureCache {
                 throw new Error("GlyphTextureCache copy geometry index is uninitialized!");
             }
             this.m_copyVertexBuffer.needsUpdate = true;
-            this.m_copyVertexBuffer.updateRange.offset = 0;
-            this.m_copyVertexBuffer.updateRange.count = this.m_copyGeometryDrawCount * 20;
+            this.m_copyVertexBuffer.addUpdateRange(0, this.m_copyGeometryDrawCount * 20);
             this.m_copyGeometry.index.needsUpdate = true;
-            this.m_copyGeometry.index.updateRange.offset = 0;
-            this.m_copyGeometry.index.updateRange.count = this.m_copyGeometryDrawCount * 6;
+            this.m_copyGeometry.index.addUpdateRange(0, this.m_copyGeometryDrawCount * 6);
             this.m_copyGeometry.setDrawRange(0, this.m_copyGeometryDrawCount * 6);
 
             this.m_copyMesh.visible = true;
@@ -371,7 +367,7 @@ export class GlyphTextureCache {
             0,
             0,
             0,
-            THREE.Texture.DEFAULT_IMAGE,
+            new THREE.Texture(),
             dummyFont
         );
 

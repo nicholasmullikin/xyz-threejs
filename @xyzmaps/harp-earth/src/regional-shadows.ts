@@ -114,7 +114,7 @@ function createRegionalShadows(THREE: typeof import("../three"), map: import("@x
         // viewport carries one continuous horizon field for every receiver.
         const pixels = new THREE.DataTexture(field.pixels, WIDTH, WIDTH, THREE.RGBAFormat);
         position.set(0, resolution);
-        renderer.copyTextureToTexture(position, pixels, target.texture);
+        renderer.copyTextureToTexture(pixels, target.texture, null, position);
         pixels.dispose();
         lastUpload = field;
         field.target = target;

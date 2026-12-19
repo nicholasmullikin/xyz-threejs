@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 /*
  * Copyright (C) 2023-     XYZ maps contributors
  * Copyright (C) 2019-2021 HERE Europe B.V.

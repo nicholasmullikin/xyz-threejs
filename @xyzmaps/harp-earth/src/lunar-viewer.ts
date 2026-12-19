@@ -20,7 +20,6 @@ function createLunarViewer(THREE: typeof import("../three"), map: import("@xyzma
     const geometry = new THREE.PlaneGeometry(2, 2);
     const material = new THREE.ShaderMaterial({
         uniforms, depthTest: false, depthWrite: false,
-        extensions: { derivatives: true, shaderTextureLOD: true },
         vertexShader: "varying vec2 pos;void main(){pos=position.xy;gl_Position=vec4(position.xy,0.,1.);}",
         fragmentShader: `precision highp float;varying vec2 pos;
 ${shader}

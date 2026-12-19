@@ -111,7 +111,6 @@ function survey({ noiseGLSL, densityGLSL, fields }: {noiseGLSL: string; densityG
     pixelsPerPeriod = 32
   const renderer = map.renderer
   const material = new THREE.ShaderMaterial({
-    extensions: { derivatives: true, shaderTextureLOD: true },
     defines: { EARTH_REGIONAL_CLOUDS: 1 },
     uniforms: {
       ...map.earth.environment.uniforms,
@@ -194,7 +193,7 @@ function survey({ noiseGLSL, densityGLSL, fields }: {noiseGLSL: string; densityG
       if (
         gl.isContextLost() ||
         renderer.info.programs!.some(
-          (p: {program: WebGLProgram}) => !gl.getProgramParameter(p.program, gl.LINK_STATUS),
+          p => !gl.getProgramParameter(p.program as WebGLProgram, gl.LINK_STATUS),
         )
       )
         throw Error("Cloud diagnostic shader failed")

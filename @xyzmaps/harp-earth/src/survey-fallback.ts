@@ -7,7 +7,7 @@ function photoFallback(THREE: typeof import("../three"), tiles: import("./survey
         north = new THREE.Vector3();
     const probes = Array.from({ length: 5 }, () => new THREE.Vector3());
     function role(tile: import("./survey-mesh").SurveyTile, index: number) {
-        const scene = tile.cached.scene;
+        const scene = tile.engineData.scene;
         if (!scene) return;
         const order = index < 0 ? -10 : -9 + index * 0.01;
         scene.traverse(object => {
@@ -46,15 +46,15 @@ function photoFallback(THREE: typeof import("../three"), tiles: import("./survey
         );
         const best = Array(6).fill(Infinity),
             selected = Array<import("./survey-mesh").SurveyTile>(6);
-        for (const t of tiles.lruCache.itemList) {
+        for (const t of tiles.models) {
             if (
-                !t.cached?.scene ||
-                !t.cached.hasPhoto ||
+                !t.engineData?.scene ||
+                !t.engineData.hasPhoto ||
                 !t.children?.length ||
                 tiles.visibleTiles.has(t)
             )
                 continue;
-            const bounds = t.cached.boundingVolume;
+            const bounds = t.engineData.boundingVolume;
             bounds.getSphere(sphere);
             // Small leaves can cover only a sliver of the viewport. Keep one
             // broader level available for a fast reversal or an incomplete child.

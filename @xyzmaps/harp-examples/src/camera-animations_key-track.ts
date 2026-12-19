@@ -70,8 +70,8 @@ export namespace CameraAnimationExample {
         flyOver: false
     };
     const animationOptions = {
-        interpolation: THREE.InterpolateSmooth,
-        loop: THREE.LoopOnce,
+        interpolation: THREE.InterpolateSmooth as THREE.InterpolationModes,
+        loop: THREE.LoopOnce as THREE.AnimationActionLoopStyles,
         repetitions: 1,
         rotateOnlyClockWise: true
     };
@@ -121,7 +121,7 @@ export namespace CameraAnimationExample {
         discrete: THREE.InterpolateDiscrete
     })
         .onChange(value => {
-            animationOptions.interpolation = parseInt(value, 10);
+            animationOptions.interpolation = parseInt(value, 10) as THREE.InterpolationModes;
             alert("This will only take effect for the next animation created");
         })
         .listen();
@@ -139,9 +139,9 @@ export namespace CameraAnimationExample {
         pingpong: THREE.LoopPingPong,
         repeat: THREE.LoopRepeat
     }).onChange(value => {
-        animationOptions.loop = parseInt(value, 10);
+        animationOptions.loop = parseInt(value, 10) as THREE.AnimationActionLoopStyles;
         if (cameraAnimation) {
-            cameraAnimation.loop = parseInt(value, 10);
+            cameraAnimation.loop = animationOptions.loop;
         }
     });
 

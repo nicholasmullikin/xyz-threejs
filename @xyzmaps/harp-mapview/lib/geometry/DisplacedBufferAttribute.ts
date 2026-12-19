@@ -17,6 +17,7 @@ import { VertexCache } from "./VertexCache";
  * specified displacement map.
  */
 export class DisplacedBufferAttribute extends THREE.BufferAttribute {
+    declare count: number;
     private static readonly MAX_CACHE_SIZE = 6;
     private m_texture?: Float32Array;
     private m_textureWidth: number = 0;
@@ -85,7 +86,7 @@ export class DisplacedBufferAttribute extends THREE.BufferAttribute {
     }
 
     private resetTexture(displacementMap: THREE.DataTexture) {
-        this.m_texture = new Float32Array(displacementMap.image.data.buffer);
+        this.m_texture = new Float32Array(displacementMap.image.data!.buffer);
         this.m_textureWidth = displacementMap.image.width;
         this.m_textureHeight = displacementMap.image.height;
     }

@@ -58,7 +58,7 @@ export function parseBuildingColor(value: unknown) {
         return [0, 2, 4].map(i => parseInt(digits.slice(i, i + 2), 16));
     }
     if (!Object.prototype.hasOwnProperty.call(Color.NAMES, color)) return undefined;
-    const packed = Color.NAMES[color];
+    const packed = Color.NAMES[color as keyof typeof Color.NAMES];
     const rgb = [(packed >> 16) & 255, (packed >> 8) & 255, packed & 255];
     // Unqualified names express a material family rather than calibrated sRGB.
     const gray = (rgb[0] + rgb[1] + rgb[2]) / 3;

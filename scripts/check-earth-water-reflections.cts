@@ -270,8 +270,8 @@ async function capture(browser: import("playwright").Browser, args: string[], vi
             size: [gl.drawingBufferWidth, gl.drawingBufferHeight],
             linked:
               !gl.isContextLost() &&
-              map.renderer.info.programs!.every((p: {program: WebGLProgram}) =>
-                gl.getProgramParameter(p.program, gl.LINK_STATUS),
+              map.renderer.info.programs!.every(p =>
+                gl.getProgramParameter(p.program as WebGLProgram, gl.LINK_STATUS),
               ),
             largeShore: !!window.largeShoreTestActive,
             bundle: Array.from(document.scripts)
@@ -347,12 +347,12 @@ async function capture(browser: import("playwright").Browser, args: string[], vi
             ext = gl.getExtension("WEBGL_debug_renderer_info")
           frames.sort((a, b) => a - b)
           const failedPrograms = (map.renderer.info.programs || [])
-            .filter((p: {program: WebGLProgram}) => !gl.getProgramParameter(p.program, gl.LINK_STATUS))
-            .map((p: {program: WebGLProgram}) =>
+            .filter(p => !gl.getProgramParameter(p.program as WebGLProgram, gl.LINK_STATUS))
+            .map(p =>
               [
-                gl.getProgramInfoLog(p.program),
+                gl.getProgramInfoLog(p.program as WebGLProgram),
                 ...gl
-                  .getAttachedShaders(p.program)!
+                  .getAttachedShaders(p.program as WebGLProgram)!
                   .map((s: WebGLShader) => gl.getShaderInfoLog(s)),
               ].join(" "),
             )

@@ -25,7 +25,7 @@ function mapFixture() {
     return map;
 }
 function source(name: string, connect = async () => {}) {
-    const ds = new THREE.EventDispatcher() as THREE.EventDispatcher & { name: string; setTheme: () => unknown };
+    const ds = new THREE.EventDispatcher<Record<MapViewEventNames, object>>() as THREE.EventDispatcher<Record<MapViewEventNames, object>> & { name: string; setTheme: () => unknown };
     Object.assign(ds, {
         name,
         addGroundPlane: false,

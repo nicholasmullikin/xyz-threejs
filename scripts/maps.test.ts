@@ -256,7 +256,7 @@ test("pan glide follows input velocity across render rates and stops on a hold o
     t.mock.method(performance, "now", () => now);
     for (const projection of [{ type: 0 }, sphereProjection]) {
         for (const [inputMs, frameMs] of [[25, 33], [10, 7], [40, 1200]]) {
-            const map = Object.assign(new THREE.EventDispatcher(), {
+            const map = Object.assign(new THREE.EventDispatcher<Record<MapViewEventNames, object>>(), {
                 renderer: { domElement: new EventTarget() },
                 camera: new THREE.PerspectiveCamera(), projection, update() {}
             });

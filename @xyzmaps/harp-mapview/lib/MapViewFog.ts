@@ -20,7 +20,7 @@ export class MapViewFog {
     private m_fog: THREE.Fog = new THREE.Fog(0x000000); // Default color asked by DefinitelyTyped.
     private m_fogIsDefined: boolean = false;
     private m_cachedFog: Fog | undefined;
-    private m_fogOverride: THREE.FogBase | null = null;
+    private m_fogOverride: THREE.Fog | THREE.FogExp2 | null = null;
 
     /**
      * Constructs a `MapViewFog` instance.
@@ -60,7 +60,7 @@ export class MapViewFog {
      * @param fog - A `THREE.Fog` or `THREE.FogExp2` instance, or `null` to explicitly
      *              set no fog (blocking the theme from adding its own).
      */
-    setFogOverride(fog: THREE.FogBase | null): void {
+    setFogOverride(fog: THREE.Fog | THREE.FogExp2 | null): void {
         this.m_fogOverride = fog;
         this.m_scene.fog = fog;
     }

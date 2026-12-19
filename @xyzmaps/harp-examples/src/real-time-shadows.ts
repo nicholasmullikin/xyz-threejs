@@ -4,9 +4,9 @@
  * Licensed under Apache 2.0, see full license in LICENSE
  * SPDX-License-Identifier: Apache-2.0
  */
-// import "three/examples/js/controls/TrackballControls";
+// import "three/examples/js/controls/TrackballControls.js";
 
-import { TrackballControls } from "three/examples/jsm/controls/TrackballControls";
+import { TrackballControls } from "three/examples/jsm/controls/TrackballControls.js";
 import { Theme } from "@xyzmaps/harp-datasource-protocol";
 import { GeoCoordinates } from "@xyzmaps/harp-geoutils";
 import { MapControls, MapControlsUI } from "@xyzmaps/harp-map-controls";
@@ -290,7 +290,7 @@ function addGuiElements() {
         }
     });
     gui.add(guiOptions, "textureSquareSize", 256, 4096, 32).onChange(size => {
-        sun.shadow.map.dispose();
+        sun.shadow.map?.dispose();
         (sun.shadow as unknown as { map: null }).map = null;
         sun.shadow.mapSize.width = size;
         sun.shadow.mapSize.height = size;

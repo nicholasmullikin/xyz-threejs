@@ -13,6 +13,7 @@ function measureCoverage({ disable = false, checkElevation = false } = {}) {
   const { map, THREE } = window.probe,
     r = map.renderer,
     gl = r.getContext()
+  if (!gl.getContextAttributes()?.stencil) throw Error("Survey coverage requires a stencil buffer")
   if (disable) map.earth.survey.setEnabled(false)
   // The navigation pass blits color from an offscreen target. Its stencil
   // stays there, so draw to the canvas before reading the stencil here.

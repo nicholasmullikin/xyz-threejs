@@ -26,7 +26,7 @@
         "@mapbox/vector-tile": "2.0.4",
         "@types/dat.gui": "^0.7.1",
         "@types/long": "^4.0.1",
-        "@types/three": "^0.149.0",
+        "@types/three": "0.187.0",
         "@types/upng-js": "^2.0.0",
         "@xyzmaps/harp-datasource-protocol": "^2.0.0",
         "@xyzmaps/harp-debug-datasource": "^2.0.0",
@@ -56,7 +56,7 @@
         "stats.js": "^0.17.0",
         "style-loader": "^2.0.0",
         "suncalc": "^1.8.0",
-        "three": "^0.149.0",
+        "three": "0.187.0",
         "ts-loader": "^9.4.4",
         "typescript": "^5.8.3",
         "webpack": "5.65.0",
@@ -73,7 +73,7 @@
         "access": "public"
     },
     "dependencies": {
-        "3d-tiles-renderer": "0.3.43",
+        "3d-tiles-renderer": "0.5.5",
         "@turf/turf": "^6.5.0",
         "@xyzmaps/harp-earth": "workspace:^",
         "@xyzmaps/harp-terrain-datasource": "workspace:^",

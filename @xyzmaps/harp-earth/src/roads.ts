@@ -168,7 +168,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 const image=previous.texture.image;
                 for(let row=0;row<SIZE*previous.rows;row++){
                     const offset=row*image.width;
-                    bytes.set(image.data.subarray(offset,offset+SIZE*previous.cols),(SIZE*rows+row)*width);
+                    bytes.set(image.data!.subarray(offset,offset+SIZE*previous.cols),(SIZE*rows+row)*width);
                 }
             }
             let features=0;
@@ -179,7 +179,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 if(!localTile)features+=result[i].features;
                 for(let row=0;row<SIZE;row++) bytes.set(source.subarray(row*SIZE,(row+1)*SIZE),(oy+row)*width+ox);
             }
-            const texture=new THREE.DataTexture(bytes,width,height,map.renderer.capabilities.isWebGL2?THREE.RedFormat:THREE.LuminanceFormat);
+            const texture=new THREE.DataTexture(bytes,width,height,THREE.RedFormat);
             // Filter receding road lines across the pixel footprint in oblique views.
             texture.generateMipmaps=!!detail && map.renderer.capabilities.isWebGL2;
             texture.minFilter=texture.generateMipmaps?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;

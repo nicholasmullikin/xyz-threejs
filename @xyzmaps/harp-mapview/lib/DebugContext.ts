@@ -43,8 +43,8 @@ const isNode = typeof window === "undefined";
  * A `DebugOption` is a pair that consists of an option value and an array of change listeners.
  * Listeners are called up when setting the option's value.
  */
-class DebugOption extends THREE.EventDispatcher {
-    static SET_EVENT_TYPE: string = "set";
+class DebugOption extends THREE.EventDispatcher<{ set: { name: string; value: unknown } }> {
+    static readonly SET_EVENT_TYPE = "set";
 
     /**
      * Constructs the `DebugOption`.

@@ -108,9 +108,9 @@ async function main() {
             .renderedTiles.values(),
         ]
         const read = (t: import("@xyzmaps/harp-mapview").Tile, i: number, field: string) => {
-          const o = (t.objects as THREE.Mesh[]).find(o => o.isMesh)!,
+          const o = (t.objects as import("three").Mesh[]).find(o => o.isMesh)!,
             v = new THREE.Vector3().fromBufferAttribute(
-              o.geometry.attributes[field] as THREE.BufferAttribute,
+              o.geometry.attributes[field] as import("three").BufferAttribute,
               i,
             )
           const m = t.boundingBox

@@ -120,7 +120,7 @@ export interface DataSourceOptions {
 /**
  * Derive a class from `DataSource` to contribute data and geometries to the {@link MapView}.
  */
-export abstract class DataSource extends THREE.EventDispatcher {
+export abstract class DataSource extends THREE.EventDispatcher<{ update: {} }> {
     /**
      * Opt in when shouldSubdivide and canGetTile depend only on the camera,
      * target, tiling scheme and zoom. Increment this revision when other
@@ -151,7 +151,7 @@ export abstract class DataSource extends THREE.EventDispatcher {
     /**
      * Keep the update event here to avoid a global reference to the datasource (and thus prevent garbage collection).
      */
-    private readonly UPDATE_EVENT = { type: "update" };
+    private readonly UPDATE_EVENT = { type: "update" } as const;
 
     /**
      * A counter to generate unique names for each `DataSource`, if no name is provided in the

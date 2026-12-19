@@ -253,8 +253,9 @@ export class PickHandler {
      * points.
      */
     raycasterFromScreenPoint(x: number, y: number): THREE.Raycaster {
+        const ndc = this.mapView.getNormalizedScreenCoordinates(x, y);
         this.m_pickingRaycaster.setFromCamera(
-            this.mapView.getNormalizedScreenCoordinates(x, y),
+            new THREE.Vector2(ndc.x, ndc.y),
             this.camera
         );
 

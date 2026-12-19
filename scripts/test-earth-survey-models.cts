@@ -69,7 +69,7 @@ test("network reservations survive delayed responses and refill at a bounded rat
 
 test("survey refinement advances one batch early without starving a slow view", () => {
   const tiles = {
-    errorTarget: 50, downloadQueue: { maxJobs: 2 },
+    errorTarget: 50, downloadQueue: { maxJobsPerOrigin: 2 },
     stats: { downloading: 2, parsing: 1 },
   }
   assert.equal(surveyErrorTarget(tiles, 200, 13), 50)
@@ -255,7 +255,7 @@ test("photomesh parents reuse resident geometry and yield the stencil to finer s
     return {
       children: [{}],
       geometricError: error,
-      cached: {
+      engineData: {
         scene,
         hasPhoto: photo,
         boundingVolume: {
@@ -274,8 +274,8 @@ test("photomesh parents reuse resident geometry and yield the stencil to finer s
     visibleTiles: new Set([regular]),
     group: new THREE.Group(),
     focus: new THREE.Vector3(6378137, 0, 0),
+    models: new Set([regular, parent, broad, invisible]),
     lruCache: {
-      itemList: [regular, parent, broad, invisible],
       markUsed: (t: ReturnType<typeof tile>) => held.push(t),
     },
   }
@@ -283,15 +283,15 @@ test("photomesh parents reuse resident geometry and yield the stencil to finer s
   assert.equal(fallback.update(200, camera), 2)
   assert.deepEqual(held, [parent, broad])
   for (const t of held) {
-    const mesh = t.cached.scene.children[0]
+    const mesh = t.engineData.scene.children[0]
     assert.equal(mesh.material.stencilFunc, THREE.NotEqualStencilFunc)
     assert.equal(mesh.material.stencilFuncMask, 64)
   }
   fallback.clear()
   assert.equal(tiles.group.children.length, 0)
   assert.equal(
-    parent.cached.scene.children[0].material.stencilFunc,
+    parent.engineData.scene.children[0].material.stencilFunc,
     THREE.AlwaysStencilFunc,
   )
-  assert.equal(parent.cached.scene.children[0].renderOrder, -10)
+  assert.equal(parent.engineData.scene.children[0].renderOrder, -10)
 })

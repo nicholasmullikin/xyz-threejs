@@ -10,7 +10,7 @@ function pageFor(latitude: number, longitude: number) {
 }
 function scalarFormat(THREE: typeof import("../three"), renderer: import("three").WebGLRenderer, texture: import("three").Texture) {
     // The shaders read only red. WebGL 1 expands LUMINANCE to RGB on sampling.
-    texture.format = renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
+    texture.format = THREE.RedFormat;
     texture.needsUpdate = true;
 }
 function createNightDetail(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: import("./environment").EnvironmentUniforms, status: import("./environment").EnvironmentStatus) {

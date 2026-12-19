@@ -109,7 +109,7 @@ function createSurvey(
                         sourceAt = module.sourceAt;
                         map.update();
                     })
-                    .catch(() => {})
+                    .catch(error => { stats.lastError = String(error); })
                     .finally(() => {
                         regionsPending = undefined;
                     });
@@ -185,8 +185,10 @@ function createSurvey(
                             });
                             map.update();
                         })
-                        .catch(() => {
-                            if (request === generation) stats.pending = 0;
+                        .catch(error => {
+                            if (request !== generation || disposed) return;
+                            stats.lastError = String(error);
+                            stats.pending = 0;
                         });
                 }
             }

@@ -5,7 +5,7 @@ export {
     CustomBlending, Data3DTexture, DataTexture, DepthTexture, DoubleSide, DynamicDrawUsage,
     EqualStencilFunc, Float32BufferAttribute, FrontSide, InstancedBufferAttribute,
     InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBufferAttribute,
-    LinearFilter, LinearMipmapLinearFilter, LuminanceFormat, Material, MathUtils, Matrix3, Matrix4,
+    LinearFilter, LinearMipmapLinearFilter, Material, MathUtils, Matrix3, Matrix4,
     Mesh, NoBlending, NormalBlending, NotEqualStencilFunc, OneFactor, OrthographicCamera,
     PerspectiveCamera, PlaneGeometry, Points, Quaternion, RGBAFormat, RGBA_BPTC_Format,
     RGB_ETC2_Format, Ray, Raycaster, Triangle, RedFormat, RepeatWrapping, ReplaceStencilOp, Scene,

@@ -82,8 +82,8 @@ async function main() {
           u = e.uniforms
         return {
           id: e.status.nightPage,
-          baseWidth: u.nightMap.value.image.width,
-          pageWidth: u.nightDetailMap.value?.image.width,
+          baseWidth: (u.nightMap.value.image as {width: number}).width,
+          pageWidth: (u.nightDetailMap.value?.image as {width: number} | undefined)?.width,
         }
       })
       assert.deepEqual(first, { id: "5-2", baseWidth: 2048, pageWidth: 1024 })

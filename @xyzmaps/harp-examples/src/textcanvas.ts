@@ -252,8 +252,8 @@ export namespace TextCanvasDynamicExample {
         }
 
         boundsVertexBuffer.needsUpdate = true;
-        boundsVertexBuffer.updateRange.offset = 0;
-        boundsVertexBuffer.updateRange.count = arrayIdx;
+        boundsVertexBuffer.clearUpdateRanges();
+        boundsVertexBuffer.addUpdateRange(0, arrayIdx);
         boundsGeometry.setDrawRange(0, arrayIdx / 4);
 
         boundsObject.position.x = position.x;
@@ -331,7 +331,7 @@ export namespace TextCanvasDynamicExample {
 
     function main() {
         // Init Three.JS, enable backward compatibility with three.js <= 0.117
-        webglRenderer = new (THREE.WebGL1Renderer ?? THREE.WebGLRenderer)({
+        webglRenderer = new THREE.WebGLRenderer({
             canvas: document.getElementById("mapCanvas") as HTMLCanvasElement
         });
         webglRenderer.domElement.addEventListener("contextmenu", e => e.preventDefault());

@@ -31,11 +31,11 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         workTimer: string | number | NodeJS.Timeout | undefined,
         disposed = false,
         slopes: Uint8Array | undefined;
-    let tilePatch: import("three").DataTexture | undefined, slopePatch: Texture | undefined, fetchPatch: Texture | undefined;
+    let tilePatch: import("three").DataTexture | undefined, slopePatch: Texture | undefined, fetchPatch: import("three").DataTexture | undefined;
     const fetchWidth=waterFetchModule.SIDE;
     const fetchX=4*(SIZE+2);
     const offset = new THREE.Vector2();
-    const format = map.renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
+    const format = THREE.RedFormat;
     const fades = new Float32Array(16),
         births = new Map<number, number>();
     function fillSlopes() {
@@ -63,7 +63,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
                     for(let row=0;row<SIZE+2;row++)
                         bottom.set(slopes.subarray(row*WIDTH,row*WIDTH+fetchX),row*WIDTH);
                     slopePatch = new THREE.DataTexture(bottom, WIDTH, SIZE + 2, format);
-                    map.renderer.copyTextureToTexture(offset.set(0, WIDTH), slopePatch, texture);
+                    map.renderer.copyTextureToTexture(slopePatch, texture, null, offset.set(0, WIDTH));
                     stats.uploadBytes += slopes.length;
                 }
                 serial++;
@@ -170,27 +170,27 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         for (const i of changed) {
             const x = (i % GRID) * SIDE,
                 y = Math.floor(i / GRID) * SIDE,
-                bytes: Uint8Array | Uint8ClampedArray = tilePatch!.image.data;
+                bytes = tilePatch!.image.data as Uint8Array;
             bytes.fill(0);
             const bits = masks[i];
             if (bits) expand(bits, bytes, 0, 0, SIDE);
             for (let row = 0; row < SIDE; row++)
                 data!.set(bytes.subarray(row * SIDE, (row + 1) * SIDE), (y + row) * WIDTH + x);
             if (partial) {
-                map.renderer.copyTextureToTexture(offset.set(x, y), tilePatch!, texture!);
+                map.renderer.copyTextureToTexture(tilePatch!, texture!, null, offset.set(x, y));
                 stats.uploadBytes += bytes.length;
             }
         }
         // Both scalar fields share the scratch patch and unused space next to the waves.
         function updateField(column: number, fill: typeof import("./water-fetch").fillFetch) {
             fetchPatch??=new THREE.DataTexture(new Uint8Array(fetchWidth*fetchWidth),fetchWidth,fetchWidth,format);
-            const patch: Uint8Array = fetchPatch.image.data;
+            const patch = fetchPatch.image.data as Uint8Array;
             const metres=Math.cos(lat)*40075016.7/N*GRID/fetchWidth;
             fill(data!, WIDTH, masks, metres, patch);
             for(let row=0;row<fetchWidth;row++)
                 data!.set(patch.subarray(row*fetchWidth,(row+1)*fetchWidth),(WIDTH+row+1)*WIDTH+column);
             if(partial){
-                map.renderer.copyTextureToTexture(offset.set(column,WIDTH+1),fetchPatch,texture!);
+                map.renderer.copyTextureToTexture(fetchPatch, texture!, null, offset.set(column,WIDTH+1));
                 stats.uploadBytes+=patch.length;
             }
         }

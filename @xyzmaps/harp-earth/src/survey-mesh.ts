@@ -1,17 +1,17 @@
-import type { TileInternal } from "3d-tiles-renderer/src/base/TileInternal";
-export interface SurveyTile extends Omit<TileInternal, "children" | "refine"> {
-    refine: string; surveyRefine?: string; surveyFocusBand?: number; surveyWasDrawn?: boolean;
-    __distanceFromCamera: number; __depthFromRenderedParent: number; __lastFrameVisited: number; __error: number;
+import { type Tile, LRUCache, DownloadPriorityQueue, PriorityQueue } from "3d-tiles-renderer/core";
+export interface SurveyTile extends Tile {
+    surveyRefine?: Tile["refine"]; surveyFocusBand?: number;
+    internal: Tile["internal"] & { depthFromRenderedParent: number; hasRenderableContent: boolean; hasUnrenderableContent: boolean };
     children: SurveyTile[];
-    cached: {
+    engineData: {
         boundingVolume: { distanceToPoint(point: import("three").Vector3): number; getSphere(sphere: import("three").Sphere): void };
         scene?: import("three").Group; photoBounds?: import("three").Sphere; hasPhoto?: boolean;
-        textures: import("three").Texture[]; bytesUsed: number;
+        textures: import("three").Texture[];
     };
 }
 export interface SurveySource {id: string; title: string; credit: string; url: string; photo?: boolean; legacy?: boolean; continuous?: boolean; orthometric?: boolean}
 
-import type { Group, Matrix4 } from "three";
+import type { Matrix4 } from "three";
 import type { SurfacePages, Sky, Environment } from "./render-types";
 import { TilesRenderer } from "3d-tiles-renderer";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -19,7 +19,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { surveyErrorTarget } from "./survey-budget.ts";
 import { surveyTransform } from "./survey-region.ts";
-import { GLTFCesiumRTCExtension } from "3d-tiles-renderer/plugins";
+import { GLTFCesiumRTCExtension } from "3d-tiles-renderer/src/three/plugins/gltf/GLTFCesiumRTCExtension.js";
 import * as styles from "./survey-buildings.ts";
 import * as legacy from "./survey-legacy.ts";
 import * as lighting from "./survey-light.ts";
@@ -55,47 +55,45 @@ function geoidHeight(lat: number, lon: number) {
 
 // Directory-only levels have no geometry to replace. Visiting every sibling
 // under a nationwide empty ancestor can consume the entire cache in JSON.
-// 3d-tiles-renderer 0.3 exposes these traversal hooks at runtime only.
+// 3d-tiles-renderer 0.5 exposes these traversal hooks at runtime only.
+interface ViewError { inView: boolean; error: number; distanceFromCamera: number }
 interface Traversal {
-    preprocessNode(tile: SurveyTile, dir: string, parent: { surveyRefine?: string; } | null): void;
-    ensureChildrenArePreprocessed(tile: SurveyTile): void;
-    setTileVisible(tile: SurveyTile, visible: boolean): void;
-    setTileActive(tile: SurveyTile, active: boolean): void;
-    calculateError(tile: SurveyTile): void;
-    tileInView(tile: SurveyTile): boolean;
+    preprocessNode(tile: SurveyTile, dir: string, parent: { surveyRefine?: Tile["refine"]; } | null): void;
+    calculateTileViewError(tile: SurveyTile, target: ViewError): void;
     cameraInfo: {position: import("three").Vector3; sseDenominator: number}[];
-    activeTiles: Set<SurveyTile>;
     visibleTiles: Set<SurveyTile>;
-    frameCount: number;
     stats: { downloading: number; parsing: number };
 }
 const SurveyBase = TilesRenderer as new (url: string) => TilesRenderer & Traversal;
 export class SurveyRenderer extends SurveyBase {
     declare cameras: import("three").Camera[];
-    declare lruCache: TilesRenderer["lruCache"] & {
-        itemList: SurveyTile[]; markUsed(tile: SurveyTile): void; updateMemoryUsage(tile: SurveyTile): void;
-        cachedBytes: number; maxBytesSize: number;
-    };
+    readonly models = new Set<SurveyTile>();
     declare meanModelBytes: number;
     declare networkBytes: number;
     declare deferUntil: number;
     declare budget: ReturnType<typeof import("./survey-budget").surveyBudget>;
-    declare progressive: boolean;
     declare focus: import("three").Vector3;
     declare focusWidth: number;
     declare surveyRadius: number;
     declare surveyWake?: () => void;
-    declare branches?: Map<SurveyTile, SurveyTile[]>;
     constructor(url: string) {
         super(url);
+        // r187 experiment uses 3D Tiles 0.5, whose default queues and cache are shared.
+        const priority = this.downloadQueue.priorityCallback;
+        const eviction = this.lruCache.unloadPriorityCallback;
+        this.lruCache = new LRUCache();
+        this.lruCache.unloadPriorityCallback = eviction;
+        this.downloadQueue = new DownloadPriorityQueue();
+        this.parseQueue = new PriorityQueue();
+        this.loadSiblings = false;
+        this.addEventListener("dispose-model", ({tile}) => this.models.delete(tile as SurveyTile));
         this.meanModelBytes = 512 * 1024;
         this.networkBytes = 0;
         for (const queue of [this.downloadQueue, this.parseQueue]) {
-            const previous = queue.priorityCallback;
-            queue.priorityCallback = (a, b) => {
-                if (a.__used !== b.__used) return a.__used ? 1 : -1;
-                if (a.__inFrustum !== b.__inFrustum) return a.__inFrustum ? 1 : -1;
-                return (b.surveyFocusBand || 0) - (a.surveyFocusBand || 0) || previous(a, b);
+            queue.priorityCallback = (a: SurveyTile, b: SurveyTile) => {
+                if (a.traversal.used !== b.traversal.used) return a.traversal.used ? 1 : -1;
+                if (a.traversal.inFrustum !== b.traversal.inFrustum) return a.traversal.inFrustum ? 1 : -1;
+                return (b.surveyFocusBand || 0) - (a.surveyFocusBand || 0) || priority(a, b);
             };
         }
         const cache = this.lruCache as unknown as { unloadPriorityCallback(a: SurveyTile, b: SurveyTile): number };
@@ -103,11 +101,11 @@ export class SurveyRenderer extends SurveyBase {
         cache.unloadPriorityCallback = (a, b) => {
             // Both admission and eviction use this comparator. Favour visible,
             // nearby geometry once its directory has been discovered.
-            if (a.__inFrustum !== b.__inFrustum) return a.__inFrustum ? -1 : 1;
+            if (a.traversal.inFrustum !== b.traversal.inFrustum) return a.traversal.inFrustum ? -1 : 1;
             const score = (t: SurveyTile) =>
-                (t.__hasUnrenderableContent ? -0.5 : 0) +
-                Math.log2(1 + t.__distanceFromCamera / 160) +
-                0.12 * t.__depthFromRenderedParent +
+                (t.internal.hasUnrenderableContent ? -0.5 : 0) +
+                Math.log2(1 + t.traversal.distanceFromCamera / 160) +
+                0.12 * t.internal.depthFromRenderedParent +
                 (t.surveyFocusBand || 0);
             const delta = score(a) - score(b);
             return delta || oldest(a, b);
@@ -151,107 +149,40 @@ export class SurveyRenderer extends SurveyBase {
                     65536,
                     Math.min(3 * 1024 * 1024, 0.75 * this.meanModelBytes + 0.25 * buffer.byteLength)
                 );
-            return {
-                ok: true,
-                arrayBuffer: () => buffer,
-                json: () => JSON.parse(new TextDecoder().decode(buffer))
-            };
+            return new Response(buffer, { headers: response.headers });
         } finally {
             this.budget.release(guess);
         }
     }
-    preprocessNode(tile: SurveyTile, dir: string, parent: {surveyRefine?: string} | null = null) {
+    preprocessNode(tile: SurveyTile, dir: string, parent: {surveyRefine?: Tile["refine"]} | null = null) {
         const refine = tile.refine || parent?.surveyRefine || "REPLACE";
         super.preprocessNode(tile, dir, parent);
         tile.surveyRefine = refine;
-        tile.refine = tile.__hasRenderableContent ? refine : "ADD";
+        tile.refine = tile.internal.hasRenderableContent ? refine : "ADD";
     }
-    // Release replacement dependencies outside the current view. On an
-    // overlay the native globe is already a valid fallback on newly exposed
-    // edges. Keep the complete hierarchy for the next camera position.
-    ensureChildrenArePreprocessed(tile: SurveyTile) {
-        super.ensureChildrenArePreprocessed(tile);
-        if (
-            !this.branches ||
-            !this.cameraInfo[0] ||
-            tile.children.length < 2 ||
-            this.branches.has(tile)
-        )
-            return;
-        const children = tile.children,
-            nearby = children.filter((child) => this.tileInView(child));
-        if (nearby.length !== children.length) {
-            this.branches.set(tile, children);
-            tile.children = nearby;
-        }
-    }
-    update() {
-        this.branches = new Map<SurveyTile, SurveyTile[]>();
-        try {
-            super.update();
-        } finally {
-            for (const [tile, children] of this.branches) tile.children = children;
-            this.branches = undefined;
-        }
-        for (const tile of this.activeTiles) {
-            if (tile.__lastFrameVisited === this.frameCount && tile.__used) continue;
-            if (tile.__wasSetVisible) {
-                this.setTileVisible(tile, false);
-                tile.__wasSetVisible = false;
-            }
-            this.setTileActive(tile, false);
-            tile.__wasSetActive = false;
-            tile.__usedLastFrame = false;
-        }
-    }
-    setTileVisible(tile: SurveyTile, visible: boolean) {
-        super.setTileVisible(tile, visible);
-        if (visible && this.progressive) tile.surveyWasDrawn = true;
-    }
-    calculateError(tile: SurveyTile) {
-        super.calculateError(tile);
+    calculateTileViewError(tile: SurveyTile, target: ViewError) {
+        super.calculateTileViewError(tile, target);
+        if (target.distanceFromCamera >= this.surveyRadius) target.inView = false;
         if (this.focus) {
             // The central viewing footprint gets its first usable model before
             // a large ring of peripheral siblings. Coarse parents still follow
             // the source hierarchy within each projected-distance band.
-            const distance = tile.cached.boundingVolume.distanceToPoint(this.focus);
+            const distance = tile.engineData.boundingVolume.distanceToPoint(this.focus);
             tile.surveyFocusBand = Math.floor(Math.log2(1 + distance / this.focusWidth));
         }
-        // A coarse model already on screen is a valid replacement parent.
-        // Keep traversing toward the native error target, while allowing the
-        // ready parent to stay visible until its own children can cover it.
-        if (this.progressive && tile.surveyWasDrawn && tile.cached.scene) {
-            tile.__error = Math.min(tile.__error, (Number(this.errorTarget) + 1) * Number(this.errorThreshold));
-        }
-    }
-    tileInView(tile: SurveyTile) {
-        return (
-            super.tileInView(tile) &&
-            tile.cached.boundingVolume.distanceToPoint(this.cameraInfo[0].position) <
-                this.surveyRadius
-        );
     }
 }
-function materialBytes(scene: Group, maxSide: number) {
-    const seen = new Set<ArrayBufferLike | import("three").Texture>();
-    let bytes = 0;
+function resizeTextures(scene: import("three").Object3D, maxSide: number) {
+    const seen = new Set<import("three").Texture>();
     scene.traverse(object => {
-            const obj = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
+        const obj = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
         if (!obj.isMesh) return;
-        for (const attr of Object.values(obj.geometry.attributes as Record<string, import("three").BufferAttribute | import("three").InterleavedBufferAttribute>).concat(
-            obj.geometry.index || []
-        )) {
-            const buffer = (("isInterleavedBufferAttribute" in attr ? attr.data : attr).array as ArrayLike<number> & ArrayBufferView).buffer;
-            if (buffer && !seen.has(buffer)) {
-                bytes += buffer.byteLength;
-                seen.add(buffer);
-            }
-        }
         for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
             const tex = mat.map;
             if (!tex || seen.has(tex)) continue;
             seen.add(tex);
-            const image: ImageBitmap | HTMLCanvasElement = tex.image;
+            const image = tex.image;
+            if (!(image instanceof ImageBitmap || image instanceof HTMLCanvasElement)) continue;
             if (Math.max(image.width, image.height) > maxSide) {
                 const scale = maxSide / Math.max(image.width, image.height),
                     canvas = document.createElement("canvas");
@@ -265,12 +196,8 @@ function materialBytes(scene: Group, maxSide: number) {
                     if ("close" in image) image.close();
                 }
             }
-            bytes += Math.ceil(
-                tex.image.width * tex.image.height * 4 * (tex.generateMipmaps ? 4 / 3 : 1)
-            );
         }
     });
-    return bytes;
 }
 export function createSurveyMesh(
     THREE: typeof import("../three"),
@@ -285,18 +212,15 @@ export function createSurveyMesh(
 ) {
     const sun = sky.uniforms.sunDirection;
     const tiles = new SurveyRenderer(new URL(source.url, location.href).href);
-    const cache = tiles.lruCache as typeof tiles.lruCache & {
-        minBytesSize: number; maxBytesSize: number; cachedBytes: number;
-    };
+    const cache = tiles.lruCache;
     tiles.budget = budget;
-    tiles.progressive = !!source.continuous;
     tiles.focus = new THREE.Vector3();
-    const fallbackMeshes = tiles.progressive ? fallback.photoFallback(THREE, tiles) : undefined;
+    const fallbackMeshes = source.continuous ? fallback.photoFallback(THREE, tiles) : undefined;
     tiles.surveyRadius = small ? 2600 : 4200;
     const fineError = small ? 13 : 8;
     tiles.errorTarget = source.continuous ? 50 : fineError;
-    tiles.errorThreshold = 2.5;
-    tiles.downloadQueue.maxJobs = small ? 2 : 3;
+    tiles.loadAncestors = !!source.continuous;
+    tiles.downloadQueue.maxJobsPerOrigin = small ? 2 : 3;
     tiles.parseQueue.maxJobs = 1;
     tiles.lruCache.minSize = small ? 55 : 85;
     tiles.lruCache.maxSize = small ? 220 : 420;
@@ -324,7 +248,7 @@ export function createSurveyMesh(
             }
         };
     }
-    loader.register(() => new GLTFCesiumRTCExtension() as import("three/examples/jsm/loaders/GLTFLoader").GLTFLoaderPlugin);
+    loader.register(() => new GLTFCesiumRTCExtension() as import("three/examples/jsm/loaders/GLTFLoader.js").GLTFLoaderPlugin);
     tiles.manager.addHandler(/\.gltf$/i, loader);
     const camera = new THREE.PerspectiveCamera(),
         resolution = new THREE.Vector2();
@@ -349,12 +273,12 @@ export function createSurveyMesh(
         if (!disposed) map.update();
     }
     tiles.surveyWake = wake;
-    for (const event of ["load-content", "load-model", "tile-visibility-change", "tiles-load-end"])
+    for (const event of ["needs-update", "load-model", "tile-visibility-change", "tiles-load-end"])
         tiles.addEventListener(event, wake);
     tiles.addEventListener("load-model", event => {
-        const { scene, tile } = event as {scene: import("three").Group; tile: SurveyTile};
-        tile.cached.boundingVolume.getSphere(sphere);
-        if (photos) tile.cached.photoBounds = sphere.clone();
+        const scene = event.scene, tile = event.tile as SurveyTile;
+        tile.engineData.boundingVolume.getSphere(sphere);
+        if (photos) tile.engineData.photoBounds = sphere.clone();
         const info = tiles.cameraInfo[0];
         const distance = sphere.center.distanceTo(info.position);
         const pixels = (2 * sphere.radius) / (Math.max(10, distance) * info.sseDenominator);
@@ -362,7 +286,8 @@ export function createSurveyMesh(
             small ? 384 : 512,
             Math.max(64, 2 ** Math.ceil(Math.log2(Math.max(1, pixels))))
         );
-        tile.cached.bytesUsed = materialBytes(scene, side);
+        resizeTextures(scene, side);
+        tiles.models.add(tile);
         const roofStyle = source.continuous
             ? undefined
             : styles.surveyRoofStyle(
@@ -397,14 +322,12 @@ export function createSurveyMesh(
                 m.stencilFunc = THREE.AlwaysStencilFunc;
                 m.onBeforeCompile = (shader: { fragmentShader: string; }) => {
                     shader.fragmentShader = shader.fragmentShader.replace(
-                        "#include <output_fragment>",
-                        "outgoingLight=surveyLight(diffuseColor.rgb,-1.);\n#include <output_fragment>"
+                        "#include <opaque_fragment>",
+                        "outgoingLight=surveyLight(diffuseColor.rgb,-1.);\n#include <opaque_fragment>"
                     );
                 };
                 if (roofStyle) {
                     m.onBeforeCompile = roofStyle.attach;
-                    const extended = m as typeof m & {extensions?: {derivatives: boolean}};
-                    extended.extensions = { ...extended.extensions, derivatives: true };
                 }
                 const applyStyle = m.onBeforeCompile;
                 m.onBeforeCompile = (shader, renderer) => {
@@ -415,17 +338,17 @@ export function createSurveyMesh(
                     shader.fragmentShader =
                         "uniform float surveyVisibility,surveyClip;\n" +
                         shader.fragmentShader.replace(
-                            "#include <output_fragment>",
+                            "#include <opaque_fragment>",
                             `
                         float weight=surveyVisibility*(1.-smoothstep(.72*surveyClip,surveyClip,length(surveyRelative)*1000.));
                         if(weight<1. && fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>weight)discard;
-                        #include <output_fragment>
+                        #include <opaque_fragment>
                     `
                         );
                 };
                 m.customProgramCacheKey = () => source.id;
                 if (source.photo && m.map) {
-                    tile.cached.hasPhoto = true;
+                    tile.engineData.hasPhoto = true;
                     m.transparent = false;
                     m.opacity = 1;
                 }
@@ -519,7 +442,7 @@ export function createSurveyMesh(
             map.projection.projectPoint(map.target, tiles.focus).applyMatrix4(inverse);
             tiles.focusWidth = Math.max(50, map.targetDistance * 0.33);
             tiles.group.matrix.makeTranslation(-eye.x, -eye.y, -eye.z);
-            tiles.group.matrixWorld.copy(tiles.group.matrix);
+            tiles.group.updateMatrixWorld(true);
             const setDrawTransform = () => {
                 tiles.group.matrix.copy(transform);
                 const el = tiles.group.matrix.elements,

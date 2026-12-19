@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 /*
  * Copyright (C) 2023-     XYZ maps contributors
  * Copyright (C) 2019-2021 HERE Europe B.V.
@@ -80,7 +81,7 @@ export class SkyGradientTexture {
         this.m_faceCount = this.m_projectionType === ProjectionType.Planar ? 1.0 : 6.0;
         this.m_faces = [];
         for (let i = 0; i < this.m_faceCount; ++i) {
-            const data = new Uint8Array(3 * this.m_width * this.m_height);
+            const data = new Uint8Array(4 * this.m_width * this.m_height);
             this.fillTextureData(data, i, topColor, bottomColor, groundColor, sky.monomialPower);
 
             const texture = new DataTexture(data, this.m_width, this.m_height, RGBAFormat);
@@ -147,7 +148,7 @@ export class SkyGradientTexture {
     updateTexture(sky: GradientSky) {
         for (let i = 0; i < this.m_faceCount; ++i) {
             this.fillTextureData(
-                this.m_faces[i].image.data,
+                this.m_faces[i].image.data as Uint8Array,
                 i,
                 new Color(sky.topColor),
                 new Color(sky.bottomColor),
@@ -212,9 +213,10 @@ export class SkyGradientTexture {
                     }
                 }
 
-                data[i * this.m_width * 3 + j * 3] = color.r;
-                data[i * this.m_width * 3 + j * 3 + 1] = color.g;
-                data[i * this.m_width * 3 + j * 3 + 2] = color.b;
+                data[i * this.m_width * 4 + j * 4] = color.r;
+                data[i * this.m_width * 4 + j * 4 + 1] = color.g;
+                data[i * this.m_width * 4 + j * 4 + 2] = color.b;
+                data[i * this.m_width * 4 + j * 4 + 3] = 255;
             }
         }
     }

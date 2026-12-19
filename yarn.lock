@@ -5,23 +5,37 @@ __metadata:
   version: 8
   cacheKey: 10c0
 
-"3d-tiles-renderer@npm:0.3.43":
-  version: 0.3.43
-  resolution: "3d-tiles-renderer@npm:0.3.43"
+"3d-tiles-renderer@npm:0.5.5":
+  version: 0.5.5
+  resolution: "3d-tiles-renderer@npm:0.5.5"
   dependencies:
-    "@react-three/fiber": "npm:^8.17.9"
-    react: "npm:^18.3.1"
-    react-dom: "npm:^18.3.1"
+    "@mapbox/vector-tile": "npm:^2.0.5"
+    pbf: "npm:^4.0.2"
+    pmtiles: "npm:^4.5.0"
   peerDependencies:
-    three: ">=0.123.0"
-  dependenciesMeta:
+    "@babylonjs/core": ">=8.0.0"
+    "@babylonjs/loaders": ">=8.0.0"
+    "@react-three/fiber": ^8.17.9 || ^9.0.0
+    playcanvas: ">=2.23.0"
+    react: ^18.3.1 || ^19.0.0
+    react-dom: ^18.3.1 || ^19.0.0
+    three: ">=0.167.0"
+  peerDependenciesMeta:
+    "@babylonjs/core":
+      optional: true
+    "@babylonjs/loaders":
+      optional: true
     "@react-three/fiber":
+      optional: true
+    playcanvas:
       optional: true
     react:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/a49972c8a0af74f8b4c60f866a2006063c49081a8a4e23bb27390630cf10281bbd0a7ebd4b26438e7fda47a45c4c1420b696f1a9288a65f320da8b3b122a6c02
+    three:
+      optional: true
+  checksum: 10c0/efeb2a9673a9f49e2c171449beffd6d808ee16ed1350a174d2d3be4189071f434d664dc5957c250d859f2a539e1bda3233e59eb38c8934bbabeed3a8d8e16124
   languageName: node
   linkType: hard
 
@@ -43,19 +57,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/runtime@npm:^7.17.8":
-  version: 7.29.14
-  resolution: "@babel/runtime@npm:7.29.14"
-  checksum: 10c0/dd809ac74c2154a549c9a9fbe73a3da84927c987d1291a1f1618f9263fa372a0de0d575c2616b3b420586a9974114c81ee47953c5d25074da66b58bf9d33d870
-  languageName: node
-  linkType: hard
-
 "@cspotcode/source-map-support@npm:^0.8.0":
   version: 0.8.1
   resolution: "@cspotcode/source-map-support@npm:0.8.1"
   dependencies:
     "@jridgewell/trace-mapping": "npm:0.3.9"
   checksum: 10c0/05c5368c13b662ee4c122c7bfbe5dc0b613416672a829f3e78bc49a357a197e0218d6e74e7c66cfcd04e15a179acab080bd3c69658c9fbefd0e1ccd950a07fc6
+  languageName: node
+  linkType: hard
+
+"@dimforge/rapier3d-compat@npm:~0.12.0":
+  version: 0.12.0
+  resolution: "@dimforge/rapier3d-compat@npm:0.12.0"
+  checksum: 10c0/c66c24f90649c0fc870679c12e7fec1a111080d44450169b57561f957d7b6b284ad8a3ceeba95533e213176ea171351acebd3dd43885fafb33f18bfbd9d507db
   languageName: node
   linkType: hard
 
@@ -311,6 +325,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@mapbox/vector-tile@npm:^2.0.5":
+  version: 2.0.5
+  resolution: "@mapbox/vector-tile@npm:2.0.5"
+  dependencies:
+    "@mapbox/point-geometry": "npm:~1.1.0"
+    "@types/geojson": "npm:^7946.0.16"
+    pbf: "npm:^4.0.2"
+  checksum: 10c0/e8e856551c37e0e13ae73ed96c7b4547e9dbf4aa4ba757d5d9027a6b702e7b0b732f30b2af163818f092d52a799299e0fefa040997ce84fd35e08b35e7794a05
+  languageName: node
+  linkType: hard
+
 "@microsoft/api-extractor-model@npm:7.30.6":
   version: 7.30.6
   resolution: "@microsoft/api-extractor-model@npm:7.30.6"
@@ -490,47 +515,6 @@ __metadata:
   version: 1.1.0
   resolution: "@protobufjs/utf8@npm:1.1.0"
   checksum: 10c0/a3fe31fe3fa29aa3349e2e04ee13dc170cc6af7c23d92ad49e3eeaf79b9766264544d3da824dba93b7855bd6a2982fb40032ef40693da98a136d835752beb487
-  languageName: node
-  linkType: hard
-
-"@react-three/fiber@npm:^8.17.9":
-  version: 8.18.0
-  resolution: "@react-three/fiber@npm:8.18.0"
-  dependencies:
-    "@babel/runtime": "npm:^7.17.8"
-    "@types/react-reconciler": "npm:^0.26.7"
-    "@types/webxr": "npm:*"
-    base64-js: "npm:^1.5.1"
-    buffer: "npm:^6.0.3"
-    its-fine: "npm:^1.0.6"
-    react-reconciler: "npm:^0.27.0"
-    react-use-measure: "npm:^2.1.7"
-    scheduler: "npm:^0.21.0"
-    suspend-react: "npm:^0.1.3"
-    zustand: "npm:^3.7.1"
-  peerDependencies:
-    expo: ">=43.0"
-    expo-asset: ">=8.4"
-    expo-file-system: ">=11.0"
-    expo-gl: ">=11.0"
-    react: ">=18 <19"
-    react-dom: ">=18 <19"
-    react-native: ">=0.64"
-    three: ">=0.133"
-  peerDependenciesMeta:
-    expo:
-      optional: true
-    expo-asset:
-      optional: true
-    expo-file-system:
-      optional: true
-    expo-gl:
-      optional: true
-    react-dom:
-      optional: true
-    react-native:
-      optional: true
-  checksum: 10c0/3203a8a36a47824755759813e1e5db7f2ab5de15891645d29eb352d599950141e8e8d24a1baf26670191d03a4e751d8941ab4d57f6fd697d94e030d0f17e1a40
   languageName: node
   linkType: hard
 
@@ -2084,6 +2068,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tweenjs/tween.js@npm:~23.1.3":
+  version: 23.1.3
+  resolution: "@tweenjs/tween.js@npm:23.1.3"
+  checksum: 10c0/811b30f5f0e7409fb41833401c501c2d6f600eb5f43039dd9067a7f70aff6dad5f5ce1233848e13f0b33a269a160d9c133f344d986cbff4f1f6b72ddecd06c89
+  languageName: node
+  linkType: hard
+
 "@types/argparse@npm:1.0.38":
   version: 1.0.38
   resolution: "@types/argparse@npm:1.0.38"
@@ -2463,33 +2454,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react-reconciler@npm:^0.26.7":
-  version: 0.26.7
-  resolution: "@types/react-reconciler@npm:0.26.7"
-  dependencies:
-    "@types/react": "npm:*"
-  checksum: 10c0/ed01a9cdc81db41f244552a16a7b168acb32f2f11f7529b020a9a65fae77a12c5f51bbf62e147955c453a41582a5eceae5bedebbc022e9d99a2714d3cb68df21
-  languageName: node
-  linkType: hard
-
-"@types/react-reconciler@npm:^0.28.0":
-  version: 0.28.9
-  resolution: "@types/react-reconciler@npm:0.28.9"
-  peerDependencies:
-    "@types/react": "*"
-  checksum: 10c0/9fe71fa856aab2cd4742fe0416bdd4f5c82ecc05ef6451ee7fcb65a5efdf5fa588f5820fbe2a665b15371b0da3bfc4097f28bb6d450b9a834af2d0fc00f403bd
-  languageName: node
-  linkType: hard
-
-"@types/react@npm:*":
-  version: 19.3.0
-  resolution: "@types/react@npm:19.3.0"
-  dependencies:
-    csstype: "npm:^3.2.2"
-  checksum: 10c0/fbcabf303f935ca9f36ed2dcf81751cf84744098c5a683c8a62a0fa7edd31714b48d5c46b12fd0014f7f2dfe4d9ec6de428a850748eec719a70294e51029551b
-  languageName: node
-  linkType: hard
-
 "@types/retry@npm:0.12.0":
   version: 0.12.0
   resolution: "@types/retry@npm:0.12.0"
@@ -2568,19 +2532,24 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/stats.js@npm:^0.17.0":
+"@types/stats.js@npm:*, @types/stats.js@npm:^0.17.0":
   version: 0.17.4
   resolution: "@types/stats.js@npm:0.17.4"
   checksum: 10c0/4fe0429998519f0476f03a25b4900b4d4a1474606478657271e40a884f7936ba902ea564b1c95cfd33a8e84af46cef6e1e98bb23e86fd3b6676cd5b974987151
   languageName: node
   linkType: hard
 
-"@types/three@npm:^0.149.0":
-  version: 0.149.0
-  resolution: "@types/three@npm:0.149.0"
+"@types/three@npm:0.187.0":
+  version: 0.187.0
+  resolution: "@types/three@npm:0.187.0"
   dependencies:
-    "@types/webxr": "npm:*"
-  checksum: 10c0/87669460e6cc60f2e969cdcd120889db8e05dcc4d614f6aeb38c5a2fc37314771b87d9140f76b9ce3853bbd8d17fdaf61fe743502653b5f6052dd518b62549a2
+    "@dimforge/rapier3d-compat": "npm:~0.12.0"
+    "@tweenjs/tween.js": "npm:~23.1.3"
+    "@types/stats.js": "npm:*"
+    "@types/webxr": "npm:>=0.5.17"
+    fflate: "npm:~0.8.3"
+    meshoptimizer: "npm:~1.1.1"
+  checksum: 10c0/463cdd54a970720acd28e5851ca333d2c268bd97a99117e09fd4865f4a4c8cca5b1f7e28b919b39643aaf1416907bb0498b54a8e82cb69954d95f78559ff75ce
   languageName: node
   linkType: hard
 
@@ -2598,10 +2567,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/webxr@npm:*":
-  version: 0.5.22
-  resolution: "@types/webxr@npm:0.5.22"
-  checksum: 10c0/dd015cadd71b2cdd3b7bab18152e579d33ff66652b2eab26f371f3583ca607e9a1f1bd5af5e2f7ff861a50aa352f44b3be40f26b64561e365d1fec254c7dfdcd
+"@types/webxr@npm:>=0.5.17":
+  version: 0.5.24
+  resolution: "@types/webxr@npm:0.5.24"
+  checksum: 10c0/ff59ffd390d06ca3f89ab2531d583ac10bc5e2ab82e5a01ecc40fbc365224a3375e7caa5b14649cf6141db21fb024940da7ad2bd8faa3cd497a6665257cb53b5
   languageName: node
   linkType: hard
 
@@ -3367,7 +3336,7 @@ __metadata:
   resolution: "@xyzmaps/harp-datasource-protocol@workspace:@xyzmaps/harp-datasource-protocol"
   dependencies:
     "@types/offscreencanvas": "npm:^2019.6.4"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-geometry": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-test-utils": "npm:^2.0.0"
@@ -3375,11 +3344,11 @@ __metadata:
     cross-env: "npm:^7.0.2"
     csscolorparser: "npm:^1.0.3"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
     typescript-json-schema: "npm:^0.58.1"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3390,7 +3359,7 @@ __metadata:
     "@types/chai": "npm:^4.3.5"
     "@types/mocha": "npm:^10.0.1"
     "@types/node": "npm:^20.3.3"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-lrucache": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
@@ -3401,7 +3370,7 @@ __metadata:
     source-map-support: "npm:^0.5.21"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3409,10 +3378,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-earth@workspace:@xyzmaps/harp-earth"
   dependencies:
-    3d-tiles-renderer: "npm:0.3.43"
+    3d-tiles-renderer: "npm:0.5.5"
     "@mapbox/vector-tile": "npm:2.0.4"
     "@types/emscripten": "npm:1.41.6"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
@@ -3423,9 +3392,9 @@ __metadata:
     lerc: "npm:4.3.2"
     pbf: "npm:4.0.1"
     pmtiles: "npm:4.5.0"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3433,13 +3402,13 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@xyzmaps/harp-examples@workspace:@xyzmaps/harp-examples"
   dependencies:
-    3d-tiles-renderer: "npm:0.3.43"
+    3d-tiles-renderer: "npm:0.5.5"
     "@mapbox/martini": "npm:0.2.0"
     "@mapbox/vector-tile": "npm:2.0.4"
     "@turf/turf": "npm:^6.5.0"
     "@types/dat.gui": "npm:^0.7.1"
     "@types/long": "npm:^4.0.1"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@types/upng-js": "npm:^2.0.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-debug-datasource": "npm:^2.0.0"
@@ -3473,7 +3442,7 @@ __metadata:
     stats.js: "npm:^0.17.0"
     style-loader: "npm:^2.0.0"
     suncalc: "npm:^1.8.0"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     ts-loader: "npm:^9.4.4"
     typescript: "npm:^5.8.3"
     webpack: "npm:5.65.0"
@@ -3490,7 +3459,7 @@ __metadata:
     "@types/chai": "npm:^4.2.14"
     "@types/mocha": "npm:^10.0.1"
     "@types/node": "npm:^14.0.5"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
@@ -3503,7 +3472,7 @@ __metadata:
     source-map-support: "npm:^0.5.19"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3540,7 +3509,7 @@ __metadata:
     "@types/chai": "npm:^4.2.14"
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-test-utils": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
     "@xyzmaps/harp-vectortile-datasource": "npm:^2.0.0"
@@ -3549,7 +3518,7 @@ __metadata:
     mocha: "npm:^8.2.1"
     sinon: "npm:^9.2.2"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   languageName: unknown
   linkType: soft
@@ -3563,7 +3532,7 @@ __metadata:
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
     "@types/sinon": "npm:^9.0.10"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
     chai: "npm:^4.0.2"
@@ -3572,10 +3541,10 @@ __metadata:
     mocha: "npm:^8.2.1"
     sinon: "npm:^9.2.2"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3586,16 +3555,16 @@ __metadata:
     "@types/chai": "npm:^4.3.5"
     "@types/mocha": "npm:^10.0.1"
     "@types/sinon": "npm:^10.0.15"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     chai: "npm:^4.3.7"
     cross-env: "npm:^7.0.3"
     mocha: "npm:^10.2.0"
     sinon: "npm:^15.2.0"
     source-map-support: "npm:^0.5.21"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3605,7 +3574,7 @@ __metadata:
   dependencies:
     "@types/chai": "npm:^4.2.14"
     "@types/mocha": "npm:^8.2.0"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-materials": "npm:^2.0.0"
     "@xyzmaps/harp-test-utils": "npm:^2.0.0"
@@ -3614,10 +3583,10 @@ __metadata:
     cross-env: "npm:^7.0.2"
     mocha: "npm:^8.2.1"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3646,7 +3615,7 @@ __metadata:
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
     "@types/sinon": "npm:^9.0.10"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
     "@xyzmaps/harp-mapview": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
@@ -3655,10 +3624,10 @@ __metadata:
     mocha: "npm:^8.2.1"
     sinon: "npm:^9.2.2"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3715,7 +3684,7 @@ __metadata:
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
     "@types/sinon": "npm:^9.0.10"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-fetch": "npm:^2.0.0"
     "@xyzmaps/harp-geometry": "npm:^2.0.0"
@@ -3735,10 +3704,10 @@ __metadata:
     rbush: "npm:^3.0.1"
     sinon: "npm:^9.2.2"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3748,17 +3717,17 @@ __metadata:
   dependencies:
     "@types/chai": "npm:^4.2.14"
     "@types/mocha": "npm:^8.2.0"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
     chai: "npm:^4.0.2"
     cross-env: "npm:^7.0.2"
     mocha: "npm:^8.2.1"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3772,7 +3741,7 @@ __metadata:
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
     "@types/sinon": "npm:^9.0.10"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-fetch": "npm:^2.0.0"
     "@xyzmaps/harp-test-utils": "npm:^2.0.0"
     "@xyzmaps/harp-vectortile-datasource": "npm:^2.0.0"
@@ -3784,7 +3753,7 @@ __metadata:
     source-map-support: "npm:^0.5.19"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3798,7 +3767,7 @@ __metadata:
     "@xyzmaps/harp-terrain-datasource": "workspace:^"
     dat.gui: "npm:^0.7.7"
     dotenv: "npm:^8.2.0"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     webpack: "npm:^5.88.1"
     webpack-cli: "npm:^5.1.4"
     webpack-dev-server: "npm:^4.15.1"
@@ -3810,7 +3779,7 @@ __metadata:
   resolution: "@xyzmaps/harp-terrain-datasource@workspace:@xyzmaps/harp-terrain-datasource"
   dependencies:
     "@mapbox/martini": "npm:0.2.0"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@types/upng-js": "npm:^2.0.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
@@ -3819,10 +3788,10 @@ __metadata:
     "@xyzmaps/quantized-mesh-decoder": "workspace:^"
     gh-pages: "npm:^3.0.0"
     standard: "npm:^14.3.4"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     upng-js: "npm:^2.1.0"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3837,7 +3806,7 @@ __metadata:
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
     "@types/serve-static": "npm:^1.13.4"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@types/ua-parser-js": "npm:^0.7.32"
     "@types/xml2js": "npm:^0.4.5"
     "@xyzmaps/harp-fetch": "npm:^2.0.0"
@@ -3854,7 +3823,7 @@ __metadata:
     serve-static: "npm:^1.13.2"
     sinon: "npm:^9.2.2"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typescript: "npm:^5.8.3"
     ua-parser-js: "npm:^0.7.21"
     xml2js: "npm:^0.4.23"
@@ -3868,7 +3837,7 @@ __metadata:
     "@types/chai": "npm:^4.2.14"
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-lrucache": "npm:^2.0.0"
     "@xyzmaps/harp-test-utils": "npm:^2.0.0"
     "@xyzmaps/harp-utils": "npm:^2.0.0"
@@ -3877,11 +3846,11 @@ __metadata:
     mocha: "npm:^8.2.1"
     sinon: "npm:^9.2.2"
     source-map-support: "npm:^0.5.19"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     ts-node: "npm:^9.1.1"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -3945,7 +3914,7 @@ __metadata:
     "@types/mocha": "npm:^8.2.0"
     "@types/node": "npm:^14.0.5"
     "@types/sinon": "npm:^9.0.10"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-fetch": "npm:^2.0.0"
     "@xyzmaps/harp-geometry": "npm:^2.0.0"
@@ -3970,7 +3939,7 @@ __metadata:
     source-map-support: "npm:^0.5.19"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -4003,7 +3972,7 @@ __metadata:
     html-inline-css-webpack-plugin: "npm:^1.11.1"
     mini-css-extract-plugin: "npm:^2.7.6"
     script-ext-html-webpack-plugin: "npm:^2.1.5"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     ts-loader: "npm:^9.4.4"
     typescript: "npm:^5.8.3"
     webpack: "npm:^5.88.1"
@@ -4018,7 +3987,7 @@ __metadata:
   dependencies:
     "@types/chai": "npm:^4.2.14"
     "@types/mocha": "npm:^8.2.0"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-geometry": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
@@ -4032,7 +4001,7 @@ __metadata:
     source-map-support: "npm:^0.5.19"
     typescript: "npm:^5.8.3"
   peerDependencies:
-    three: ^0.149.0
+    three: 0.187.0
   languageName: unknown
   linkType: soft
 
@@ -4041,7 +4010,7 @@ __metadata:
   resolution: "@xyzmaps/harp.gl@workspace:@xyzmaps/harp.gl"
   dependencies:
     "@microsoft/api-extractor": "npm:^7.36.0"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-debug-datasource": "npm:^2.0.0"
     "@xyzmaps/harp-features-datasource": "npm:^2.0.0"
@@ -4059,7 +4028,7 @@ __metadata:
     "@xyzmaps/harp-utils": "npm:^2.0.0"
     "@xyzmaps/harp-vectortile-datasource": "npm:^2.0.0"
     "@xyzmaps/harp-webtile-datasource": "npm:^2.0.0"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     ts-loader: "npm:^9.4.4"
     typescript: "npm:^5.8.3"
     webpack: "npm:^5.88.1"
@@ -4869,7 +4838,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"base64-js@npm:^1.0.2, base64-js@npm:^1.3.1, base64-js@npm:^1.5.1":
+"base64-js@npm:^1.0.2, base64-js@npm:^1.3.1":
   version: 1.5.1
   resolution: "base64-js@npm:1.5.1"
   checksum: 10c0/f23823513b63173a001030fae4f2dabe283b99a9d324ade3ad3d148e218134676f1ee8568c877cd79ec1c53158dcf2d2ba527a97c606618928ba99dd930102bf
@@ -5259,16 +5228,6 @@ __metadata:
     base64-js: "npm:^1.3.1"
     ieee754: "npm:^1.1.13"
   checksum: 10c0/27cac81cff434ed2876058d72e7c4789d11ff1120ef32c9de48f59eab58179b66710c488987d295ae89a228f835fc66d088652dffeb8e3ba8659f80eb091d55e
-  languageName: node
-  linkType: hard
-
-"buffer@npm:^6.0.3":
-  version: 6.0.3
-  resolution: "buffer@npm:6.0.3"
-  dependencies:
-    base64-js: "npm:^1.3.1"
-    ieee754: "npm:^1.2.1"
-  checksum: 10c0/2a905fbbcde73cc5d8bd18d1caa23715d5f83a5935867c2329f0ac06104204ba7947be098fe1317fbd8830e26090ff8e764f08cd14fefc977bb248c3487bcbd0
   languageName: node
   linkType: hard
 
@@ -6369,13 +6328,6 @@ __metadata:
   bin:
     cssesc: bin/cssesc
   checksum: 10c0/6bcfd898662671be15ae7827120472c5667afb3d7429f1f917737f3bf84c4176003228131b643ae74543f17a394446247df090c597bb9a728cce298606ed0aa7
-  languageName: node
-  linkType: hard
-
-"csstype@npm:^3.2.2":
-  version: 3.2.4
-  resolution: "csstype@npm:3.2.4"
-  checksum: 10c0/29568f520e1e47b2e6e88e2cffe3b5369f08c1245c73e69595623cafb38816bd353387e0d665ce4330cfe2c9244f2a4671abe761cbd0b535bc27fab12b6b8a25
   languageName: node
   linkType: hard
 
@@ -8391,6 +8343,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fflate@npm:~0.8.3":
+  version: 0.8.4
+  resolution: "fflate@npm:0.8.4"
+  checksum: 10c0/3153e13bf21afc3456eead0e895d12d964bfd89e36e67e2be1fb4197835b0618ef4f606049b4b712cc88aaada1175806d9821d7853adfc9cc8e7bc5e6a24e815
+  languageName: node
+  linkType: hard
+
 "figgy-pudding@npm:^3.5.1":
   version: 3.5.2
   resolution: "figgy-pudding@npm:3.5.2"
@@ -9422,7 +9381,7 @@ __metadata:
     "@types/semver": "npm:^7.5.0"
     "@types/serve-static": "npm:^1.15.2"
     "@types/stats.js": "npm:^0.17.0"
-    "@types/three": "npm:^0.149.0"
+    "@types/three": "npm:0.187.0"
     "@typescript-eslint/eslint-plugin": "npm:^8.76.0"
     "@typescript-eslint/parser": "npm:^8.76.0"
     "@webgpu/types": "npm:^0.1.74"
@@ -9438,7 +9397,7 @@ __metadata:
     prettier: "npm:^3.5.3"
     semver: "npm:^7.3.2"
     sharp: "npm:0.32.6"
-    three: "npm:^0.149.0"
+    three: "npm:0.187.0"
     typedoc: "npm:^0.24.8"
     typescript: "npm:^5.8.3"
     webpack: "npm:^5.88.1"
@@ -9906,7 +9865,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ieee754@npm:^1.1.13, ieee754@npm:^1.1.4, ieee754@npm:^1.2.1":
+"ieee754@npm:^1.1.13, ieee754@npm:^1.1.4":
   version: 1.2.1
   resolution: "ieee754@npm:1.2.1"
   checksum: 10c0/b0782ef5e0935b9f12883a2e2aa37baa75da6e66ce6515c168697b42160807d9330de9a32ec1ed73149aea02e0d822e572bca6f1e22bdcbd2149e13b050b17bb
@@ -10705,17 +10664,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"its-fine@npm:^1.0.6":
-  version: 1.2.5
-  resolution: "its-fine@npm:1.2.5"
-  dependencies:
-    "@types/react-reconciler": "npm:^0.28.0"
-  peerDependencies:
-    react: ">=18.0"
-  checksum: 10c0/5618955ac7ae0d7788580186f91ac9989301ead2c87250883258cd7ee32f9a4e08574728506d1deb90477090d7a688ba19571126aae9fb25661e90057dd772df
-  languageName: node
-  linkType: hard
-
 "jackspeak@npm:^3.1.2":
   version: 3.4.3
   resolution: "jackspeak@npm:3.4.3"
@@ -11392,7 +11340,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"loose-envify@npm:^1.1.0, loose-envify@npm:^1.4.0":
+"loose-envify@npm:^1.4.0":
   version: 1.4.0
   resolution: "loose-envify@npm:1.4.0"
   dependencies:
@@ -11605,6 +11553,13 @@ __metadata:
   version: 1.4.1
   resolution: "merge2@npm:1.4.1"
   checksum: 10c0/254a8a4605b58f450308fc474c82ac9a094848081bf4c06778200207820e5193726dc563a0d2c16468810516a5c97d9d3ea0ca6585d23c58ccfff2403e8dbbeb
+  languageName: node
+  linkType: hard
+
+"meshoptimizer@npm:~1.1.1":
+  version: 1.1.1
+  resolution: "meshoptimizer@npm:1.1.1"
+  checksum: 10c0/aacd816cbe206e49f16c88ed8b13deafec40cdb8b844080b6d614b4d945dfc7242d5dccfbc1269375a5d4dce2f354261c107d3ce6e564961bd9a220e4616dafb
   languageName: node
   linkType: hard
 
@@ -13256,7 +13211,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pbf@npm:^4.0.1":
+"pbf@npm:^4.0.1, pbf@npm:^4.0.2":
   version: 4.0.2
   resolution: "pbf@npm:4.0.2"
   dependencies:
@@ -13480,7 +13435,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pmtiles@npm:4.5.0":
+"pmtiles@npm:4.5.0, pmtiles@npm:^4.5.0":
   version: 4.5.0
   resolution: "pmtiles@npm:4.5.0"
   dependencies:
@@ -14010,56 +13965,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-dom@npm:^18.3.1":
-  version: 18.3.1
-  resolution: "react-dom@npm:18.3.1"
-  dependencies:
-    loose-envify: "npm:^1.1.0"
-    scheduler: "npm:^0.23.2"
-  peerDependencies:
-    react: ^18.3.1
-  checksum: 10c0/a752496c1941f958f2e8ac56239172296fcddce1365ce45222d04a1947e0cc5547df3e8447f855a81d6d39f008d7c32eab43db3712077f09e3f67c4874973e85
-  languageName: node
-  linkType: hard
-
 "react-is@npm:^16.13.1":
   version: 16.13.1
   resolution: "react-is@npm:16.13.1"
   checksum: 10c0/33977da7a5f1a287936a0c85639fec6ca74f4f15ef1e59a6bc20338fc73dc69555381e211f7a3529b8150a1f71e4225525b41b60b52965bda53ce7d47377ada1
-  languageName: node
-  linkType: hard
-
-"react-reconciler@npm:^0.27.0":
-  version: 0.27.0
-  resolution: "react-reconciler@npm:0.27.0"
-  dependencies:
-    loose-envify: "npm:^1.1.0"
-    scheduler: "npm:^0.21.0"
-  peerDependencies:
-    react: ^18.0.0
-  checksum: 10c0/55daff215ff9544dc5b2ba6ecda20520df0f1b2ca145c00fd0905ced1b025f3779664715c36b511a8906aa24b8b433270b0032cd499c55c4e4c878cddc8fc986
-  languageName: node
-  linkType: hard
-
-"react-use-measure@npm:^2.1.7":
-  version: 2.1.7
-  resolution: "react-use-measure@npm:2.1.7"
-  peerDependencies:
-    react: ">=16.13"
-    react-dom: ">=16.13"
-  peerDependenciesMeta:
-    react-dom:
-      optional: true
-  checksum: 10c0/ff24130e6f95e853feb6892fb74af08dbc5aae3574b701169e3bc3adb392c3162f51a58ddfe39bb7337db13ae609bbec0bb51a9de8b5fae5420f9d17e1f8b542
-  languageName: node
-  linkType: hard
-
-"react@npm:^18.3.1":
-  version: 18.3.1
-  resolution: "react@npm:18.3.1"
-  dependencies:
-    loose-envify: "npm:^1.1.0"
-  checksum: 10c0/283e8c5efcf37802c9d1ce767f302dd569dd97a70d9bb8c7be79a789b9902451e0d16334b05d73299b20f048cbc3c7d288bbbde10b701fa194e2089c237dbea3
   languageName: node
   linkType: hard
 
@@ -14735,24 +14644,6 @@ __metadata:
   version: 1.4.1
   resolution: "sax@npm:1.4.1"
   checksum: 10c0/6bf86318a254c5d898ede6bd3ded15daf68ae08a5495a2739564eb265cd13bcc64a07ab466fb204f67ce472bb534eb8612dac587435515169593f4fffa11de7c
-  languageName: node
-  linkType: hard
-
-"scheduler@npm:^0.21.0":
-  version: 0.21.0
-  resolution: "scheduler@npm:0.21.0"
-  dependencies:
-    loose-envify: "npm:^1.1.0"
-  checksum: 10c0/083a9a0c83f4923f7f5bb28d8bcf13cff42c90f4303bc187166520fcfc576c97e946d426c707d5a9c0aa0a655819605dd0c741467c626824bbf191251c126f1b
-  languageName: node
-  linkType: hard
-
-"scheduler@npm:^0.23.2":
-  version: 0.23.2
-  resolution: "scheduler@npm:0.23.2"
-  dependencies:
-    loose-envify: "npm:^1.1.0"
-  checksum: 10c0/26383305e249651d4c58e6705d5f8425f153211aef95f15161c151f7b8de885f24751b377e4a0b3dd42cce09aad3f87a61dab7636859c0d89b7daf1a1e2a5c78
   languageName: node
   linkType: hard
 
@@ -16096,15 +15987,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"suspend-react@npm:^0.1.3":
-  version: 0.1.3
-  resolution: "suspend-react@npm:0.1.3"
-  peerDependencies:
-    react: ">=17.0"
-  checksum: 10c0/c35436f492a5cab85a2aac8f5ee5af8f67edbab3a49e12d15c7f770aae4cf09fe2925b3b8c122929210c1f28aa0958f91684a687d6608f116f7da8406d8a2f1c
-  languageName: node
-  linkType: hard
-
 "symbol-observable@npm:1.0.1":
   version: 1.0.1
   resolution: "symbol-observable@npm:1.0.1"
@@ -16303,10 +16185,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"three@npm:^0.149.0":
-  version: 0.149.0
-  resolution: "three@npm:0.149.0"
-  checksum: 10c0/5b2a9ca8e21f5fad1d7e02d7617709737ff58ffbd968ddf5476ec287aa3ad0ff002d95c3840555a31be78362cfdfdbbe7f34dae25adc4e767c3ee2e4badcdba1
+"three@npm:0.187.0":
+  version: 0.187.0
+  resolution: "three@npm:0.187.0"
+  checksum: 10c0/5c2cfeacbbf7203c3b34305d439cc5c7e9b1a3c2844528c708b2afa36788d25665fabc562212e09cc3981d5d591a31cb20ed3aa506d7cbf6c1720d21e3ea4f3f
   languageName: node
   linkType: hard
 
@@ -18165,17 +18047,5 @@ __metadata:
   version: 0.1.0
   resolution: "yocto-queue@npm:0.1.0"
   checksum: 10c0/dceb44c28578b31641e13695d200d34ec4ab3966a5729814d5445b194933c096b7ced71494ce53a0e8820685d1d010df8b2422e5bf2cdea7e469d97ffbea306f
-  languageName: node
-  linkType: hard
-
-"zustand@npm:^3.7.1":
-  version: 3.7.2
-  resolution: "zustand@npm:3.7.2"
-  peerDependencies:
-    react: ">=16.8"
-  peerDependenciesMeta:
-    react:
-      optional: true
-  checksum: 10c0/6a56185ca67080c252dfe96039da02094cfd780bd7a45768708105f114dea39ae9abc80ffaa7f3f6104e6490db325bd443b857ab5eab8ebf9a697318cd163bb6
   languageName: node
   linkType: hard

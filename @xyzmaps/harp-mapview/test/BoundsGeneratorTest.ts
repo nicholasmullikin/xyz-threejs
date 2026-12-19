@@ -47,9 +47,6 @@ describe("BoundsGenerator", function () {
         sandbox
             .stub(THREE, "WebGLRenderer")
             .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
-        sandbox
-            .stub(THREE, "WebGL1Renderer")
-            .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
         if (inNodeContext) {
             const theGlobal = global;
             theGlobal.window = { window: { devicePixelRatio: 10 } };

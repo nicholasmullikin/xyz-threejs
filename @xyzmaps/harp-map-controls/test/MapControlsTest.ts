@@ -582,9 +582,6 @@ describe("MapControls", function () {
             sandbox
                 .stub(THREE, "WebGLRenderer")
                 .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
-            sandbox
-                .stub(THREE, "WebGL1Renderer")
-                .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
             canvas = {
                 clientWidth: 1,
                 clientHeight: 1,

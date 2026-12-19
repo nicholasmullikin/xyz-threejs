@@ -1,7 +1,7 @@
 import type { NoiseRequest, NoiseResponse } from "./cloud-volume-worker";
 import * as workerUrlModule from "./worker-url.ts";
 const size = 64;
-function texture3D(THREE: typeof import("../three"), data: BufferSource, width = size) {
+function texture3D(THREE: typeof import("../three"), data: Uint8Array, width = size) {
     const texture = new THREE.Data3DTexture(data, width, width, width);
     texture.format = THREE.RGBAFormat;
     texture.type = THREE.UnsignedByteType;

@@ -41,7 +41,7 @@ function surveyBudget(small: boolean, clock = () => performance.now(), available
 // peripheral tiles from indefinitely holding back the center of the view.
 function surveyErrorTarget(tiles: import("./survey-mesh").SurveyRenderer, age: number, fineError: number) {
     const { errorTarget, stats, downloadQueue } = tiles;
-    const ready = stats.downloading + stats.parsing <= Number(downloadQueue.maxJobs);
+    const ready = stats.downloading + stats.parsing <= Number(downloadQueue.maxJobsPerOrigin);
     if (errorTarget === fineError || age >= 5200 || (ready && errorTarget === 23)) return fineError;
     if (errorTarget === 23 || age >= 1900 || ready) return 23;
     return errorTarget;

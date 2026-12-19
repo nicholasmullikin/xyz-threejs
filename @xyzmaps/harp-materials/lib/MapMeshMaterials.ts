@@ -87,7 +87,7 @@ export interface UniformsType {
  *
  * @hidden
  */
-type CompileCallback = (shader: THREE.Shader, renderer: THREE.WebGLRenderer) => void;
+type CompileCallback = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
 
 /**
  * Material properties used from THREE, which may not be defined in the type.
@@ -204,7 +204,7 @@ function linkMixinWithMaterial(
  * @param mixin - The mixin feature being applied to the material.
  * @param shader - The actual shader linked to the [[THREE.Material]].
  */
-function linkMixinWithShader(mixin: MixinShaderProperties, shader: THREE.Shader) {
+function linkMixinWithShader(mixin: MixinShaderProperties, shader: THREE.WebGLProgramParametersWithUniforms) {
     Object.assign(shader.uniforms, mixin.shaderUniforms);
     mixin.shaderUniforms = shader.uniforms;
 }
@@ -307,7 +307,7 @@ namespace DisplacementFeature {
      */
     export function onBeforeCompile(
         displacementMaterial: DisplacementFeature & MixinShaderProperties,
-        shader: THREE.Shader
+        shader: THREE.WebGLProgramParametersWithUniforms
     ) {
         if (!isEnabled(displacementMaterial)) {
             return;
@@ -322,24 +322,19 @@ namespace DisplacementFeature {
         linkMixinWithShader(displacementMaterial, shader);
 
         // Append the displacement map chunk to the vertex shader.
-        shader.vertexShader = shader.vertexShader.replace(
-            "#include <skinbase_vertex>",
-            `#include <skinbase_vertex>
-#ifndef USE_ENVMAP
-    vec3 objectNormal = vec3( normal );
-#endif`
-        );
         shader.vertexShader = insertShaderInclude(
             shader.vertexShader,
-            "uv2_pars_vertex",
+            "uv_pars_vertex",
             "displacementmap_pars_vertex"
         );
 
-        shader.vertexShader = insertShaderInclude(
-            shader.vertexShader,
-            "skinning_vertex",
-            "displacementmap_vertex",
-            true
+        shader.vertexShader = shader.vertexShader.replace(
+            "#include <skinning_vertex>",
+            `#include <skinning_vertex>
+#if !defined( USE_ENVMAP ) && !defined( USE_SKINNING )
+    vec3 objectNormal = normal;
+#endif
+#include <displacementmap_vertex>`
         );
     }
 }
@@ -405,6 +400,7 @@ export class DisplacementFeatureMixin implements DisplacementFeature, MixinShade
         uniforms.displacementMap = new THREE.Uniform(emptyTexture);
         uniforms.displacementScale = new THREE.Uniform(1);
         uniforms.displacementBias = new THREE.Uniform(0);
+        uniforms.displacementMapTransform = new THREE.Uniform(new THREE.Matrix3());
 
         // Apply initial parameter values.
         if (params !== undefined) {
@@ -413,7 +409,7 @@ export class DisplacementFeatureMixin implements DisplacementFeature, MixinShade
             }
         }
 
-        this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, (shader: THREE.Shader) => {
+        this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, (shader: THREE.WebGLProgramParametersWithUniforms) => {
             DisplacementFeature.onBeforeCompile(this, shader);
         });
 
@@ -475,7 +471,7 @@ export namespace FadingFeature {
      * Patch the THREE.ShaderChunk on first call with some extra shader chunks.
      */
     export function patchGlobalShaderChunks() {
-        if (THREE.ShaderChunk.fading_pars_vertex === undefined) {
+        if (!("fading_pars_vertex" in THREE.ShaderChunk)) {
             Object.assign(THREE.ShaderChunk, fadingShaderChunk);
         }
     }
@@ -535,7 +531,7 @@ export namespace FadingFeature {
      * @param shader - [[THREE.WebGLShader]] containing the vertex and fragment shaders to add the
      *                  special includes to.
      */
-    export function onBeforeCompile(fadingMaterial: FadingFeature, shader: THREE.Shader) {
+    export function onBeforeCompile(fadingMaterial: FadingFeature, shader: THREE.WebGLProgramParametersWithUniforms) {
         if (!isEnabled(fadingMaterial)) {
             return;
         }
@@ -738,7 +734,7 @@ export class FadingFeatureMixin implements FadingFeature {
             }
         }
 
-        this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, (shader: THREE.Shader) => {
+        this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, (shader: THREE.WebGLProgramParametersWithUniforms) => {
             FadingFeature.onBeforeCompile(this, shader);
         });
         // Update (re-compile) shader code to include new shader chunks only if feature is enabled.
@@ -778,7 +774,7 @@ export namespace ExtrusionFeature {
      * Patch the THREE.ShaderChunk on first call with some extra shader chunks.
      */
     export function patchGlobalShaderChunks() {
-        if (THREE.ShaderChunk.extrusion_pars_vertex === undefined) {
+        if (!("extrusion_pars_vertex" in THREE.ShaderChunk)) {
             Object.assign(THREE.ShaderChunk, extrusionShaderChunk);
         }
     }
@@ -825,7 +821,7 @@ export namespace ExtrusionFeature {
      * @param shader - [[THREE.WebGLShader]] containing the vertex and fragment shaders to add the
      *                  special includes to.
      */
-    export function onBeforeCompile(extrusionMaterial: ExtrusionFeature, shader: THREE.Shader) {
+    export function onBeforeCompile(extrusionMaterial: ExtrusionFeature, shader: THREE.WebGLProgramParametersWithUniforms) {
         if (!isEnabled(extrusionMaterial)) {
             return;
         }
@@ -948,7 +944,7 @@ export class ExtrusionFeatureMixin implements ExtrusionFeature {
             }
         }
 
-        this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, (shader: THREE.Shader) => {
+        this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, (shader: THREE.WebGLProgramParametersWithUniforms) => {
             ExtrusionFeature.onBeforeCompile(this, shader);
         });
 
@@ -980,6 +976,8 @@ export class ExtrusionFeatureMixin implements ExtrusionFeature {
 export class MapMeshBasicMaterial
     extends THREE.MeshBasicMaterial
     implements FadingFeature, ExtrusionFeature, DisplacementFeature {
+    displacementScale = 1;
+    displacementBias = 0;
     /**
      * Constructs a new `FadingMeshBasicMaterial`.
      *
@@ -1158,6 +1156,8 @@ export class MapMeshDepthMaterial extends THREE.MeshDepthMaterial implements Ext
 export class MapMeshStandardMaterial
     extends THREE.MeshStandardMaterial
     implements FadingFeature, ExtrusionFeature, DisplacementFeature {
+    displacementScale = 1;
+    displacementBias = 0;
     uniformsNeedUpdate?: boolean;
 
     /**
@@ -1185,10 +1185,10 @@ export class MapMeshStandardMaterial
 
         if (params?.removeDiffuseLight === true) {
             this.onBeforeCompile = chainCallbacks(this.onBeforeCompile, shaderParameters => {
-                const shader = shaderParameters as THREE.Shader;
-                shader.fragmentShader = THREE.ShaderChunk.meshphysical_frag.replace(
+                const shader = shaderParameters as THREE.WebGLProgramParametersWithUniforms;
+                shader.fragmentShader = shader.fragmentShader.replace(
                     "#include <lights_physical_pars_fragment>",
-                    simpleLightingShadowChunk
+                    "#include <lights_physical_pars_fragment>\n" + simpleLightingShadowChunk
                 );
             });
         }

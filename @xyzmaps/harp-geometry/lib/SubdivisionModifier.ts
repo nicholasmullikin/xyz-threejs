@@ -32,19 +32,19 @@ export abstract class SubdivisionModifier {
      * @param geometry - The [[THREE.BufferGeometry]] to subdivide.
      */
     modify(geometry: BufferGeometry): BufferGeometry {
-        const positionAttr = geometry.getAttribute("position") as BufferAttribute;
+        const positionAttr = geometry.getAttribute("position") as BufferAttribute & { count: number };
         const position = Array.from(positionAttr.array);
 
-        const uvAttr = geometry.getAttribute("uv") as BufferAttribute;
+        const uvAttr = geometry.getAttribute("uv") as BufferAttribute & { count: number };
         const uv = uvAttr !== undefined ? Array.from(uvAttr.array) : undefined;
 
-        const edgeAttr = geometry.getAttribute("edge") as BufferAttribute;
+        const edgeAttr = geometry.getAttribute("edge") as BufferAttribute & { count: number };
         const edge = edgeAttr !== undefined ? Array.from(edgeAttr.array) : undefined;
 
-        const wallAttr = geometry.getAttribute("wall") as BufferAttribute;
+        const wallAttr = geometry.getAttribute("wall") as BufferAttribute & { count: number };
         const wall = wallAttr !== undefined ? Array.from(wallAttr.array) : undefined;
 
-        const indexAttr = geometry.getIndex() as BufferAttribute;
+        const indexAttr = geometry.getIndex() as BufferAttribute & { count: number };
         const indices = Array.from(indexAttr.array);
 
         // A cache containing the indices of the vertices added

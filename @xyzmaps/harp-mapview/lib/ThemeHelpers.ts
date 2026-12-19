@@ -21,15 +21,15 @@ import * as THREE from "three";
 export function toPixelFormat(format: PixelFormat): THREE.PixelFormat {
     switch (format) {
         case "Alpha":
-            return THREE.AlphaFormat;
+            return THREE.RGBAFormat;
         case "RGB":
             return THREE.RGBAFormat;
         case "RGBA":
             return THREE.RGBAFormat;
         case "Luminance":
-            return THREE.LuminanceFormat;
+            return THREE.RGBAFormat;
         case "LuminanceAlpha":
-            return THREE.LuminanceAlphaFormat;
+            return THREE.RGBAFormat;
         case "RGBE":
             return THREE.RGBAFormat;
         case "Depth":
@@ -88,6 +88,8 @@ export function toWrappingMode(mode: WrappingMode): THREE.Wrapping {
 /**
  * Returns `three.js` texture filter object based on a [[MagFilter]] or [[MinFilter]] specified.
  */
+export function toTextureFilter(filter: MagFilter): THREE.MagnificationTextureFilter;
+export function toTextureFilter(filter: MinFilter): THREE.TextureFilter;
 export function toTextureFilter(filter: MagFilter | MinFilter): THREE.TextureFilter {
     switch (filter) {
         case "nearest":

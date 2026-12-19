@@ -105,10 +105,6 @@ export class CirclePointsMaterial extends RawShaderMaterial {
                 THREE.UniformsLib.fog
             ]);
             shaderParams.depthTest = false;
-            shaderParams.extensions = {
-                ...shaderParams.extensions,
-                derivatives: true
-            };
             shaderParameters = shaderParams;
         }
         super(shaderParameters);

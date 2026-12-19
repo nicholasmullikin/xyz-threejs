@@ -101,7 +101,7 @@ async function main() {
             ? 0
             : level + Math.log2(uniforms.toUv.value.x)
           let photo = from + (to - from) * uniforms.blend.value
-          for (let i = 0; i < mat.defines.EARTH_DETAIL_SLOTS; i++) {
+          for (let i = 0; i < Number(mat.defines.EARTH_DETAIL_SLOTS); i++) {
             const fade = uniforms["detailFade" + i].value
             const uv = uniforms["detailUv" + i].value
             const xx = u * uv.x + uv.z,

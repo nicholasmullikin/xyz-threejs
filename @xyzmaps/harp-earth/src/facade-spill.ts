@@ -74,7 +74,7 @@ function facadeSpill(THREE: typeof import("../three")) {
             const lat = target.latitude * Math.PI / 180;
             x = Math.round((target.longitude + 180) / 360 * scale) / scale;
             y = Math.round((1 - Math.asinh(Math.tan(lat)) / Math.PI) * .5 * scale) / scale;
-            raster(new Uint8ClampedArray(field.value.image.data.buffer), points, x, y, scale, meters / scale, streetMask);
+            raster(new Uint8ClampedArray(field.value.image.data!.buffer), points, x, y, scale, meters / scale, streetMask);
             field.value.needsUpdate = true;
         },
         update(mx: number, my: number, meters: number, up: Vector3, fade: number) {

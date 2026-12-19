@@ -68,6 +68,7 @@ const commonConfig = {
         extensions: [".webpack.js", ".web.ts", ".ts", ".tsx", ".web.js", ".js"],
         alias: {
             "react-native": "react-native-web",
+            "three/addons": path.join(threePackageRoot, "examples/jsm"),
             three: threePackageRoot
         },
         fallback: {

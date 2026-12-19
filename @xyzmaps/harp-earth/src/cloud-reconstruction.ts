@@ -68,7 +68,6 @@ function createReconstruction(THREE: typeof import("../three"), map: import("@xy
         uniforms: u,
         depthTest: true,
         depthWrite: true,
-        extensions: { fragDepth: true },
         vertexShader,
         fragmentShader: `precision highp float;varying vec2 ndc;
 uniform sampler2D colorMap,depthMap,historyMap,previousDepth;
@@ -136,7 +135,6 @@ void main(){
         transparent: true,
         depthTest: true,
         depthWrite: false,
-        extensions: { fragDepth: true, derivatives: true, shaderTextureLOD: true },
         vertexShader,
         fragmentShader: `precision highp float;varying vec2 ndc;uniform sampler2D colorMap,depthMap;uniform vec2 texel,sampleOffset;
 uniform mat4 inverseProjection;uniform mat3 cameraRotation;uniform float logFactor,cloudCameraAltitude;

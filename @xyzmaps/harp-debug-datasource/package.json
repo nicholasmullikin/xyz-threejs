@@ -31,7 +31,7 @@
         "@types/chai": "^4.3.5",
         "@types/mocha": "^10.0.1",
         "@types/node": "^20.3.3",
-        "@types/three": "^0.149.0",
+        "@types/three": "0.187.0",
         "chai": "^4.3.7",
         "cross-env": "^7.0.3",
         "mocha": "^10.2.0",
@@ -39,7 +39,7 @@
         "typescript": "^5.8.3"
     },
     "peerDependencies": {
-        "three": "^0.149.0"
+        "three": "0.187.0"
     },
     "publishConfig": {
         "access": "public"

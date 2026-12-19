@@ -198,7 +198,7 @@ describe("Placement", function () {
             width: screenWidth,
             height: screenHeight
         };
-        const texture = new THREE.Texture(image as TexImageSource | THREE.OffscreenCanvas | undefined);
+        const texture = new THREE.Texture(image);
         sandbox.stub(FontCatalog, "loadTexture").returns(Promise.resolve(texture));
 
         textCanvas = await createTextCanvas();

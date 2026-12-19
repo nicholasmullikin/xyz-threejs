@@ -9,7 +9,7 @@ import * as THREE from "three";
 /**
  * `VignetteShader`.
  */
-export const VignetteShader: THREE.Shader = {
+export const VignetteShader: import("three/src/renderers/shaders/ShaderLib.js").ShaderLibShader = {
     uniforms: {
         tDiffuse: { value: null },
         offset: { value: 1.0 },

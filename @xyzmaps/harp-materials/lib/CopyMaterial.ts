@@ -10,7 +10,7 @@ import * as THREE from "three";
  * The base shader to use for {@link @xyzmaps/harp-mapview#MapView}'s
  * composing passes, like {@link MSAAMaterial}.
  */
-export const CopyShader: THREE.Shader = {
+export const CopyShader: import("three/src/renderers/shaders/ShaderLib.js").ShaderLibShader = {
     uniforms: {
         tDiffuse: { value: null },
         opacity: { value: 1.0 }

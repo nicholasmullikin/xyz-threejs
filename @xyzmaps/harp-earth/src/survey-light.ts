@@ -12,7 +12,7 @@ const shadow = cloudShadowCacheModule.coordinates;
 // Share the native terrain's radiometric curve, sun transmittance and clouds.
 // The source photography already contains directional shadows: use its regional
 // daylight exposure, leaving measured wall geometry and photographic shading intact.
-function attachSurveyLight(shader: import("three").Shader, sky: Sky, environment: Environment) {
+function attachSurveyLight(shader: import("three").WebGLProgramParametersWithUniforms, sky: Sky, environment: Environment) {
     Object.assign(shader.uniforms, sky.uniforms, environment.uniforms);
     const atlas = !!sky.aerial;
     shader.vertexShader =

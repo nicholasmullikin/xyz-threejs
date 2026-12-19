@@ -12,7 +12,6 @@ function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL, forecast }: { no
   coverage.needsUpdate = true
   const band = new THREE.Vector2()
   const material = new THREE.ShaderMaterial({
-    extensions: { derivatives: true, shaderTextureLOD: true },
     defines: { EARTH_REGIONAL_CLOUDS: 1, EARTH_FORECAST_COLUMNS: Number(forecast === "columns") },
     uniforms: {
       cloudNoise: map.earth.environment.uniforms.cloudNoise,
@@ -119,7 +118,6 @@ function sampleCloudDescent({ noiseGLSL, densityGLSL }: { noiseGLSL: string; den
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const material = new THREE.ShaderMaterial({
-    extensions: { derivatives: true, shaderTextureLOD: true },
     uniforms: {
       ...map.earth.environment.uniforms,
       cloudPreset: { value: 0 },

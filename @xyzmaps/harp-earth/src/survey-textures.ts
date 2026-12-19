@@ -1,5 +1,5 @@
 import type { Texture } from "three";
-import type { GLTF, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader";
+import type { GLTF, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { SurveyRenderer, SurveyTile } from "./survey-mesh";
 // Keep a bounded set of original embedded photographs. A tile first seen in
 // the distance can recover its source texels when the camera approaches.
@@ -59,7 +59,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
                     if (
                         !image ||
                         !Number.isInteger(image.bufferView) ||
-                        !src ||
+                        !(src instanceof ImageBitmap) ||
                         Math.max(src.width, src.height) <= 256
                     )
                         continue;
@@ -89,13 +89,12 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         tex.needsUpdate = true;
     }
     function reduce(tex: Texture, state: {base: ImageBitmap; tile: SurveyTile; extra: number; backupBytes: number}) {
-        const image: ImageBitmap = tex.image;
+        const image = tex.image;
         replaceImage(tex, state.base);
-        image.close?.();
+        if (image instanceof ImageBitmap) image.close();
         extraBytes -= state.extra;
         baseBytes -= state.backupBytes;
-        state.tile.cached.bytesUsed -= state.extra;
-        tiles.lruCache.updateMemoryUsage(state.tile);
+        tiles.resourceTracker.release(state.tile, state);
         upgrades.delete(tex);
         report();
     }
@@ -112,9 +111,9 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
             axis = tiles.cameras[0].matrixWorld.elements;
         let best;
         for (const tile of tiles.visibleTiles) {
-            if (tile.children?.length && tile.__error > Number(tiles.errorTarget) * 1.6) continue;
-            const maps = tile.cached.textures,
-                sphere = tile.cached.photoBounds;
+            if (tile.children?.length && tile.traversal.error > Number(tiles.errorTarget) * 1.6) continue;
+            const maps = tile.engineData.textures,
+                sphere = tile.engineData.photoBounds;
             if (!maps?.length || !sphere) continue;
             const dx = sphere.center.x - info.position.x,
                 dy = sphere.center.y - info.position.y,
@@ -131,8 +130,8 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
             );
             for (const tex of maps) {
                 const record = blobs.get(tex),
-                    old: ImageBitmap = tex.image;
-                if (!record || !old) continue;
+                    old = tex.image;
+                if (!record || !(old instanceof ImageBitmap)) continue;
                 const current = Math.max(old.width, old.height),
                     original = Math.max(record.w, record.h);
                 const wanted = Math.min(original, 2 ** Math.ceil(Math.log2(Math.max(1, target))));
@@ -183,8 +182,8 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
                 extraBytes += extra;
                 state.extra += extra;
                 state.lastVisible = performance.now();
-                tile.cached.bytesUsed += extra;
-                tiles.lruCache.updateMemoryUsage(tile);
+                tiles.resourceTracker.release(tile, state);
+                tiles.resourceTracker.track(tile, state, { bytes: state.extra });
                 stats.photoPromotions = (stats.photoPromotions || 0) + 1;
                 report();
             })

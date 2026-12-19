@@ -23,7 +23,6 @@ function createDeepWater(THREE: typeof import("../three"), map: import("@xyzmaps
         transparent: true,
         depthTest: false,
         depthWrite: false,
-        extensions: { derivatives: true },
         defines: {
             ...(debug ? { EARTH_WATER_DEBUG: 1 } : {}),
             ...(slopeGlint ? { EARTH_WATER_SLOPES: 1 } : {}),

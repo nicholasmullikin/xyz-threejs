@@ -144,7 +144,8 @@ webpack(configs, (error: Error | null, stats: import("webpack").MultiStats) => {
     fs.cpSync(path.join(source, "resources"), path.join(destination, "resources/earth"), {
         recursive: true
     });
-    fs.copyFileSync(path.join(path.dirname(path.dirname(req.resolve("3d-tiles-renderer"))),"LICENSE"),path.join(destination,"resources/earth/survey-renderer-LICENSE.txt"));
+    const tilesRoot = path.join(__dirname, "../node_modules/3d-tiles-renderer");
+    fs.copyFileSync(path.join(tilesRoot,"LICENSE"),path.join(destination,"resources/earth/survey-renderer-LICENSE.txt"));
     fs.copyFileSync(req.resolve("laz-perf/lib/web/laz-perf.wasm"),path.join(destination,"resources/earth/laz-perf.wasm"));
     fs.copyFileSync(path.join(aliases.three, "LICENSE"), path.join(destination, "resources/earth/three-LICENSE.txt"));
     const dracoDir = path.join(aliases.three,"examples/jsm/libs/draco/gltf");
@@ -287,7 +288,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     }
     const licenses = ["3d-tiles-renderer", "@mapbox/vector-tile", "@mapbox/point-geometry", "pbf", "earcut"]
         .map(name => {
-            let dir = path.dirname(req.resolve(name));
+            let dir = name === "3d-tiles-renderer" ? tilesRoot : path.dirname(req.resolve(name));
             while (!fs.existsSync(path.join(dir, "package.json"))) dir = path.dirname(dir);
             const file = ["LICENSE", "LICENSE.txt", "LICENSE.md"]
                 .map(f => path.join(dir, f))

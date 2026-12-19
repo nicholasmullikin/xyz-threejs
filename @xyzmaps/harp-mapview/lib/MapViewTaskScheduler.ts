@@ -12,9 +12,9 @@ import { PerformanceStatistics } from "./Statistics";
 
 const DEFAULT_MAX_FPS = 60;
 const DEFAULT_PROCESSING_ESTIMATE_TIME = 2;
-const UPDATE_EVENT = { type: "update" };
+const UPDATE_EVENT = { type: "update" } as const;
 
-export class MapViewTaskScheduler extends THREE.EventDispatcher {
+export class MapViewTaskScheduler extends THREE.EventDispatcher<{ update: {} }> {
     private readonly m_taskQueue: TaskQueue;
     private m_throttlingEnabled: boolean = false;
 

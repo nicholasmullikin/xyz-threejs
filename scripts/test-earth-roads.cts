@@ -83,8 +83,8 @@ test("optional roads load only at night and dispose their bounded mask", async (
     assert.equal(released,true)
     const image=material.uniforms.roadAtlas.value!.image
     assert.deepEqual([image.width,image.height],[768,1536])
-    assert.equal(image.data[0],7)
-    assert.equal(image.data[768*768],3)
+    assert.equal(image.data![0],7)
+    assert.equal(image.data![768*768],3)
     assert.equal(material.uniforms.previousRoadUv,sky.uniforms.previousRoadUv)
     const old=material.uniforms.previousRoadUv.value
     assert.deepEqual(old.toArray(),[2,2,-1/3,-1/3])
@@ -100,7 +100,7 @@ test("optional roads load only at night and dispose their bounded mask", async (
     assert.equal(calls,19,"reversal reuses cached fine tiles")
     const reverse=material.uniforms.roadAtlas.value!.image
     assert.equal(reverse.height,1536)
-    assert.equal(reverse.data[768*768],7)
+    assert.equal(reverse.data![768*768],7)
     roads.setEnabled(false); roads.bind(material,{level:14,column:8192,row:8192})
     assert.equal(material.defines.EARTH_STYLIZED_ROADS,undefined); assert.equal(material.defines.EARTH_DETAIL_SLOTS,4)
     assert.equal(sky.uniforms.roadAtlas.value,null)
@@ -221,9 +221,9 @@ test("city roads keep the local mask aligned across the date line within the tex
   assert.equal(roads.stats.requests,29)
   const image=uniforms.roadAtlas.value!.image
   assert.deepEqual([image.width,image.height],[1280,1792])
-  assert.equal(image.data[0],33)
-  assert.equal(image.data[5*256*1280+256],77)
-  assert.equal(image.data[5*256*1280+512],99)
+  assert.equal(image.data![0],33)
+  assert.equal(image.data![5*256*1280+256],77)
+  assert.equal(image.data![5*256*1280+512],99)
   assert.deepEqual(uniforms.nearRoadScale.value.toArray(),[.6,3/7,4/7])
   const uv=uniforms.nearRoadUv.value
   assert.ok(Math.abs(.4*uv.x+uv.z-2/3)<1e-6)

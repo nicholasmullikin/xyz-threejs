@@ -15,7 +15,6 @@ function diagnosticRender(THREE: typeof import("@xyzmaps/harp-earth/three"), map
             mode: { value: 0 },
             farPlane: { value: 1 }
         },
-        defaultAttributeValues: { terrainSourceOffset: [0] },
         vertexShader: `attribute float terrainSourceOffset;
         uniform float offset; varying float depth; varying float seed;
         void main(){vec4 p=vec4(position+vec3(0.,0.,terrainSourceOffset*offset),1.);
@@ -30,7 +29,8 @@ function diagnosticRender(THREE: typeof import("@xyzmaps/harp-earth/three"), map
         if(mode==2.)c=vec3(.09,.045,.015);
         if(mode==3.)c=fract(color+vec3(seed,seed*.65,seed*.39));
         gl_FragColor=vec4(c,mode==4.?.56:1.);}`
-    } as import("three").ShaderMaterialParameters & { defaultAttributeValues: Record<string, number[]> });
+    });
+    Object.assign(shader.defaultAttributeValues, { terrainSourceOffset: [0] });
     // Trees use custom instanced attributes and buildings batch many footprints
     // in one draw. Keep their production vertex transform in the diagnostic pass.
     const variants = new Map();
@@ -177,11 +177,6 @@ function diagnosticRender(THREE: typeof import("@xyzmaps/harp-earth/three"), map
             offset: { value: 0 },
             normalMix: { value: 0 }
         },
-        defaultAttributeValues: {
-            terrainSourceOffset: [0],
-            terrainSourceNormal: [0, 0, 0],
-            normal: [0, 0, 1]
-        },
         vertexShader: `attribute float terrainSourceOffset;attribute vec3 terrainSourceNormal;
             uniform float offset,normalMix;varying vec2 tileUv;varying vec3 slope;
             void main(){ tileUv=vec2(uv.x,1.-uv.y);slope=normalMatrix*(normal+normalMix*terrainSourceNormal);
@@ -191,7 +186,12 @@ function diagnosticRender(THREE: typeof import("@xyzmaps/harp-earth/three"), map
             void main(){if(any(lessThan(tileUv,bounds.xy))||any(greaterThan(tileUv,bounds.zw)))discard;
             float light=.4+.6*max(0.,dot(normalize(slope),normalize(vec3(-.5,.7,.5))));
             gl_FragColor=vec4(vec3(.69,.82,.79)*light,1.);}`
-    } as import("three").ShaderMaterialParameters & { defaultAttributeValues: Record<string, number[]> });
+    });
+    Object.assign(patchMaterial.defaultAttributeValues, {
+            terrainSourceOffset: [0],
+            terrainSourceNormal: [0, 0, 0],
+            normal: [0, 0, 1]
+        });
     function overlaps(tile: Tile, cell: Coordinates) {
         const k = tile.tileKey,
             z = Math.min(k.level, cell.z);

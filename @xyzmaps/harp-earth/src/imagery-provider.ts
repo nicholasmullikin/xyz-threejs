@@ -90,7 +90,8 @@ function createUniformPages() {
         if (texture.isCompressedTexture || !texture.userData.encodedBytes || texture.userData.encodedBytes > 8000) return;
         thumbnail ||= make(16);
         if (!thumbnail) return;
-        const image: ImageBitmap = texture.image;
+        const image = texture.image;
+        if (!(image instanceof ImageBitmap || image instanceof HTMLImageElement)) return;
         thumbnail.drawImage(image, 0, 0, 16, 16);
         if (!uniformColor(thumbnail.getImageData(0, 0, 16, 16).data)) return;
         full ||= make(image.width);

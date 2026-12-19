@@ -6,7 +6,7 @@
  */
 
 import * as THREE from "three";
-import type { Intersection as RaycasterIntersection } from "three/src/core/Raycaster";
+import type { Intersection as RaycasterIntersection } from "three";
 
 import { MapObjectAdapter } from "./MapObjectAdapter";
 

@@ -283,7 +283,7 @@ export abstract class BufferedGeometryAccessor extends BufferedGeometryAccessorB
     clear(): void {
         assert(this.checkSetUp(), "BufferedGeometryAccessor not setup");
 
-        const positionsArray = this.position.array as number[];
+        const positionsArray = this.position.array;
 
         const start = this.start * this.itemSize;
         const end = this.end * this.itemSize;
@@ -372,7 +372,7 @@ export class BufferedGeometryObject3dAccessor
  * Abstract base class of indexed geometry.
  */
 export abstract class IndexedBufferedGeometryAccessor extends BufferedGeometryAccessorBase {
-    indices: number[];
+    indices: Uint32Array;
 
     /**
      * Creates an abstract class `IndexedBufferedGeometryAccessor`.
@@ -392,25 +392,23 @@ export abstract class IndexedBufferedGeometryAccessor extends BufferedGeometryAc
     ) {
         super(object, geometryType, bufferGeometry);
 
-        this.indices =
-            this.bufferGeometry.index !== null
-                ? (this.bufferGeometry.index.array as number[])
-                : ((undefined as unknown) as number[]);
-
-        if (!this.indices) {
+        const indices = this.bufferGeometry.index?.array;
+        if (!indices) {
             logger.warn(
                 "IndexedBufferedGeometryAccessor#constructor: BufferGeometry has no " + "index"
             );
-            assert(!!this.indices);
+            assert(!!indices);
         } else {
-            if (!(this.indices instanceof Uint32Array)) {
+            if (!(indices instanceof Uint32Array)) {
                 logger.warn(
                     "IndexedBufferedGeometryAccessor#constructor: BufferGeometry index " +
                         "has wrong type"
                 );
-                assert(this.indices instanceof Uint32Array);
+                assert(indices instanceof Uint32Array);
             }
         }
+        if (!(indices instanceof Uint32Array)) throw new Error("Expected Uint32Array geometry indices");
+        this.indices = indices;
     }
 
     /**

@@ -323,6 +323,5 @@ export class SdfTextMaterial extends RawShaderMaterial {
               }
             : undefined;
         super(shaderParams);
-        this.extensions.derivatives = true;
     }
 }

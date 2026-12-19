@@ -279,7 +279,6 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
     const moonSurface = lunarSurfaceModule.createLunarSurface(THREE, map, uniforms);
     const material = new THREE.ShaderMaterial({
         uniforms,
-        extensions: { derivatives: true, shaderTextureLOD: true },
         depthTest: true,
         depthWrite: false,
         defines: {

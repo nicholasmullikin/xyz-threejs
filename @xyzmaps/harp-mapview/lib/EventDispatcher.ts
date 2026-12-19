@@ -117,16 +117,16 @@ export class EventDispatcher {
      *
      * @param event - The event to dispatch.
      */
-    dispatchEvent(event: THREE.Event) {
+    dispatchEvent<T extends THREE.BaseEvent>(event: T) {
         const listeners = this.m_listeners.get(event.type);
         if (listeners !== undefined) {
-            event.target = this;
+            const dispatched = Object.assign(event, { target: this });
 
             // Make a copy, in case listeners are removed while iterating.
             const array = listeners.slice(0);
 
             for (let i = 0, l = array.length; i < l; i++) {
-                array[i].call(this, event);
+                array[i].call(this, dispatched);
             }
         }
     }

@@ -37,7 +37,7 @@ function surveyRoofStyle(THREE: typeof import("../three"), map: import("@xyzmaps
         u[`surveyUv${i}`] = { value: new THREE.Vector4() };
         u[`surveyWeight${i}`] = { value: 0 };
     }
-    function attach(shader: import("three").Shader) {
+    function attach(shader: import("three").WebGLProgramParametersWithUniforms) {
         Object.assign(shader.uniforms, u);
         const vary = "varying vec3 surveyLocal; varying vec3 surveyWorldNormal;";
         shader.vertexShader =
@@ -69,7 +69,7 @@ vec3 sampleRoof(vec3 base,sampler2D photo,vec4 tr,float weight,vec2 uv){
                 vec4 texel=texture2D(photo,p);return mix(base,texel.rgb,weight*texel.a);
             }\n` +
             shader.fragmentShader.replace(
-                "#include <output_fragment>",
+                "#include <opaque_fragment>",
                 `
                 vec3 surfaceNormal=normalize(surveyWorldNormal);
                 float upward=dot(surfaceNormal,surveyUp);
@@ -100,7 +100,7 @@ vec3 sampleRoof(vec3 base,sampler2D photo,vec4 tr,float weight,vec2 uv){
                 }
                 float facing=max(0.,dot(surfaceNormal,surveySun));
                 outgoingLight=surveyRadiance(${photo ? "diffuseColor.rgb,-1." : "pow(paint,vec3(2.2)),facing"},emission,surfaceNormal);
-                #include <output_fragment>
+                #include <opaque_fragment>
             `
             );
     }

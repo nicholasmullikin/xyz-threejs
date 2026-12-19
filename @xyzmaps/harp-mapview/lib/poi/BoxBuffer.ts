@@ -77,6 +77,7 @@ const NUM_BYTES_PER_INT32 = 4;
  * [[TextBuffer]]. Add the isEmpty flag to quickly test for empty meshes.
  */
 export class BoxBufferMesh extends THREE.Mesh {
+    declare type: string;
     constructor(geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[]) {
         super(geometry, material);
 
@@ -102,26 +103,30 @@ export class BoxBufferMesh extends THREE.Mesh {
  * Buffer for (untransformed) `Box2` objects. Can be used to create a single geometry for screen-
  * aligned boxes, like POIs.
  */
+class BoxAttribute extends THREE.BufferAttribute {
+    declare count: number;
+}
+
 export class BoxBuffer {
     /**
      * {@link @xyzmaps/harp-datasource-protocol#BufferAttribute} holding the `BoxBuffer` position data.
      */
-    private m_positionAttribute?: THREE.BufferAttribute;
+    private m_positionAttribute?: BoxAttribute;
 
     /**
      * {@link @xyzmaps/harp-datasource-protocol#BufferAttribute} holding the `BoxBuffer` color data.
      */
-    private m_colorAttribute?: THREE.BufferAttribute;
+    private m_colorAttribute?: BoxAttribute;
 
     /**
      * {@link @xyzmaps/harp-datasource-protocol#BufferAttribute} holding the `BoxBuffer` uv data.
      */
-    private m_uvAttribute?: THREE.BufferAttribute;
+    private m_uvAttribute?: BoxAttribute;
 
     /**
      * {@link @xyzmaps/harp-datasource-protocol#BufferAttribute} holding the `BoxBuffer` index data.
      */
-    private m_indexAttribute?: THREE.BufferAttribute;
+    private m_indexAttribute?: BoxAttribute;
     private readonly m_pickInfos: Array<TextElement | undefined>;
 
     /**
@@ -330,27 +335,22 @@ export class BoxBuffer {
 
         if (positionAttribute.count > 0) {
             positionAttribute.needsUpdate = true;
-            positionAttribute.updateRange.offset = 0;
-            positionAttribute.updateRange.count =
-                positionAttribute.count * NUM_VERTICES_PER_ELEMENT;
+            positionAttribute.addUpdateRange(0, positionAttribute.count * NUM_VERTICES_PER_ELEMENT);
         }
 
         if (colorAttribute.count > 0) {
             colorAttribute.needsUpdate = true;
-            colorAttribute.updateRange.offset = 0;
-            colorAttribute.updateRange.count = colorAttribute.count * NUM_VERTICES_PER_ELEMENT;
+            colorAttribute.addUpdateRange(0, colorAttribute.count * NUM_VERTICES_PER_ELEMENT);
         }
 
         if (uvAttribute.count > 0) {
             uvAttribute.needsUpdate = true;
-            uvAttribute.updateRange.offset = 0;
-            uvAttribute.updateRange.count = uvAttribute.count * NUM_VERTICES_PER_ELEMENT;
+            uvAttribute.addUpdateRange(0, uvAttribute.count * NUM_VERTICES_PER_ELEMENT);
         }
 
         if (indexAttribute.count > 0) {
             indexAttribute.needsUpdate = true;
-            indexAttribute.updateRange.offset = 0;
-            indexAttribute.updateRange.count = indexAttribute.count;
+            indexAttribute.addUpdateRange(0, indexAttribute.count);
         }
 
         if (this.m_geometry !== undefined) {
@@ -563,7 +563,7 @@ export class BoxBuffer {
             this.m_positionAttribute.array = newPositionArray;
             this.m_positionAttribute.count = positionAttributeCount;
         } else {
-            this.m_positionAttribute = new THREE.BufferAttribute(
+            this.m_positionAttribute = new BoxAttribute(
                 newPositionArray,
                 NUM_POSITION_VALUES_PER_VERTEX
             );
@@ -581,7 +581,7 @@ export class BoxBuffer {
             this.m_colorAttribute.array = newColorArray;
             this.m_colorAttribute.count = colorAttributeCount;
         } else {
-            this.m_colorAttribute = new THREE.BufferAttribute(
+            this.m_colorAttribute = new BoxAttribute(
                 newColorArray,
                 NUM_COLOR_VALUES_PER_VERTEX,
                 true
@@ -600,7 +600,7 @@ export class BoxBuffer {
             this.m_uvAttribute.array = newUvArray;
             this.m_uvAttribute.count = uvAttributeCount;
         } else {
-            this.m_uvAttribute = new THREE.BufferAttribute(newUvArray, NUM_UV_VALUES_PER_VERTEX);
+            this.m_uvAttribute = new BoxAttribute(newUvArray, NUM_UV_VALUES_PER_VERTEX);
             this.m_uvAttribute.count = 0;
             this.m_uvAttribute.setUsage(THREE.DynamicDrawUsage);
         }
@@ -618,7 +618,7 @@ export class BoxBuffer {
             this.m_indexAttribute.array = newIndexArray;
             this.m_indexAttribute.count = indexAttributeCount;
         } else {
-            this.m_indexAttribute = new THREE.BufferAttribute(
+            this.m_indexAttribute = new BoxAttribute(
                 newIndexArray,
                 NUM_INDEX_VALUES_PER_VERTEX
             );

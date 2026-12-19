@@ -12,7 +12,7 @@
     "@xyzmaps/harp-mapview": "workspace:^",
     "@xyzmaps/harp-terrain-datasource": "workspace:^",
     "dat.gui": "^0.7.7",
-    "three": "^0.149.0"
+    "three": "0.187.0"
   },
   "private": true,
   "scripts": {

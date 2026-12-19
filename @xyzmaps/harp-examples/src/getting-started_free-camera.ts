@@ -17,8 +17,8 @@ import {
 } from "@xyzmaps/harp-mapview";
 import { VectorTileDataSource } from "@xyzmaps/harp-vectortile-datasource";
 import * as THREE from "three";
-import { TrackballControls } from "three/examples/jsm/controls/TrackballControls";
-import { TransformControls } from "three/examples/jsm/controls/TransformControls";
+import { TrackballControls } from "three/examples/jsm/controls/TrackballControls.js";
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 
 /**
  * This app adds another freely moveable camera into the map view scene.
@@ -169,7 +169,7 @@ export namespace FreeCameraAppDebuggingToolExample {
                 this.mapView.update();
             });
 
-            this.mapView.scene.add(transformControls);
+            this.mapView.scene.add(transformControls.getHelper());
 
             const cameraHelper = new THREE.CameraHelper(cameraRelativeToEye);
 

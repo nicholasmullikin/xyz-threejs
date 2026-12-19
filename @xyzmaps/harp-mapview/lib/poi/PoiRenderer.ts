@@ -131,7 +131,7 @@ class PoiBatch {
         if (PoiBatch.trilinear && this.imageItem.mipMaps) {
             // Generate mipmaps for distance scaling of icon
             texture.mipmaps = this.imageItem.mipMaps;
-            texture.image = texture.mipmaps[0];
+            texture.image = this.imageItem.mipMaps[0];
         }
         texture.flipY = false;
         texture.premultiplyAlpha = premultipliedAlpha;

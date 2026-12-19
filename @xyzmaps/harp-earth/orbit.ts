@@ -15,7 +15,7 @@ export { cameraPose } from "./src/share-view";
 
 export function createOrbitView(canvas: HTMLCanvasElement) {
     return new OrbitView(new WebGLRenderer({
-        canvas, logarithmicDepthBuffer: true, antialias: window.devicePixelRatio < 2
+        canvas, stencil: true, logarithmicDepthBuffer: true, antialias: window.devicePixelRatio < 2
     }), clipPlanes());
 }
 

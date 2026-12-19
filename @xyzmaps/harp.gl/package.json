@@ -31,11 +31,11 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "three": "^0.149.0"
+        "three": "0.187.0"
     },
     "devDependencies": {
         "@microsoft/api-extractor": "^7.36.0",
-        "@types/three": "^0.149.0",
+        "@types/three": "0.187.0",
         "@xyzmaps/harp-datasource-protocol": "^2.0.0",
         "@xyzmaps/harp-debug-datasource": "^2.0.0",
         "@xyzmaps/harp-features-datasource": "^2.0.0",

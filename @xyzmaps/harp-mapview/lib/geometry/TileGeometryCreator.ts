@@ -1159,7 +1159,7 @@ export class TileGeometryCreator {
         }
 
         // Render terrain using height-based colors.
-        material.onBeforeCompile = (shader: THREE.Shader) => {
+        material.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => {
             shader.fragmentShader = shader.fragmentShader.replace(
                 "#include <map_pars_fragment>",
                 `#include <map_pars_fragment>
@@ -1174,9 +1174,8 @@ export class TileGeometryCreator {
     float maxElevation = ${EarthConstants.MAX_ELEVATION.toFixed(1)};
     float elevationRange = maxElevation - minElevation;
 
-    float disp = texture2D( displacementMap, vUv ).x * displacementScale + displacementBias;
+    float disp = texture2D( displacementMap, vMapUv ).x * displacementScale + displacementBias;
     vec4 texelColor = texture2D( map, vec2((disp - minElevation) / elevationRange, 0.0) );
-    texelColor = mapTexelToLinear( texelColor );
     diffuseColor *= texelColor;
 #endif`
             );
@@ -1215,7 +1214,7 @@ export class TileGeometryCreator {
                     displacementMap.buffer,
                     displacementMap.xCountVertices,
                     displacementMap.yCountVertices,
-                    THREE.LuminanceFormat,
+                    THREE.RedFormat,
                     THREE.FloatType
                 ),
                 displacementMap,

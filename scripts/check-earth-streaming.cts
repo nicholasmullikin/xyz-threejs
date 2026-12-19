@@ -48,7 +48,7 @@ async function main() {
           for (const o of t.objects)
             for (
               let i = 0;
-              i < ((o as ProbeMesh).material?.defines?.EARTH_DETAIL_SLOTS || 0);
+              i < Number((o as ProbeMesh).material?.defines?.EARTH_DETAIL_SLOTS || 0);
               i++
             ) {
               const f = (o as ProbeMesh).material.uniforms["detailFade" + i].value

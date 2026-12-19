@@ -168,13 +168,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
         }
         geometry.userData.measuredBuildings=state.adjustments?.size||0;
         if (last > first) {
-            const range = state.attribute.updateRange;
-            if (range.count > 0) {
-                first = Math.min(first, range.offset);
-                last = Math.max(last, range.offset + range.count);
-            }
-            range.offset = first;
-            range.count = last - first;
+            state.attribute.addUpdateRange(first, last - first);
             state.attribute.needsUpdate = true;
         }
         if (Number.isFinite(low)) {
@@ -449,7 +443,6 @@ void main(){
                     tileOrigin: material.uniforms.tileOrigin,
                     edgeGap: material.uniforms.edgeGap
                 },
-                extensions: { fragDepth: true },
                 fragmentShader: `#include <logdepthbuf_pars_fragment>
 varying vec2 boundaryUv;
 varying vec3 footprintCenter;
@@ -475,7 +468,6 @@ void main(){
                 vertexShader: vertex,
                 fragmentShader: fragment,
                 vertexColors: true,
-                extensions: { fragDepth: true, derivatives: true },
                 defines: {
                     ATMOSPHERE_STEPS: 6,
                     ...(spill ? { EARTH_LAMP_SPILL: 1 } : {}),

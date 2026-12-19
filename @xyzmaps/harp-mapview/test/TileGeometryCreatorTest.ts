@@ -294,7 +294,7 @@ describe("TileGeometryCreator", () => {
 
         expect(userData).to.have.property("texture");
         expect(userData.texture).to.be.an.instanceOf(THREE.DataTexture);
-        const imageData: ImageData = (userData.texture as THREE.DataTexture).image;
+        const imageData = (userData.texture as THREE.DataTexture).image;
         assert.equal(imageData.width, decodedDisplacementMap.xCountVertices);
         assert.equal(imageData.height, decodedDisplacementMap.yCountVertices);
     });
@@ -571,7 +571,7 @@ describe("TileGeometryCreator", () => {
             });
             initTexturesStub = sandbox.stub().callsFake(async (texture: THREE.Texture) => {
                 await promise;
-                texture?.onUpdate();
+                texture.onUpdate?.(texture);
             });
             (mapView.renderer as typeof mapView.renderer & { initTexture: typeof initTexturesStub }).initTexture = initTexturesStub;
             decodedTile = getTexturedTile();

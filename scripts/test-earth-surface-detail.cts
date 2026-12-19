@@ -179,11 +179,11 @@ test("water masks upload only changed rectangles and fade on zoom-out without up
     update() {},
     renderer: {
       capabilities: { maxTextures: 16, isWebGL2: true },
-      copyTextureToTexture(offset: import("three").Vector2, src: import("three").DataTexture, dst: import("three").DataTexture) {
+      copyTextureToTexture(src: import("three").DataTexture, dst: import("three").DataTexture, region: null, offset: import("three").Vector2) {
         patches.push({
           x: offset.x,
           y: offset.y,
-          bytes: src.image.data.slice(),
+          bytes: new Uint8ClampedArray(src.image.data!),
           dst,
         })
       },
@@ -209,8 +209,8 @@ test("water masks upload only changed rectangles and fade on zoom-out without up
     water.update(entries, "a")
     assert.ok(patches[1].bytes.every((n: number) => n === 0))
     const { x, y, dst } = patches[1]
-    assert.equal(dst.image.data[y * 1024 + x], 0)
-    assert.equal(dst.image.data[patches[0].y * 1024 + patches[0].x], 255)
+    assert.equal(dst.image.data![y * 1024 + x], 0)
+    assert.equal(dst.image.data![patches[0].y * 1024 + patches[0].x], 255)
     now = 500
     const uniforms = {
       mappedWater: {}, waterFades: {} as { value: number[] }, waveDetail: {},

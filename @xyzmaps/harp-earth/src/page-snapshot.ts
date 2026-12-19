@@ -126,7 +126,7 @@ function drawCompressed(ctx: CanvasRenderingContext2D | OffscreenCanvasRendering
         texture.mipmaps.length - 1,
         Math.max(0, Math.floor(Math.log2(Math.min(sw / targetWidth, sh / targetHeight))))
     );
-    const mip = texture.mipmaps[level],
+    const mip = texture.mipmaps[level] as Parameters<typeof decodeBC7>[0],
         scale = 2 ** -level;
     const px = sx * scale,
         py = sy * scale,

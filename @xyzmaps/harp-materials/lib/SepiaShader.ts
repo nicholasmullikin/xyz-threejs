@@ -9,7 +9,7 @@ import * as THREE from "three";
 /**
  * `SepiaShader`.
  */
-export const SepiaShader: THREE.Shader = {
+export const SepiaShader: import("three/src/renderers/shaders/ShaderLib.js").ShaderLibShader = {
     uniforms: {
         tDiffuse: { value: null },
         amount: { value: 1.0 }

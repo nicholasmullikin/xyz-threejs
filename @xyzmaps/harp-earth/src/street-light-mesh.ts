@@ -110,8 +110,8 @@ function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps
         }
         g.instanceCount = points.length;
         for (const a of [bases, slopes]) {
-            a.updateRange.offset = 0;
-            a.updateRange.count = 3 * points.length;
+            a.clearUpdateRanges();
+            if (points.length) a.addUpdateRange(0, 3 * points.length);
             if (points.length) a.needsUpdate = true;
         }
     }

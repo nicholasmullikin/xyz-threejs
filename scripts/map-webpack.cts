@@ -1,7 +1,8 @@
 const fs: typeof import("node:fs") = require("node:fs"), path: typeof import("node:path") = require("node:path");
 const root = path.resolve(__dirname, ".."), examples = path.join(root, "@xyzmaps/harp-examples");
 const req = require("node:module").createRequire(path.join(examples, "package.json"));
-const aliases = { three: path.dirname(path.dirname(req.resolve("three"))) };
+const three = path.dirname(path.dirname(req.resolve("three")));
+const aliases = { "three/addons": path.join(three, "examples/jsm"), three };
 for (const name of fs.readdirSync(path.join(root, "@xyzmaps"))) {
     const dir = path.join(root, "@xyzmaps", name);
     if (fs.existsSync(path.join(dir, "index.ts"))) {
