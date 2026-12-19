@@ -13,6 +13,20 @@ Open [the viewer](http://127.0.0.1:8011/harp/rendering_globe-atmosphere.html) or
 
 The public helper `resources/earth/embed.js` exports `earthDemoUrl(options)` and ships with TypeScript declarations. It returns a relative URL. The host supplies the URL prefix, credentials and page preferences. Host pages may use the lightweight preview via `resources/earth/opening-preview.js`.
 
+## Experimental WebGL 2 preview
+
+Three r187 requires WebGL 2. To exercise the fallback, build the stable branch in a separate checkout with `yarn build:earth`, then run the following in the r187 checkout. Use a new output directory for each preview.
+
+```sh
+yarn build:earth
+node scripts/stage-earth-pair.cts dist/earth ../photoreal-map/dist/earth dist/pair
+node -e "const e=require('express');e().use('/harp',e.static('dist/pair')).listen(8011,'127.0.0.1')"
+```
+
+With the server running and `MAPBOX_TOKEN` available, run `node scripts/check-earth-pair.cts` in a second shell. It checks the viewer and background with normal WebGL 2, disabled WebGL 2 and a refused WebGL 2 context. The fallback stays on the same origin and preserves the camera, credentials and fragment. A browser without either WebGL version still needs the host's failure UI.
+
+This preview keeps separate worker and resource paths for each renderer. Staging validates asset hashes and omits source maps. The paired directory duplicates shared data and has no single release manifest. Keep the individual builds for release verification.
+
 ## Validation and release
 
 ```sh

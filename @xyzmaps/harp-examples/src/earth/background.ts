@@ -1,5 +1,6 @@
 /** Orbital background mode, using the same MapView, globe material, atmosphere,
  * volumetric clouds and reconstruction as the interactive Earth application. */
+import { retryWebGL1 } from "./webgl-fallback";
 import * as THREE from "@xyzmaps/harp-earth/three";
 import { GeoCoordinates, sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView, MapViewPowerPreference, MapViewUtils } from "@xyzmaps/harp-mapview";
@@ -377,6 +378,8 @@ function main() {
 try {
     main();
 } catch (error) {
-    parent.postMessage({ type: "earth-background-failed" }, location.origin);
-    console.error("Earth background initialization failed", error);
+    if (!retryWebGL1(error)) {
+        parent.postMessage({ type: "earth-background-failed" }, location.origin);
+        console.error("Earth background initialization failed", error);
+    }
 }

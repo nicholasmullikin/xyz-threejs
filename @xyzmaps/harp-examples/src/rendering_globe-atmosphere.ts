@@ -1,6 +1,8 @@
 /* Globe example: application code lives in source and is bundled without post-build patches. */
+import { retryWebGL1 } from "./earth/webgl-fallback";
 import {main} from "./earth/main";
 main().catch(error=>{
+ if (retryWebGL1(error)) return;
  document.getElementById("earth-start")?.remove();
  if(parent!==window && new URLSearchParams(location.search).get("backdrop")==="1")
    parent.postMessage({type:"earth-background-failed"},location.origin);
