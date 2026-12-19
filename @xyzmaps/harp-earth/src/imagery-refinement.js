@@ -61,7 +61,8 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
         lastMode,
         previouslyRegional,
         previouslyDetailEligible,
-        previousFootprint;
+        previousFootprint,
+        previousBonus;
     let drawSource,
         drawRevision = -1,
         drawPlan;
@@ -82,10 +83,16 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
             height !== map.canvas.height;
         const nextBudget=residentBudget?.();
         const budgetChanged=nextBudget && (nextBudget.baseLimit!==budget.baseLimit || nextBudget.pageLimit!==budget.pageLimit);
+        // Spend at most six of the 22 reserve pages on settled high-resolution
+        // satellite views. Leave small caches and open-survey budgets alone.
+        const reserve = capacity && mode === "a" && !openSource && map.zoomLevel >= 13 &&
+            (nextBudget ?? budget).pageLimit === 12 && map.canvas.width * map.canvas.height >= 4000000 ? 6 : 0;
+        const bonus = map.cameraIsMoving ? 0 : reserve;
         const footprint =
             capacity && mode === "a" && map.zoomLevel >= 12 && detailEligible ? anisotropy : 1;
         if (
             capacity === activeSlots &&
+            bonus === previousBonus &&
             !budgetChanged &&
             !geometryChanged &&
             !cameraChanged &&
@@ -116,6 +123,7 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
         width = map.canvas.width;
         height = map.canvas.height;
         previousFootprint = footprint;
+        previousBonus = bonus;
         const samples = !satellite && mode === "a" ? [] : sample(map, rendered.values(), footprint);
         previousClipFromEye
             .multiplyMatrices(previousProjection, previousCamera)
@@ -147,19 +155,21 @@ function createRefinement(THREE, map, options, lifetime, stats, budget, satellit
         plan = selectPages(
             samples,
             enabled ? activeSlots : 0,
-            enabled ? cover.pageLimit : 0,
+            enabled ? cover.pageLimit + bonus : 0,
             plan.selected
         );
         // On tight caches, lend idle detail slots to visible meshes while reserving the root.
         const extra = enabled && options.localCompression && map.zoomLevel >= 13
-            ? Math.min(cover.pageLimit - plan.selected.size, Math.max(0, plan.tiles.size + 1 - cover.baseLimit))
+            ? Math.min(cover.pageLimit + bonus - plan.selected.size, Math.max(0, plan.tiles.size + 1 - cover.baseLimit))
             : 0;
         const base = selectBase(rendered.values(), plan.tiles, cover.baseLimit + extra, previousBase);
         plan.base = base.levels;
         // Reuse cached detail in spare base slots without scheduling extra downloads.
         // During a descent, cached approach images can be sharper than the current mesh.
         const reuse = canDrawDetail && !detailEligible && !openSource && map.zoomLevel >= 8;
-        plan.residentLimit = plan.selected.size || reuse ? cover.pageLimit - extra + base.spare : 0;
+        // A drag can still draw the extra pages already in memory.
+        plan.residentLimit = plan.selected.size || reuse
+            ? cover.pageLimit + reserve - extra + base.spare : 0;
         plan.samples = samples;
         plan.gridCells =
             24 * Math.max(6, Math.min(32, Math.round((24 * height) / Math.max(1, width))));

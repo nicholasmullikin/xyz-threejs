@@ -47,6 +47,9 @@ function createSurfaceLookup(requestFrame) {
                 z + "/" + Math.floor(tile.x / scale) + "/" + Math.floor(tile.y / scale)
             );
             if (ref) {
+                // Roof detail covers only part of a building tile. Keep its
+                // fallback recent without pinning it or promoting canopy reads.
+                if (limit) ref.last = now;
                 // Keep the previous image underneath a newly arrived ancestor.
                 if (base) details.unshift(base);
                 base = page(ref);

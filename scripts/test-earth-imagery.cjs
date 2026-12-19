@@ -190,7 +190,9 @@ test("borrowed roof imagery has correctly oriented ancestor and child transforms
   assert.equal(lookup.fading, false)
   assert.equal(frames, 1)
   assert.equal(r.details[0].texture, child.texture)
-  assert.equal(parent.last, 7)
+  assert.equal(parent.last, 300)
+  lookup.get(tileKey, [], [], cache, 0, 400)
+  assert.equal(parent.last, 300)
   assert.equal(child.last, 7)
   cache.delete(child.key)
   lookup.reset()
@@ -1278,4 +1280,39 @@ test("Blue Marble has no bright Arctic seam at the longitude wrap", async () => 
       assert.ok(Math.abs(red[y * width] - red[(y + 1) * width - 1]) < 30, file + " row " + y)
     }
   }
+})
+
+test("settled 4K views request more detail and keep cached detail during a drag", () => {
+  const { createRefinement } = load("imagery-refinement")
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.5, 1000)
+  camera.position.z = 32
+  camera.updateMatrixWorld()
+  const capabilities = { maxTextures: 32, getMaxAnisotropy: () => 4 }
+  const canvas = { width: 3840, height: 2160 }
+  const map = { camera, canvas, renderer: { capabilities }, zoomLevel: 15, cameraIsMoving: true }
+  const tiles = [0, 1, 2, 3].map(i => {
+    const mesh = plane(15, 0)
+    mesh.tileKey.column += i % 2
+    mesh.tileKey.row += i >> 1
+    mesh.center.set(i % 2 ? 17 : -17, i < 2 ? 17 : -17, 0)
+    return mesh
+  })
+  const budget = { baseLimit: 38, pageLimit: 12 }
+  const r = createRefinement(THREE, map, {}, {}, {}, budget, true)
+  r.update(tiles, "a", 0, 1)
+  assert.equal(r.plan.selected.size, 12)
+  map.cameraIsMoving = false
+  r.update(tiles, "a", 200, 1)
+  assert.equal(r.plan.selected.size, 18)
+  const cache = new Set(r.plan.selected.keys())
+  map.cameraIsMoving = true
+  r.update(tiles, "a", 400, 1)
+  assert.equal(r.plan.selected.size, 12)
+  const drawn = [...r.residentPages(cache, 1).values()]
+  assert.equal(drawn.flatMap(tile => tile.pages).length, 18)
+  map.cameraIsMoving = false
+  canvas.width = 1920
+  canvas.height = 1080
+  r.update(tiles, "a", 600, 1)
+  assert.ok(r.plan.selected.size <= 12)
 })
