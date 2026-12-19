@@ -205,7 +205,7 @@ describe("PolarTileDataSource", function () {
             for (const tileObject of tile.objects) {
                 const mesh = tileObject as THREE.Mesh;
 
-                const positionBufferAttribute = mesh.geometry.getAttribute("position");
+                const positionBufferAttribute = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
                 for (let i = 0; i < positionBufferAttribute.itemSize; i++) {
                     const point = new THREE.Vector3(
                         positionBufferAttribute.getX(i),

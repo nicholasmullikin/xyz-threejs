@@ -10,7 +10,7 @@ import { GeoCoordinates } from "@xyzmaps/harp-geoutils";
 import { CopyrightElementHandler, MapView } from "@xyzmaps/harp-mapview";
 import { GeoJsonDataProvider, VectorTileDataSource } from "@xyzmaps/harp-vectortile-datasource";
 
-import * as geojson from "../resources/italy.json";
+import geojson from "../resources/italy.json";
 
 /**
  * In this example showcases how to use the styling of a [[VectorTileDataSource]] that using a

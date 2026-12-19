@@ -9,11 +9,11 @@ import type { DecodedTile, ITileDecoder } from "@xyzmaps/harp-datasource-protoco
 import { Tile, DataSource, MapViewUtils, ConcurrentDecoderFacade } from "@xyzmaps/harp-mapview";
 import { GeoCoordinates, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import type { TileKeyEntry } from "@xyzmaps/harp-mapview";
-import { setTerrainRetreat } from "@xyzmaps/harp-terrain-datasource/geomorph/index.js";
-import { createTerrainStream } from "./terrain-stream";
-import { regionalFallbackCut, selectTerrainTiles, surveyWindow } from "./terrain-selection";
-import { getTerrainMorph, getNativeTerrainSurface, terrainTopology } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample";
-import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid";
+import { setTerrainRetreat } from "@xyzmaps/harp-terrain-datasource/geomorph/index.ts";
+import { createTerrainStream } from "./terrain-stream.ts";
+import { regionalFallbackCut, selectTerrainTiles, surveyWindow } from "./terrain-selection.ts";
+import { getTerrainMorph, getNativeTerrainSurface, terrainTopology } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
+import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import { fetchTerrain } from "./math";
 import { TerrainPack, DETAIL_BASE } from "./terrain-pack";
 import type { WorldTerrain } from "./world-terrain";
@@ -338,7 +338,7 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
                 const root = key.changedLevelBy(8 - key.level);
                 if (root.row * 256 + root.column !== region || !provider.pack?.availability(key, false))
                     return false;
-                const mesh = tile.objects.find(object => (object as THREE.Mesh).isMesh);
+                const mesh = tile.objects.find((object): object is THREE.Mesh => (object as THREE.Mesh).isMesh);
                 return providerOf(mesh) !== 3;
             }, true);
         });

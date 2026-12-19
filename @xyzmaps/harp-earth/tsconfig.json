@@ -1,0 +1,17 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "target": "ES2022",
+        "moduleResolution": "Node",
+        "resolveJsonModule": true,
+        "module": "ESNext",
+        "allowImportingTsExtensions": true,
+        "esModuleInterop": true,
+        "strict": true,
+        "skipLibCheck": true,
+        "noEmit": true,
+        "types": ["node", "@webgpu/types"],
+        "moduleDetection": "force"
+    },
+    "include": ["*.ts", "src/**/*.ts", "src/**/*.cts"]
+}

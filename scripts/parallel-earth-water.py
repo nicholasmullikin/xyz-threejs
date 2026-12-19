@@ -29,7 +29,7 @@ def batch(folder, side, workers, offset, env):
     spec = folder / "cases.json"
     spec.write_text(json.dumps(settings))
     start = time.monotonic()
-    subprocess.run(["node", "scripts/check-earth-water-reflections.cjs", "--visual-batch",
+    subprocess.run(["node", "scripts/check-earth-water-reflections.cts", "--visual-batch",
                     str(folder), str(spec), str(workers)], env=env, check=True, timeout=210)
     return time.monotonic() - start
 

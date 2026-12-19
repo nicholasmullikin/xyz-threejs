@@ -40,7 +40,7 @@ new TerrainDataSource(TerrainDataSourceOptions)
 Terrain Datasource comes with three.js material for elevation based styling. You can specify different colors for different altitudes.
 
 ```js
-import { ElevationMaterial } from '@xyzmaps/harp-terrain-datasource/src/terrain-tile'
+import { ElevationMaterial } from '@xyzmaps/harp-terrain-datasource/src/terrain-tile.ts'
 
 new ElevationMaterial(decodedTile, options)
 ```

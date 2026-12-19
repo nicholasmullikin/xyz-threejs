@@ -11,7 +11,7 @@ Run from the monorepo with uv, FFmpeg and the project's Playwright Chromium inst
 ```sh
 set -eo pipefail
 uv run scripts/iss/pass.py poses "$OUT/$NAME"
-node scripts/record-earth-iss.cjs "$OUT/$NAME"
+node scripts/record-earth-iss.cts "$OUT/$NAME"
 uv run scripts/iss/pass.py warp "$OUT/$NAME" | ffmpeg -loglevel error -f rawvideo -pix_fmt bgr24 -video_size 1280x720 -framerate 15 -i - -c:v libx264 -preset fast -pix_fmt yuv420p -crf 14 -movflags +faststart "$OUT/$NAME.mp4"
 ```
 
@@ -38,7 +38,7 @@ Use the lighting build and another build with both patches applied. For each pas
 
 ```sh
 uv run scripts/iss/pass.py sample "$OUT/$NAME"
-node scripts/record-earth-iss.cjs "$OUT/$NAME"
+node scripts/record-earth-iss.cts "$OUT/$NAME"
 uv run scripts/iss/pass.py stills "$OUT/$NAME"
 # After both captures
 uv run scripts/iss/pass.py horizon "$OUT"
@@ -51,7 +51,7 @@ The test uses 24 frames spaced five seconds apart. Take the median image, then m
 For the final angle-sensitive candidate apply `slant.patch` and `airglow.patch` to the base build instead of `lights.patch`. The original video comparison remains fixed at its published settings. Set EARTH_PREVIEW_URL to each local build in turn. Use a distinct output directory for each run.
 
 ```sh
-node scripts/iss/zoom.cjs "$OUT" 960 9
+node scripts/iss/zoom.cts "$OUT" 960 9
 uv run scripts/iss/pass.py zoom "$OUT"
 ```
 
@@ -89,11 +89,11 @@ Build the combined version first, then build a separate version with `git apply 
 
 ```sh
 uv run scripts/iss/stability.py poses "$BASE"
-node scripts/record-earth-iss.cjs "$BASE" --lossless
+node scripts/record-earth-iss.cts "$BASE" --lossless
 uv run scripts/iss/stability.py measure "$BASE"
 # Change EARTH_PREVIEW_URL to the second preview.
 uv run scripts/iss/stability.py poses "$TEST"
-node scripts/record-earth-iss.cjs "$TEST" --lossless
+node scripts/record-earth-iss.cts "$TEST" --lossless
 uv run scripts/iss/stability.py measure "$TEST" "$BASE"
 ```
 
@@ -152,7 +152,7 @@ for row in {13..18}; do
   done
 done
 uv run scripts/iss/offshore.py "$tiles" "$ETOPO" > "$OUT/offshore.json"
-node scripts/record-earth-iss.cjs "$OUT" --regional --offshore
+node scripts/record-earth-iss.cts "$OUT" --regional --offshore
 for name in paired offshore; do
   frames="$OUT"
   if [ "$name" = paired ]; then frames="$OUT/before"; fi

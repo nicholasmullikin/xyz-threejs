@@ -24,7 +24,7 @@ import duckdb
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import write
 
-# Numeric order is part of the ERF4 tile layout. Keep in sync with roof-shapes.js.
+# Numeric order is part of the ERF4 tile layout. Keep in sync with roof-shapes.ts.
 SHAPES = (
     "gabled",
     "hipped",

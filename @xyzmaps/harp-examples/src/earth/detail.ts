@@ -25,15 +25,15 @@ export async function addDetail(map: MapView, params: URLSearchParams, token: st
     }
     if (map.disposed) return;
     const terrain = new EarthTerrainDataSource(token, pack, open);
-    const earthMap = attachEarth(map, terrain, token, backdrop ? undefined : require("./controls").createControls,
-        require("./terrain-reference"), orbit);
+    const earthMap = attachEarth(map, terrain, token, backdrop ? undefined : require("./controls.ts").createControls,
+        require("./terrain-reference.ts").default, orbit);
     if (!backdrop) attachDiagnostics(earthMap, terrain);
     await map.addDataSource(terrain);
 }
 
 function attachDiagnostics(map: ReturnType<typeof attachEarth>, terrain: EarthTerrainDataSource) {
     const earth = map.earth;
-    const diagnostics = require("./diagnostics").setupDiagnostics(THREE, map, earth, terrain);
+    const diagnostics = require("./diagnostics.ts").setupDiagnostics(THREE, map, earth, terrain);
     let contours = true,
         hillshade = 0.6,
         showHud = false;

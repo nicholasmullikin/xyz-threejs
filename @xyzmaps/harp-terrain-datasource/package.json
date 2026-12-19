@@ -2,10 +2,10 @@
   "name": "@xyzmaps/harp-terrain-datasource",
   "version": "0.7.2",
   "description": "Datasource to render terrain data in quantized-mesh and terrarium formats with harp.gl",
-  "main": "src/index.js",
-  "typings": "src/index.d.ts",
+  "main": "src/index.ts",
+  "typings": "src/index.ts",
   "scripts": {
-    "test": "standard ./src/**/*.js ./example/src/**/*.js",
+    "test": "tsc -p tsconfig.json",
     "build-example": "cd example && npm run build",
     "deploy-example": "yarn build-example && gh-pages -d ./example -s '{dist/**,index.html}'"
   },

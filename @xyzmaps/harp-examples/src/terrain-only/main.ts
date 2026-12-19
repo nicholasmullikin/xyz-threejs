@@ -3,7 +3,7 @@ import { sphereProjection, webMercatorTilingScheme } from "@xyzmaps/harp-geoutil
 import { MapControls } from "@xyzmaps/harp-map-controls";
 import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 import { TerrainDataSource } from "@xyzmaps/harp-terrain-datasource";
-import { createTerrainGeomorph } from "@xyzmaps/harp-terrain-datasource/geomorph/index.js";
+import { createTerrainGeomorph } from "@xyzmaps/harp-terrain-datasource/geomorph/index.ts";
 import { PNG_DECODER_SERVICE_TYPE, TerrainBaseline } from "@xyzmaps/harp-terrain-datasource/raster";
 
 async function main() {

@@ -11,8 +11,8 @@ import {
 } from "@xyzmaps/harp-mapview-decoder/index-worker";
 import { OrientedBox3 } from "@xyzmaps/harp-geoutils";
 // Geometry generation stays independent of WebGL and runs in harp's worker pool.
-import { buildTile } from "./building-geometry.mjs";
-import { splitRoofTags } from "./roof-tags";
+import { buildTile } from "./building-geometry.ts";
+import { splitRoofTags } from "./roof-tags.ts";
 export const BUILDING_DECODER = "earth-buildings";
 export class BuildingDecoder implements ITileDecoder {
     connect() {

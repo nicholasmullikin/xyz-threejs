@@ -4,9 +4,10 @@
   "description": "Decoder for the Quantized Mesh 1.0 format",
   "main": "dist/quantized-mesh-decoder.js",
   "unpkg": "dist/quantized-mesh-decoder.min.js",
-  "module": "src/index.js",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
   "scripts": {
-    "test": "karma start --single-run && standard",
+    "test": "karma start --single-run",
     "build": "rollup -c"
   },
   "license": "MIT",

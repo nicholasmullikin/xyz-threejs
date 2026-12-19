@@ -1,6 +1,6 @@
 # Earth example
 
-This checkout contains the XYZ Maps packages, Earth demo, data, build tools, fixtures and renderer tests. The demo runs independently of a website. Use Node 22 and the checked-in Yarn 4 release.
+This checkout contains the XYZ Maps packages, Earth demo, data, build tools, fixtures and renderer tests. The demo runs independently of a website. Use Node 22.18+ or Node 24 LTS and the checked-in Yarn 4 release.
 
 ```sh
 corepack enable
@@ -16,6 +16,7 @@ The public helper `resources/earth/embed.js` exports `earthDemoUrl(options)` and
 ## Validation and release
 
 ```sh
+yarn typecheck
 yarn typecheck:earth
 yarn lint:earth
 yarn test:maps
@@ -24,7 +25,7 @@ yarn test:maps:nasa
 yarn test:maps:smoke
 ```
 
-The [NASA EPIC comparison](../scripts/fixtures/epic/README.md) uses checked-in photographs. Additional live checks use `MAPBOX_TOKEN` and `EARTH_PREVIEW_URL`. Run `yarn test:maps:browser` for rendering and `yarn test:maps:browser-source` for cloud checks. Run `node scripts/check-earth-extraction.cjs /tmp/earth-run` against each candidate for performance comparisons.
+The [NASA EPIC comparison](../scripts/fixtures/epic/README.md) uses checked-in photographs. Additional live checks use `MAPBOX_TOKEN` and `EARTH_PREVIEW_URL`. Run `yarn test:maps:browser` for rendering and `yarn test:maps:browser-source` for cloud checks. Run `node scripts/check-earth-extraction.cts /tmp/earth-run` against each candidate for performance comparisons.
 
 Before publishing, commit the renderer changes and run `yarn build:earth && yarn verify:earth`. Verification checks the tracked inputs and rebuilds in an empty directory. To compare with a consumer's installed distribution, pass its manifest path to `yarn verify:earth`. Publish the source revision before distributing the example. The normal build uses checked-in imagery. To regenerate panoramas and posters after a build, run `yarn build:earth-background /path/to/worldColour.5400x2700.jpg` with Playwright Firefox installed, then rebuild.
 
@@ -53,11 +54,11 @@ The native geometry cache uses a 200 MiB soft budget shared by data sources. Vis
 
 ## Clouds
 
-`environment.js` owns the NASA coverage/night textures and wind clock. `cloud-model.js` defines the ten WMO genera, latitude-adjusted height profiles, regional weather selection, density, conservative horizon/latitude bounds, and quality budgets. `clouds.js` integrates density through spherical shell intervals using Beer extinction, two light probes, a dual-lobe phase, and approximate multiple scattering. These are visual approximations, not a forecast, microphysics model, or live cloud observations.
+`environment.js` owns the NASA coverage/night textures and wind clock. `cloud-model.ts` defines the ten WMO genera, latitude-adjusted height profiles, regional weather selection, density, conservative horizon/latitude bounds, and quality budgets. `clouds.ts` integrates density through spherical shell intervals using Beer extinction, two light probes, a dual-lobe phase, and approximate multiple scattering. These are visual approximations, not a forecast, microphysics model, or live cloud observations.
 
 The ten presets are cirrus, cirrocumulus, cirrostratus, altocumulus, altostratus, nimbostratus, stratocumulus, stratus, cumulus, and cumulonimbus. Automatic mode mixes families using the historical NASA coverage field and procedural regional masks. Convective clouds have column envelopes and height-varying caps/anvils; ice clouds use stretched noise; decks have shallow profiles. Wind varies with altitude. Unresolvable local detail fades to regional coverage at orbital distances.
 
-`cloud-reconstruction.js` owns one raw cloud target and two history targets, including depth textures that store normalized scattering altitude (0–18.1 km), rather than logarithmic viewing distance. This preserves sub-metre height precision even with 16-bit depth storage when the camera is in orbit. Camera altitude is computed in JavaScript at double precision, and cloud altitude and shell intersections use factored differences rather than subtracting nearly equal planet-scale squared distances. This prevents terrain-colored stippling through clouds at grazing angles. It reprojects the first-scattering point, rejects depth disocclusions, clamps history to a spatial neighbourhood, and filters **premultiplied** radiance/opacity. Cloud preset, quality, sun, and target-size changes invalidate history. Lost WebGL contexts do not advance cloud history; restoration recreates the attachments before accumulation resumes. The main composite reconstructs the resolved scattering altitude on the full-resolution viewing ray before comparing logarithmic depth against terrain/buildings. Copying a neighbouring ray’s depth directly causes clouds to disappear over the curved globe in orbital views. Scene colours are never accumulated into cloud history. Resizing replaces the color/depth attachments together, because repeated in-place depth-target resizing left empty buffers on Firefox WebGL 1. All render-target, viewport, scissor, clear-colour, and auto-clear state is restored before MapView draws its main scene.
+`cloud-reconstruction.ts` owns one raw cloud target and two history targets, including depth textures that store normalized scattering altitude (0–18.1 km), rather than logarithmic viewing distance. This preserves sub-metre height precision even with 16-bit depth storage when the camera is in orbit. Camera altitude is computed in JavaScript at double precision, and cloud altitude and shell intersections use factored differences rather than subtracting nearly equal planet-scale squared distances. This prevents terrain-colored stippling through clouds at grazing angles. It reprojects the first-scattering point, rejects depth disocclusions, clamps history to a spatial neighbourhood, and filters **premultiplied** radiance/opacity. Cloud preset, quality, sun, and target-size changes invalidate history. Lost WebGL contexts do not advance cloud history; restoration recreates the attachments before accumulation resumes. The main composite reconstructs the resolved scattering altitude on the full-resolution viewing ray before comparing logarithmic depth against terrain/buildings. Copying a neighbouring ray’s depth directly causes clouds to disappear over the curved globe in orbital views. Scene colours are never accumulated into cloud history. Resizing replaces the color/depth attachments together, because repeated in-place depth-target resizing left empty buffers on Firefox WebGL 1. All render-target, viewport, scissor, clear-colour, and auto-clear state is restored before MapView draws its main scene.
 
 | Quality            | Maximum volume samples per ray | Maximum cloud-pass pixels | Maximum scale relative to drawing buffer |
 | ------------------ | -----------------------------: | ------------------------: | ---------------------------------------: |
@@ -67,11 +68,11 @@ The ten presets are cirrus, cirrocumulus, cirrostratus, altocumulus, altostratus
 
 The volume pass skips empty density, exits at transmittance 0.015, bounds tangent traces to 360 km, and avoids sampling noise after it becomes subpixel. Cloud-only animation requests at most 20 frames/second and pauses in hidden tabs; camera interaction can render more often. Platforms without depth textures use a direct, 24-sample cloud pass without temporal reconstruction. Firefox WebGL 1 is supported; no WebGL 2 volume texture is required.
 
-`cloud-noise.js` generates a periodic 64³ Perlin-style value/Worley volume offline; `scripts/build-cloud-noise.cjs` encodes it using Node built-ins. The 528² RGBA atlas includes a wrapping gutter around every slice and **must be uploaded with `flipY = false`**, linear filtering, and no 2D mipmaps. Flipping a packed atlas reorders slice rows and introduces seams. The build generates and hashes a lossless WebP for normal loading and retains the PNG as a decode or network fallback. Browser checks compare all uploaded WebGL pixels and exercise both fallback paths. No CPU noise generation runs during animation.
+`cloud-noise.ts` generates a periodic 64³ Perlin-style value/Worley volume offline; `scripts/build-cloud-noise.cts` encodes it using Node built-ins. The 528² RGBA atlas includes a wrapping gutter around every slice and **must be uploaded with `flipY = false`**, linear filtering, and no 2D mipmaps. Flipping a packed atlas reorders slice rows and introduces seams. The build generates and hashes a lossless WebP for normal loading and retains the PNG as a decode or network fallback. Browser checks compare all uploaded WebGL pixels and exercise both fallback paths. No CPU noise generation runs during animation.
 
 The compact toolbar has **Earth**, **Explore**, and **Environment**. Explore contains landscapes, the Sky viewpoint, and city navigation; choosing a destination closes the panel. Environment groups local solar time, day/night/animation, weather, and ground-layer switches. The solar-time readout follows the current target longitude, and cloud settings disable when clouds are switched off. Only one panel is open at a time; Escape restores focus to its trigger, clicking the map dismisses it, and panels scroll independently on small screens. Native harp zoom, compass, and tilt controls use matching styling without the debug zoom input. Fullscreen remains available at the upper right, with accessible labels for entry and exit. The site iframe must retain `allowFullScreen`.
 
-UI structure and behavior live in `controls.js`; scoped styles live in `controls-style.js`. Regression helpers open the relevant panel through its visible toolbar button before interacting with its controls.
+UI structure and behavior live in `controls.ts`; scoped styles live in `controls-style.ts`. Regression helpers open the relevant panel through its visible toolbar button before interacting with its controls.
 
 The implementation draws on [Guerrilla's Nubis weather/Perlin-Worley approach](https://www.guerrilla-games.com/read/nubis-authoring-real-time-volumetric-cloudscapes-with-the-decima-engine), [Unreal's scalable volume rendering and lighting approximations](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-component-in-unreal-engine), and the [WMO genus/height classification](https://cloudatlas.wmo.int/clouds-definitions.html). It does not implement Nubis³ voxel simulation or promise those engines' frame times.
 
@@ -82,7 +83,7 @@ Cloud browser checks render all ten genera in Chrome and Firefox WebGL 1, sample
 
 The renderer build emits `resources/earth/opening-preview.js` from the same atlas and projection as the iframe. Gatsby defers this small script until the preview canvas is in the document. The `EarthOpening` component carries the pixels, transform and elapsed flight time across Gatsby's root replacement. The full-window page and the backdrop both use it. Gatsby also preloads the route and static query JSON needed to mount the page. The post grid reserves space for images and requests later thumbnails near the viewport.
 
-The 224 × 224 preview and live camera use `opening-pose.js` for the same projected size, tilt and easing. The iframe inherits the host's elapsed time. It slows the approach near the midpoint while waiting for WebGL, which finishes the flight. The preview uses the live camera's link validator. Reduced motion and valid camera links skip the animation. The blog checks the same device and motion preferences before and after hydration. Pausing also stops the iframe preview during a slow download. Explore enables toolbar zoom immediately and advertises drag gestures once navigation is ready.
+The 224 × 224 preview and live camera use `opening-pose.ts` for the same projected size, tilt and easing. The iframe inherits the host's elapsed time. It slows the approach near the midpoint while waiting for WebGL, which finishes the flight. The preview uses the live camera's link validator. Reduced motion and valid camera links skip the animation. The blog checks the same device and motion preferences before and after hydration. Pausing also stops the iframe preview during a slow download. Explore enables toolbar zoom immediately and advertises drag gestures once navigation is ready.
 
 The browser build resolves Three.js source modules independently so the optional survey reader can load its own dependencies on demand. Keep the injected JS API in `@xyzmaps/harp-earth/three.ts` narrow. The renderer map tests check the exported names.
 
@@ -135,13 +136,13 @@ and `map.earth.performance`; the blog iframe exposes `event.detail.performance` 
 `earth-ready` even before `map.earth` is attached. The separate orbital demo exposes
 `background.performance`. No synchronous GPU readback occurs in production.
 
-`scripts/build-atmosphere-lut.cjs` generates `earth/atmosphere-lut.json` before
-bundling. `atmosphere-lut.js` retains the reference physical integration for
+`scripts/build-atmosphere-lut.cts` generates `earth/atmosphere-lut.json` before
+bundling. `atmosphere-lut.ts` retains the reference physical integration for
 builds and tests; that integration is absent from the browser dependency graph.
 Every byte of the baked 256×64 table is checked against the reference generator.
 
 The orbital background specializes the shared terrain shader to remove tile
-blends and contours. Its `atmosphere-cache.js` stores surface scattering and
+blends and contours. Its `atmosphere-cache.ts` stores surface scattering and
 transmission in two halves of an RGBA8 atlas. Each half is capped at 60K pixels
 and half drawing-buffer resolution. Camera, sun, viewport, and context-restoration
 changes invalidate the cache; stationary frames reuse it. The sky and the narrow
@@ -150,7 +151,7 @@ caching that band produced colored horizon fringes. Ground-level terrain retains
 direct atmospheric integration. All targets and GL state belong to the effect
 and are restored/disposed through the normal lifecycle.
 
-`check-earth-performance.cjs` measures stationary and moving orbital views, with
+`check-earth-performance.cts` measures stationary and moving orbital views, with
 and without clouds. It attaches the same profiler to an older reference build
 when needed. A one-pixel synchronous readback is deliberately confined to this
 offline benchmark to bound submitted work; the reported completed-frame time
@@ -158,16 +159,16 @@ includes CPU/driver/readback overhead and is not a pure GPU duration. GPU query
 results are reported separately. Chromium runs use SwiftShader, so they measure
 software rendering and must not be presented as physical-device battery results.
 
-`check-earth-adaptive-quality.cjs` verifies that real software-renderer timings
+`check-earth-adaptive-quality.cts` verifies that real software-renderer timings
 reduce both drawing and cloud budgets, then checks complete resource disposal.
 
-`check-earth-atmosphere-cache.cjs` compares four orbital views against a reference
+`check-earth-atmosphere-cache.cts` compares four orbital views against a reference
 preview, including the night-side horizon, close orbit and a polar view. Run the
 reference on a separate asset set before replacing the preview:
 
 ```sh
-EARTH_REFERENCE_URL=http://127.0.0.1:8011 EARTH_BACKGROUND_URL=http://127.0.0.1:8012 node scripts/check-earth-atmosphere-cache.cjs
-EARTH_BACKGROUND_URL=http://127.0.0.1:8012 EARTH_PERF_LABEL=candidate node scripts/check-earth-performance.cjs
+EARTH_REFERENCE_URL=http://127.0.0.1:8011 EARTH_BACKGROUND_URL=http://127.0.0.1:8012 node scripts/check-earth-atmosphere-cache.cts
+EARTH_BACKGROUND_URL=http://127.0.0.1:8012 EARTH_PERF_LABEL=candidate node scripts/check-earth-performance.cts
 ```
 
 The November 17 optimization comparison used a 1440×900 Chromium/SwiftShader
@@ -201,7 +202,7 @@ The optional worldwide source uses Mapterhorn’s regional elevation surveys whe
 
 The [global Mapterhorn archive](https://mapterhorn.com/data-access/) omits some areas, especially open water. The optional terrain reader checks a small coverage map through level 7 before fetching global elevation. A marked branch means at least one tile exists somewhere within it. Before opening a regional survey directory the reader checks only its level 6 region. The generator verifies that every archive listed in Mapterhorn’s download catalog has a marked region. Individual survey tiles still use their independent directories. An explicit repair can retry a skipped tile.
 
-When adopting a new archive, run `node scripts/build-world-coverage.cjs` from the workspace root and commit the resulting `@xyzmaps/harp-earth/src/world-coverage.json` with the reader. The generator reads about 21 MB of directory data, checks the archive identifier and tile count, and propagates coverage from each child to its ancestors. The JSON includes the source ETag. A stale snapshot may delay access to newly mapped areas until the next refresh. The coverage check itself requires no runtime network request.
+When adopting a new archive, run `node scripts/build-world-coverage.cts` from the workspace root and commit the resulting `@xyzmaps/harp-earth/src/world-coverage.json` with the reader. The generator reads about 21 MB of directory data, checks the archive identifier and tile count, and propagates coverage from each child to its ancestors. The JSON includes the source ETag. A stale snapshot may delay access to newly mapped areas until the next refresh. The coverage check itself requires no runtime network request.
 
 When live elevation is unavailable, the renderer keeps sufficiently detailed cached terrain. Elsewhere it reads a bundled approximation from NOAA ETOPO 2022. The global dataset occupies 3 MB. Only regional pages under the view download, and the normal live path requests none. The source is the public 60 arc-second ice-surface GeoTIFF, reprojected to Web Mercator up to ±85.05°. It preserves inland basins below sea level and the tops of the ice sheets. Near a cliff or a narrow valley its kilometer-scale samples can differ from surveyed terrain by hundreds of meters. Run `uv run --script scripts/build-earth-relief.py ETOPO_2022_v1_60s_N90W180_surface.tif @xyzmaps/harp-examples/src/earth/resources/terrain-base-v1` in the renderer checkout to rebuild the pages. [NOAA ETOPO 2022 downloads and citation](https://www.ncei.noaa.gov/products/etopo-global-relief-model)
 
@@ -226,21 +227,21 @@ Night lighting combines NASA Black Marble radiance at distance, grouped facade w
 
 Use `?view=52.5163,13.3777,35,90,65,-65&sun=15.6315&cloud=off&nightDetail=city&lamps=1` to inspect the Brandenburg Gate. City detail also enables experimental reflected street lighting on extruded walls when WebGL 2 has at least 16 texture units and the imagery budget exceeds 48 MiB. The local light field adds one 256 KiB texture while mapped lamps are enabled nearby. It combines fixture records with indirect light estimated from the existing zoom 13 road mask. The latter can illuminate walls beside a major road even when the lamp archive is empty. Its directional estimate assumes similar ground heights and omits intervening walls. Reflections in water and surveyed buildings retain their existing lighting.
 
-Serve byte ranges for `resources/earth/earth-data/street-lamps.pmtiles` and `resources/earth/earth-data/mapped-buildings/*.pmtiles`. Run `node scripts/check-earth-archives.cjs <full-renderer-URL>` to verify HTTP 206 responses and populated roofs and lamps in Paris. Omit the URL for the local preview.
+Serve byte ranges for `resources/earth/earth-data/street-lamps.pmtiles` and `resources/earth/earth-data/mapped-buildings/*.pmtiles`. Run `node scripts/check-earth-archives.cts <full-renderer-URL>` to verify HTTP 206 responses and populated roofs and lamps in Paris. Omit the URL for the local preview.
 
 The source checkout includes `scripts/build-street-lamps.py`, `scripts/build-lidar-index.py`, `scripts/build-survey-directory.py`, and `scripts/build-lunar-albedo.py` to reproduce the derived assets. Open the attribution at the bottom of the demo and choose **Sources** for the source organizations, per-layer licenses and attribution.
 
-Run `EARTH_PREVIEW_URL=http://localhost:8014 node scripts/check-earth-photomesh.cjs` to exercise a 150 m approach in Helsinki and Luxembourg on Chromium and Firefox WebGL 1. The check reads the rendered survey stencil while children arrive, compares it with displayed elevation, and verifies that disabling the source clears the stencil and exposes native elevation again.
+Run `EARTH_PREVIEW_URL=http://localhost:8014 node scripts/check-earth-photomesh.cts` to exercise a 150 m approach in Helsinki and Luxembourg on Chromium and Firefox WebGL 1. The check reads the rendered survey stencil while children arrive, compares it with displayed elevation, and verifies that disabling the source clears the stencil and exposes native elevation again.
 
 ### Replaying orbit-to-ground flights
 
-`scripts/check-earth-navigation.cjs` replays four fixed 40-second camera paths. They cover the Garibaldi ridge, Campus Point, Manhattan and the international date line. Each path includes a direction change and a return to a previous view. The output directory contains the per-frame intervals, completed transfer bytes by source, renderer identity, errors, a final screenshot and an optional recording.
+`scripts/check-earth-navigation.cts` replays four fixed 40-second camera paths. They cover the Garibaldi ridge, Campus Point, Manhattan and the international date line. Each path includes a direction change and a return to a previous view. The output directory contains the per-frame intervals, completed transfer bytes by source, renderer identity, errors, a final screenshot and an optional recording.
 
 ```sh
 EARTH_PREVIEW_URL=http://localhost:8014 \
 EARTH_FLIGHT_ROUTE=mountain EARTH_FLIGHT_GPU=integrated EARTH_FLIGHT_DPR=2 \
 EARTH_FLIGHT_NETWORK=constrained EARTH_RECORD_VIDEO=0 \
-node scripts/check-earth-navigation.cjs /tmp/earth-ridge-flight
+node scripts/check-earth-navigation.cts /tmp/earth-ridge-flight
 ```
 
 Use `mountain`, `coast`, `city` or `dateline` for the long routes. Use `descent` for a 13-second test with two rapid 128× approaches to Mount Rainier and immediate reversals. Use `city-descent` to repeat the same motion over Midtown at solar noon and inspect `centerBuildingFade` at 4.67 and 9.67 seconds. Zero includes frames with no central building tile. The value is tile opacity before the distance fade, so it is meaningful near the bottom. Compare the frame-level `meanMissingLevels` in `navigation.json` against `distance`. Weight by `matchedSamples` and check that it covers a useful fraction of `feedbackSamples`. Frames with no matches report null. The routes now start with a shared camera pose so the demo's opening flight stays off.
@@ -250,3 +251,9 @@ The overnight discrete-GPU runs used DPR 1 and the integrated-GPU runs used DPR 
 The 19 November 2026 run collected 164 cold flights across six builds on the RTX 5070 Ti and the Ryzen integrated Radeon. In the equal-weight route and hardware comparison, the normal-network p95 frame interval went from 121.9 to 24.7 ms and transfer from 115.0 to 35.0 MB per 40-second flight. On the 4 Mbps profile, p95 went from 37.0 to 22.4 ms while transfer increased from 8.7 to 16.6 MB. Completed terrain payloads accounted for 1.8 and 9.1 MB respectively on the constrained profile. The results file retains the overlapping integrated-GPU diagnostic and identifies the isolated repeat used in the summary.
 
 The visual regression checks include [survey coverage during a close approach](/plots/earth-photomesh-refinement.jpg), [regional cloud structure](/plots/earth-regional-clouds.jpg), [terrain lighting during mesh replacement](/plots/earth-terrain-transition.mp4), and [elevation agreement along four surveyed transects](/plots/earth-elevation-profiles.png). The latter compares data products with USGS 3DEP samples. Some products share source surveys.
+
+## TypeScript
+
+Run `yarn typecheck` from the root before building. CI checks the workspace in strict mode. Webpack handles browser output, including the JavaScript embed used by the site. Node strips types from the CommonJS scripts in `scripts/*.cts` directly. Keep explicit extensions on imports executed by Node and use `import type` for erased dependencies. The JavaScript config files forward to TypeScript so existing tool discovery still works.
+
+The migration used TypeScript's inference from usage and mechanical edits. Strict mode still permits explicit `any`, especially around dynamic renderer state, browser fixtures and CommonJS imports. Replace those annotations with concrete types when changing the corresponding interfaces.

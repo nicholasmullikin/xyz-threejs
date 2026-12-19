@@ -397,7 +397,7 @@ describe("mapview-statistics", function () {
         assert.equal(stats.currentFrame.entries.size, 0);
 
         const curFrame = stats.currentFrame;
-        assert.isUndefined(curFrame.messages);
+        assert.isTrue(curFrame.messages === undefined);
         assert.equal(curFrame.entries.size, 0);
 
         curFrame.setValue("test0", 99);
@@ -489,7 +489,7 @@ describe("mapview-statistics", function () {
     it("add PerformanceStatistics messages", function () {
         const stats = PerformanceStatistics.instance;
         const curFrame = stats.currentFrame;
-        assert.isUndefined(curFrame.messages);
+        assert.isTrue(curFrame.messages === undefined);
         assert.equal(curFrame.entries.size, 0);
 
         curFrame.addMessage("testMessage");
@@ -497,6 +497,6 @@ describe("mapview-statistics", function () {
         assert.equal(curFrame.messages!.length, 1);
 
         curFrame.reset();
-        assert.isUndefined(curFrame.messages);
+        assert.isTrue(curFrame.messages === undefined);
     });
 });

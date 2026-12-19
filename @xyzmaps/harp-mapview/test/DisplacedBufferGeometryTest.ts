@@ -69,9 +69,9 @@ describe("DisplacedBufferGeometry", function () {
             displacementRange
         );
         const newGeometry = createGeometry();
-        newGeometry.attributes.position.setXYZ(0, 5, 5, 5);
-        newGeometry.attributes.normal.setXYZ(0, 1, 1, 1);
-        newGeometry.attributes.uv.setXY(0, 1, 0);
+        (newGeometry.attributes.position as THREE.BufferAttribute).setXYZ(0, 5, 5, 5);
+        (newGeometry.attributes.normal as THREE.BufferAttribute).setXYZ(0, 1, 1, 1);
+        (newGeometry.attributes.uv as THREE.BufferAttribute).setXY(0, 1, 0);
         newGeometry.index!.setX(1, 0);
         newGeometry.groups = [
             { start: 0, count: 1 },
@@ -82,7 +82,7 @@ describe("DisplacedBufferGeometry", function () {
         const newRange: DisplacementRange = { min: 100, max: 100 };
         displacedGeometry.reset(newGeometry, newMap, newRange);
 
-        expect(displacedGeometry.attributes.position.getX(0)).equals(105);
+        expect((displacedGeometry.attributes.position as THREE.BufferAttribute).getX(0)).equals(105);
         expect(displacedGeometry.index).deep.equals(newGeometry.index);
         expect(displacedGeometry.groups).deep.equals(newGeometry.groups);
         expect(displacedGeometry.drawRange).deep.equals(newGeometry.drawRange);
@@ -136,7 +136,7 @@ describe("DisplacedBufferGeometry", function () {
         // They are also updated on reset to new geometry with a different bounding box.
         computeBBoxSpy.resetHistory();
         computeBSphereSpy.resetHistory();
-        newGeometry.attributes.position.setXYZ(0, 5, 5, 5);
+        (newGeometry.attributes.position as THREE.BufferAttribute).setXYZ(0, 5, 5, 5);
         newGeometry.computeBoundingBox();
         displacedGeometry.reset(newGeometry, displacementMap, displacementRange);
 

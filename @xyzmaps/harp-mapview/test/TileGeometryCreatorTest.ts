@@ -30,7 +30,8 @@ import { RawShaderMaterial } from "three";
 
 chai.use(chaiAsPromised);
 // Needed for using assert(...).isFulfilled for example
-const { expect, assert } = chai;
+const { expect } = chai;
+const assert: typeof chai.assert = chai.assert;
 
 import { DataSource } from "../lib/DataSource";
 import { isDepthPrePassMesh } from "../lib/DepthPrePass";

@@ -53,10 +53,10 @@ export class TerrainEndpoint {
                 this.gate.cancel(job);
                 if (probe) this.queue(true);
             } else {
-                const monitor =
-                    probe || this.repeatedServerErrors || explicitLimit(error as HttpFailure);
+                const failure: HttpFailure = error && typeof error === "object" ? error : {};
+                const monitor = probe || this.repeatedServerErrors || explicitLimit(failure);
                 const wasCooling = this.cooling;
-                const limited = monitor && this.gate.failed(job, error);
+                const limited = monitor && this.gate.failed(job, failure);
                 if (limited && !wasCooling) this.changed?.();
                 if (!limited && probe) {
                     // A tile-local response can show that an endpoint-wide failure ended.

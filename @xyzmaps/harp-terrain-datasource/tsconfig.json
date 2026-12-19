@@ -1,0 +1,5 @@
+{
+    "extends": "../../tsconfig.json",
+    "compilerOptions": { "noEmit": true },
+    "include": ["geomorph/*.ts", "raster/*.ts", "src/**/*.ts", "example/src/*.ts", "../quantized-mesh-decoder/src/*.ts"]
+}

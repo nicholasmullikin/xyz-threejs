@@ -61,7 +61,7 @@ describe("ThreeBufferUtils", function () {
             }
             const threeAttr = threeBufferGeometry.attributes[attrName];
             assert(threeAttr !== undefined);
-            if (threeAttr.array === undefined) {
+            if (!("array" in threeAttr) || threeAttr.array === undefined) {
                 // TODO: Check InterleavedBufferAttribute as well
                 continue;
             }

@@ -19,6 +19,7 @@ jobs:
           node-version: 22
       - run: node .yarn/releases/yarn-4.9.2.cjs install --immutable
       - run: corepack enable
+      - run: yarn typecheck
       - run: yarn typecheck:earth
       - run: yarn lint:earth
       - run: yarn test:maps
@@ -27,7 +28,7 @@ jobs:
       - run: yarn playwright install --with-deps chromium
       - name: Test the standalone terrain handoff and NASA comparisons
         run: |
-          node scripts/serve-earth.cjs &
+          node scripts/serve-earth.cts &
           trap 'kill $!' EXIT
           curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8011/harp/earth-build.json -o /dev/null
           yarn test:maps:smoke

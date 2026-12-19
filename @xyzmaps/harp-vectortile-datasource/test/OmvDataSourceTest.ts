@@ -15,7 +15,8 @@ import { DataProvider } from "@xyzmaps/harp-mapview-decoder";
 import { GeoJsonTiler } from "@xyzmaps/harp-mapview-decoder/index-worker";
 import { silenceLoggingAroundFunction } from "@xyzmaps/harp-test-utils";
 import * as chai from "chai";
-const { expect, assert } = chai;
+const { expect } = chai;
+const assert: typeof chai.assert = chai.assert;
 // Install chai-as-promised plugin to support promise assertions like:
 // expect(promise).to.eventually.be.rejectedWith()
 import * as chai_as_promised from "chai-as-promised";

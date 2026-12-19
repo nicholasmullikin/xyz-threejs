@@ -1,1 +1,15 @@
-{"extends":"./tsconfig.json","compilerOptions":{"target":"ES2022","module":"CommonJS","moduleResolution":"Node","allowJs":true,"checkJs":false,"esModuleInterop":true,"strict":true,"skipLibCheck":true,"noEmit":true,"composite":false,"types":["node"]},"include":["src/earth/**/*.ts","src/earth/**/*.js","src/earth/**/*.mjs","src/rendering_globe-atmosphere.ts","src/terrain-only/*.ts","../harp-earth/**/*.ts","../harp-earth/src/*.js","../harp-earth/src/*.mjs","decoder/decoder.ts"]}
+{
+    "extends": "../harp-earth/tsconfig.json",
+    "compilerOptions": {
+        "baseUrl": "../../",
+        "sourceMap": true
+    },
+    "include": [
+        "src/earth/**/*.ts",
+        "src/earth/**/*.cts",
+        "src/rendering_globe-atmosphere.ts",
+        "src/terrain-only/*.ts",
+        "../harp-earth/**/*.ts",
+        "decoder/decoder.ts"
+    ]
+}

@@ -5,4 +5,4 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export { GeoJsonDataProvider, GeoJsonDataProviderOptions } from "@xyzmaps/harp-vectortile-datasource";
+export { GeoJsonDataProvider, type GeoJsonDataProviderOptions } from "@xyzmaps/harp-vectortile-datasource";

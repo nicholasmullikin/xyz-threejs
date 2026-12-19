@@ -25,7 +25,8 @@ import * as sinon from "sinon";
 import * as THREE from "three";
 chai.use(chaiAsPromised);
 // Needed for using assert.isFulfilled for example
-const { expect, assert } = chai;
+const { expect } = chai;
+const assert: typeof chai.assert = chai.assert;
 
 import { DisplacedMesh } from "../lib/geometry/DisplacedMesh";
 import { toTextureFilter, toWrappingMode } from "../lib/ThemeHelpers";
@@ -224,7 +225,8 @@ describe("DecodedTileHelpers", function () {
             await wait();
             assert.isFalse(textureLoaded);
             assert.exists(material);
-            assert.notExists(material!.map);
+            const initialMap = material!.map;
+            assert.notExists(initialMap);
 
             // Call image load callback, promise must now be resolved and texture set in material.
             onImageLoad!(fakeImageElement);

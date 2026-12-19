@@ -4,11 +4,11 @@ import { WebGLRenderer } from "three";
 import type { MapView } from "@xyzmaps/harp-mapview";
 import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
 import { clipPlanes } from "./src/math";
-import { createGlobalSurface } from "./src/global-surface";
+import { createGlobalSurface } from "./src/global-surface.ts";
 import { createTextureLoader } from "./src/textures";
-import { createPlanet } from "./src/planet";
+import { createPlanet } from "./src/planet.ts";
 
-export { createQualityController } from "./src/performance";
+export { createQualityController } from "./src/performance.ts";
 export { softwareRasterizer, softwarePixelRatio } from "./src/device-budgets";
 export { ephemeris, referenceLongitude, solarUtc } from "./src/ephemeris";
 export { cameraPose } from "./src/share-view";

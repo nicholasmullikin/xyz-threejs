@@ -1,4 +1,4 @@
-import { openingPose } from "./opening-pose";
+import { openingPose } from "./opening-pose.ts";
 import { EarthConstants, GeoCoordinates } from "@xyzmaps/harp-geoutils";
 import { ephemeris, referenceLongitude, solarUtc } from "@xyzmaps/harp-earth/orbit";
 

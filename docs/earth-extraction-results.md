@@ -17,7 +17,7 @@ Before and after input hashes were
 The two initial interactive scripts grew by 882 bytes combined, from
 1,799,354 to 1,800,236 bytes uncompressed.
 
-Run the `scripts/check-earth-extraction.cjs` once per output directory
+Run the `scripts/check-earth-extraction.cts` once per output directory
 against each build with `EARTH_PREVIEW_URL` set to the local preview origin.
 These are medians of three runs per build on Chromium with Vulkan and an
 NVIDIA RTX 5070 Ti. Each run started a new browser. The 1920 overhead viewer

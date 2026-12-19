@@ -5,10 +5,11 @@ import { DecodedTile, IndexedTechnique } from "@xyzmaps/harp-datasource-protocol
 import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import * as THREE from "three";
 import { TileRepairs } from "./tile-repairs";
-import { attachRoofTags } from "./roof-tags";
+import { attachRoofTags } from "./roof-tags.ts";
 import { withDeadline } from "./network";
-type RoofCatalog = ReturnType<typeof import("./roof-catalog").createRoofCatalog>;
+type RoofCatalog = ReturnType<typeof import("./roof-catalog.ts").createRoofCatalog>;
 export interface BuildingStats {
+    measuredBuildings: number;
     shapedRoofs: number;
     tiles: number;
     buildings: number;
@@ -63,7 +64,7 @@ class BuildingProvider extends DataProvider {
     }
     private roofRecord(key: TileKey) {
         if (!this.roofShapes) return;
-        this.roofCatalog ??= import(/* webpackChunkName: "earth-roof-catalog" */ "./roof-catalog")
+        this.roofCatalog ??= import(/* webpackChunkName: "earth-roof-catalog" */ "./roof-catalog.ts")
             .then(({ createRoofCatalog }) =>
                 createRoofCatalog((codes: Set<number>) => this.repair?.(codes))
             )
@@ -300,6 +301,7 @@ export class BuildingsDataSource extends TileDataSource {
     }
     constructor(private style: BuildingStyle) {
         const stats: BuildingStats = {
+            measuredBuildings: 0,
             shapedRoofs: 0,
             tiles: 0,
             buildings: 0,

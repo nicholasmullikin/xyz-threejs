@@ -3,7 +3,7 @@ import { MapView, MapViewEventNames } from "@xyzmaps/harp-mapview";
 export { createEarthMap, beginOrbit } from "./startup";
 import { EarthTerrainDataSource } from "./src/terrain-data-source";
 import { create, EarthRuntime } from "./src/runtime";
-import { createTerrainGeomorph } from "@xyzmaps/harp-terrain-datasource/geomorph/index.js";
+import { createTerrainGeomorph } from "@xyzmaps/harp-terrain-datasource/geomorph/index.ts";
 
 export { EarthTerrainDataSource, loadWorldTerrain, supportsWorldTerrain } from "./src/terrain-data-source";
 export { cameraPose, terrainPackUrl } from "./src/share-view";
@@ -12,7 +12,7 @@ export { softwareRasterizer, softwarePixelRatio } from "./src/device-budgets";
 export { ephemeris, referenceLongitude, solarUtc } from "./src/ephemeris";
 export { providers, providerOf } from "./src/terrain-providers";
 export { sourceLevel as imageLevel } from "./src/imagery-provider";
-export type { EarthRuntime };
+export type { EarthRuntime, EarthMode, EarthControlsContext } from "./src/runtime";
 
 export type EarthMap = MapView & { earth: EarthRuntime };
 export function attachEarth(map: MapView, terrain: EarthTerrainDataSource, token: string,

@@ -128,11 +128,11 @@ describe("Tile", function () {
             tile.addTextElement(createFakeTextElement());
 
             const oldGroup = tile.textElementGroups.groups.values().next().value;
-            expect(oldGroup.elements).to.have.lengthOf(1);
+            expect(oldGroup!.elements).to.have.lengthOf(1);
 
             tile.addTextElement(createFakeTextElement());
             const newGroup = tile.textElementGroups.groups.values().next().value;
-            expect(newGroup.elements).to.have.lengthOf(2);
+            expect(newGroup!.elements).to.have.lengthOf(2);
             expect(newGroup).to.equal(oldGroup);
         });
 
@@ -142,11 +142,11 @@ describe("Tile", function () {
             tile.textElementsChanged = false;
 
             const oldGroup = tile.textElementGroups.groups.values().next().value;
-            expect(oldGroup.elements).to.have.lengthOf(1);
+            expect(oldGroup!.elements).to.have.lengthOf(1);
 
             tile.addTextElement(createFakeTextElement());
             const newGroup = tile.textElementGroups.groups.values().next().value;
-            expect(newGroup.elements).to.have.lengthOf(2);
+            expect(newGroup!.elements).to.have.lengthOf(2);
             expect(newGroup).to.not.equal(oldGroup);
             assert.isTrue(tile.textElementsChanged);
         });
@@ -158,13 +158,13 @@ describe("Tile", function () {
             tile.addTextElement(textElement);
 
             const oldGroup = tile.textElementGroups.groups.values().next().value;
-            expect(oldGroup.elements).to.have.lengthOf(2);
+            expect(oldGroup!.elements).to.have.lengthOf(2);
 
             const result = tile.removeTextElement(textElement);
             assert.isTrue(result);
 
             const newGroup = tile.textElementGroups.groups.values().next().value;
-            expect(newGroup.elements).to.have.lengthOf(1);
+            expect(newGroup!.elements).to.have.lengthOf(1);
             expect(newGroup).to.equal(oldGroup);
         });
 
@@ -180,7 +180,7 @@ describe("Tile", function () {
             assert.isTrue(result);
 
             const newGroup = tile.textElementGroups.groups.values().next().value;
-            expect(newGroup.elements).to.have.lengthOf(1);
+            expect(newGroup!.elements).to.have.lengthOf(1);
             expect(newGroup).to.not.equal(oldGroup);
             assert.isTrue(tile.textElementsChanged);
         });

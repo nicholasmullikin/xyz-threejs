@@ -10,7 +10,7 @@ import { MapControls, MapControlsUI } from "@xyzmaps/harp-map-controls";
 import { CopyrightElementHandler, MapView } from "@xyzmaps/harp-mapview";
 import { GeoJsonDataProvider, VectorTileDataSource } from "@xyzmaps/harp-vectortile-datasource";
 
-import * as geojson from "../resources/polygon.json";
+import geojson from "../resources/polygon.json";
 
 export namespace GeoJsonCustomShaderExample {
     interface FeatureProperties {

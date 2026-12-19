@@ -128,7 +128,7 @@ describe("addGroundPlaneTest", function () {
             const geometry = mesh.geometry as THREE.BufferGeometry;
             expect(geometry.hasAttribute("position")).to.be.true;
 
-            const posAttr = geometry.getAttribute("position");
+            const posAttr = geometry.getAttribute("position") as THREE.BufferAttribute;
             expect(posAttr.array.length).to.be.greaterThan(4);
         });
 

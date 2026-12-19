@@ -7,11 +7,11 @@
 import type { ReliefPayload } from "./terrain-baseline";
 import { baselineHeights } from "./baseline-heights";
 import * as UPNG from "upng-js";
-import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid";
-import { surfaceNormals } from "../geomorph/terrain-normals";
-import { removeRasterSteps } from "./terrain-steps";
-import { makeAdaptiveTerrain } from "./terrain-adaptive";
-import { cropParentSurface, parentPatchLayout } from "./terrain-parent";
+import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid.ts";
+import { surfaceNormals } from "../geomorph/terrain-normals.ts";
+import { removeRasterSteps } from "./terrain-steps.ts";
+import { makeAdaptiveTerrain } from "./terrain-adaptive.ts";
+import { cropParentSurface, parentPatchLayout } from "./terrain-parent.ts";
 import { WorldHeights, WorldHeightPage } from "./world-heights";
 import { rasterError } from "./terrain-raster-error";
 

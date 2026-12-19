@@ -9,7 +9,7 @@ Use the tiling scheme of the dataset. Grand Teton uses Web Mercator and numbers 
 ```js
 import { webMercatorTilingScheme } from '@xyzmaps/harp-geoutils'
 import { TerrainDataSource } from '@xyzmaps/harp-terrain-datasource'
-import { QUANTIZED_MESH_TILE_DECODER_ID } from '@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder'
+import { QUANTIZED_MESH_TILE_DECODER_ID } from '@xyzmaps/harp-terrain-datasource/src/quantized-mesh/tile-decoder.ts'
 import fetchTile from './fetch-sample-tile'
 
 const terrain = new TerrainDataSource({

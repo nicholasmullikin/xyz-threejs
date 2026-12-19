@@ -1023,7 +1023,7 @@ describe("MapView", function () {
             });
             for (let tilt = 0; tilt < 90; ++tilt) {
                 mapView.tilt = tilt;
-                const center = mapView.getGeoCoordinatesAt(
+                const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                     canvas.clientWidth / 2,
                     canvas.clientHeight / 2
                 );
@@ -1033,7 +1033,7 @@ describe("MapView", function () {
                 assert.isDefined(center!.altitude);
                 assert.closeTo(center!.altitude!, 0, eps);
 
-                const left = mapView.getGeoCoordinatesAt(0, canvas.clientHeight / 2);
+                const left: GeoCoordinates | null = mapView.getGeoCoordinatesAt(0, canvas.clientHeight / 2);
                 assert.isNotNull(left);
                 if (sphere) {
                     // When looking top down the line of latitude is not straight
@@ -1051,7 +1051,7 @@ describe("MapView", function () {
                 assert.isDefined(left!.altitude);
                 assert.closeTo(left!.altitude!, 0, eps);
 
-                const right = mapView.getGeoCoordinatesAt(
+                const right: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                     canvas.clientWidth,
                     canvas.clientHeight / 2
                 );
@@ -1069,7 +1069,7 @@ describe("MapView", function () {
                 assert.isDefined(right!.altitude);
                 assert.closeTo(right!.altitude!, 0, eps);
 
-                const bottom = mapView.getGeoCoordinatesAt(
+                const bottom: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                     canvas.clientWidth / 2,
                     canvas.clientHeight
                 );
@@ -1079,7 +1079,7 @@ describe("MapView", function () {
                 assert.isDefined(bottom!.altitude);
                 assert.closeTo(bottom!.altitude!, 0, eps);
 
-                let top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+                let top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
                 if (tilt <= (sphere ? 65 : 70)) {
                     assert.isNotNull(top);
                     assert.isDefined(top!.altitude);
@@ -1113,7 +1113,7 @@ describe("MapView", function () {
             });
             for (let zoom = 1; zoom < 20; ++zoom) {
                 mapView.zoomLevel = zoom;
-                const center = mapView.getGeoCoordinatesAt(
+                const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                     canvas.clientWidth / 2,
                     canvas.clientHeight / 2
                 );
@@ -1123,7 +1123,7 @@ describe("MapView", function () {
                 assert.isDefined(center!.altitude);
                 assert.closeTo(center!.altitude!, 0, sphere ? 1e-7 : 1e-10);
 
-                const left = mapView.getGeoCoordinatesAt(0, canvas.clientHeight / 2);
+                const left: GeoCoordinates | null = mapView.getGeoCoordinatesAt(0, canvas.clientHeight / 2);
                 if (sphere && zoom < 10) {
                     // assert.isNull(left);
                 } else {
@@ -1137,7 +1137,7 @@ describe("MapView", function () {
                     assert.isDefined(left!.altitude);
                     assert.closeTo(left!.altitude!, 0, sphere ? 1e-9 : eps);
                 }
-                const right = mapView.getGeoCoordinatesAt(
+                const right: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                     canvas.clientWidth,
                     canvas.clientHeight / 2
                 );
@@ -1157,7 +1157,7 @@ describe("MapView", function () {
                     }
                 } else {
                 }
-                const bottom = mapView.getGeoCoordinatesAt(
+                const bottom: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                     canvas.clientWidth / 2,
                     canvas.clientHeight
                 );
@@ -1171,7 +1171,7 @@ describe("MapView", function () {
                     assert.closeTo(bottom!.altitude!, 0, eps);
                 }
 
-                const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+                const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
                 if (sphere) {
                     // assert.isNull(top);
                 } else {
@@ -1203,7 +1203,7 @@ describe("MapView", function () {
                 zoomLevel: 10,
                 projection
             });
-            const center = mapView.getGeoCoordinatesAt(
+            const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                 canvas.clientWidth / 2,
                 canvas.clientHeight / 2
             );
@@ -1214,7 +1214,7 @@ describe("MapView", function () {
             assert.closeTo(center!.altitude!, 0, sphere ? 1e-9 : eps);
 
             // Clicking "behind" the north pole should return the north pole.
-            const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+            const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
 
             assert.isNotNull(top);
             if (sphere) {
@@ -1248,7 +1248,7 @@ describe("MapView", function () {
                 heading: 180,
                 projection
             });
-            const center = mapView.getGeoCoordinatesAt(
+            const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                 canvas.clientWidth / 2,
                 canvas.clientHeight / 2
             );
@@ -1259,7 +1259,7 @@ describe("MapView", function () {
             assert.closeTo(center!.altitude!, 0, sphere ? 1e-9 : eps);
 
             // Clicking "behind" the south pole should return the south pole.
-            const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+            const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
 
             assert.isNotNull(top);
             if (sphere) {
@@ -1291,7 +1291,7 @@ describe("MapView", function () {
                 heading: 90,
                 projection
             });
-            const center = mapView.getGeoCoordinatesAt(
+            const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                 canvas.clientWidth / 2,
                 canvas.clientHeight / 2
             );
@@ -1302,7 +1302,7 @@ describe("MapView", function () {
             assert.closeTo(center!.altitude!, 0, sphere ? 1e-9 : eps);
 
             // Clicking "behind" the anti-meridian should wrap around
-            const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+            const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
 
             assert.isNotNull(top);
             assert.closeTo(top!.latitude, target.latitude, eps);
@@ -1333,7 +1333,7 @@ describe("MapView", function () {
                 heading: -90,
                 projection
             });
-            const center = mapView.getGeoCoordinatesAt(
+            const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(
                 canvas.clientWidth / 2,
                 canvas.clientHeight / 2
             );
@@ -1344,7 +1344,7 @@ describe("MapView", function () {
             assert.closeTo(center!.altitude!, 0, sphere ? 1e-9 : eps);
 
             // Clicking "behind" the anti-meridian should wrap around
-            const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+            const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
 
             assert.isNotNull(top);
             assert.closeTo(top!.latitude, target.latitude, eps);
@@ -1371,7 +1371,7 @@ describe("MapView", function () {
             heading: 90,
             tileWrappingEnabled: false
         });
-        const center = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, canvas.clientHeight / 2);
+        const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, canvas.clientHeight / 2);
         assert.isNotNull(center);
         assert.closeTo(center!.latitude, target.latitude, eps);
         assert.closeTo(center!.longitude, target.longitude, eps);
@@ -1379,7 +1379,7 @@ describe("MapView", function () {
         assert.closeTo(center!.altitude!, 0, eps);
 
         // Clicking "behind" the anti-meridian should clamp
-        const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+        const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
 
         assert.isNotNull(top);
         assert.closeTo(top!.latitude, target.latitude, eps);
@@ -1400,7 +1400,7 @@ describe("MapView", function () {
             heading: -90,
             tileWrappingEnabled: false
         });
-        const center = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, canvas.clientHeight / 2);
+        const center: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, canvas.clientHeight / 2);
         assert.isNotNull(center);
         assert.closeTo(center!.latitude, target.latitude, eps);
         assert.closeTo(center!.longitude, target.longitude, eps);
@@ -1408,7 +1408,7 @@ describe("MapView", function () {
         assert.closeTo(center!.altitude!, 0, eps);
 
         // Clicking "behind" the anti-meridian should clamp
-        const top = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
+        const top: GeoCoordinates | null = mapView.getGeoCoordinatesAt(canvas.clientWidth / 2, 0);
 
         assert.isNotNull(top);
         assert.closeTo(top!.latitude, target.latitude, eps);

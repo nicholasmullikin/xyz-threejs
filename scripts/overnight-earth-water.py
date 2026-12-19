@@ -176,7 +176,7 @@ def main():
             label = f"Round {round_number + 1} · {engine} · {size} · {wind} · {model}"
             report(args.root, args.public, label)
             for scene in cases.split(","):
-                command = ["node", "scripts/check-earth-water-reflections.cjs", str(folder),
+                command = ["node", "scripts/check-earth-water-reflections.cts", str(folder),
                            model, engine, size, scene, wind]
                 for attempt in range(2):
                     if time.time() > end - 60:

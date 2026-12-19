@@ -87,7 +87,7 @@ export async function main() {
         await detail;
         if (map.disposed) return;
         map.lookAt(pose);
-        if (closeOpening) require("./opening-ground").revealGround(map, active!.getDataSourceByName("terrain"), pose);
+        if (closeOpening) require("./opening-ground.ts").revealGround(map, active!.getDataSourceByName("terrain"), pose);
     }
     if (!backdrop) flight?.play(setSunHour);
     if (backdrop) {
