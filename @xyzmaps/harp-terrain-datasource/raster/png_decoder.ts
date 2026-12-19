@@ -7,7 +7,7 @@
 import type { ReliefPayload } from "./terrain-baseline";
 import { baselineHeights } from "./baseline-heights";
 import * as UPNG from "upng-js";
-import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid.ts";
+import { perimeterIndices, skirtIndexBuffer, type TerrainPositionMetadata } from "../geomorph/terrain-grid.ts";
 import { surfaceNormals } from "../geomorph/terrain-normals.ts";
 import { removeRasterSteps } from "./terrain-steps.ts";
 import { makeAdaptiveTerrain } from "./terrain-adaptive.ts";
@@ -834,7 +834,7 @@ export class PNGTileDecoder implements ITileDecoder {
                                   terrainEdgeWidth: adaptive.edgeWidth
                               }
                             : {})
-                    }
+                    } satisfies TerrainPositionMetadata
                 },
                 {
                     name: "uv",

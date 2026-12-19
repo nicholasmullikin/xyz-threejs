@@ -1,8 +1,9 @@
+import { surfaceData } from "./render-types.ts";
 import type { MapView, Tile } from "@xyzmaps/harp-mapview";
 import type { BufferAttribute, BufferGeometry, Material, Mesh } from "three";
 import type { PageAddress } from "./math";
 import { getTerrainMorph, terrainTopology, samplePosition } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
-import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
+import { gridWidth, terrainPositionMetadata } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 
 interface Point { x: number; y: number; u: number; v: number }
 interface GridPoint extends Point { z: number }
@@ -63,9 +64,9 @@ function pixelFootprint(ux: number, vx: number, uy: number, vy: number, anisotro
 // mesh has flattened. Spend the extra triangles only where relief subtends
 // a substantial angle at the camera; distant plains keep the cheapest grid.
 function feedbackSegments(map: MapView, tile: Tile, geometry: BufferGeometry) {
-    const height = geometry.userData?.attributeMetadata?.position;
+    const height = terrainPositionMetadata(geometry);
     const bounds = tile.boundingBox?.extents;
-    if (!height || !bounds || map.zoomLevel < 9) return GRID_SEGMENTS;
+    if (height?.maxHeight === undefined || height.minHeight === undefined || !bounds || map.zoomLevel < 9) return GRID_SEGMENTS;
     const relief = height.maxHeight - height.minHeight;
     if (!(relief > 0)) return GRID_SEGMENTS;
     const radius = Math.hypot(bounds.x, bounds.y);
@@ -133,7 +134,10 @@ function createCoverage(THREE: typeof import("../three")) {
             depths = new Float64Array(samples.length);
         projection.multiplyMatrices(map.camera.projectionMatrix, map.camera.matrixWorldInverse);
         for (const tile of tiles) {
-            const mesh = tile.objects.find((o): o is Mesh<BufferGeometry, Material> => (o as Mesh).isMesh && (o as Mesh<BufferGeometry, Material>).material?.userData.earthTerrain);
+            const mesh = tile.objects.find((o): o is Mesh<BufferGeometry, Material> => {
+                const { isMesh, material } = o as Mesh;
+                return isMesh && !!material && !Array.isArray(material) && !!surfaceData(material).earthTerrain;
+            });
             const shape = mesh && proxy(mesh.geometry, feedbackSegments(map, tile, mesh.geometry));
             if (!shape) continue;
             if (tile.localTangentSpace) local.copy(tile.boundingBox.getRotationMatrix());

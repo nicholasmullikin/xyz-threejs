@@ -337,7 +337,7 @@ void main(){
     const reuse = createCloudReuse();
     let disposed = false,
         wasEnabled = false,
-        previousLights: import("three").Texture | undefined,
+        previousLights: ReturnType<typeof cloudLightingModule.lightSource> | undefined,
         budgetLimit: { pixels: number; steps: number; } | undefined;
     function update(enabled: boolean, noiseReady: boolean) {
         if (disposed) return;

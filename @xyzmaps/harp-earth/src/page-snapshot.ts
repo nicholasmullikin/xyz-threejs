@@ -1,3 +1,4 @@
+import { textureData } from "./render-types.ts";
 // Canvas2D fade mosaics need geographic north-up pixels. Compressed mip rows
 // use the GPU's bottom-up convention, just like the flipped ImageBitmap path.
 const weights = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
@@ -126,7 +127,7 @@ function drawCompressed(ctx: CanvasRenderingContext2D | OffscreenCanvasRendering
         texture.mipmaps.length - 1,
         Math.max(0, Math.floor(Math.log2(Math.min(sw / targetWidth, sh / targetHeight))))
     );
-    const mip = texture.mipmaps[level],
+    const mip = texture.mipmaps[level] as Parameters<typeof decodeBC7>[0],
         scale = 2 ** -level;
     const px = sx * scale,
         py = sy * scale,
@@ -155,7 +156,7 @@ function drawCompressed(ctx: CanvasRenderingContext2D | OffscreenCanvasRendering
         if (scratch.height !== height) scratch.height = height;
         const context = scratch.getContext("2d")!,
             image = context.createImageData(width, height);
-        const decode = texture.userData.pageCodec === "etc2" ? decodeETC2 : decodeBC7;
+        const decode = textureData(texture).pageCodec === "etc2" ? decodeETC2 : decodeBC7;
         decode(mip, image.data, left, top, width, height);
         context.putImageData(image, 0, 0);
         lastId = texture.id;

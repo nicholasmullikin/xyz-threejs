@@ -92,7 +92,7 @@ export class SurveyRenderer extends SurveyBase {
         this.networkBytes = 0;
         for (const queue of [this.downloadQueue, this.parseQueue]) {
             const previous = queue.priorityCallback;
-            queue.priorityCallback = (a, b) => {
+            queue.priorityCallback = (a: SurveyTile, b: SurveyTile) => {
                 if (a.__used !== b.__used) return a.__used ? 1 : -1;
                 if (a.__inFrustum !== b.__inFrustum) return a.__inFrustum ? 1 : -1;
                 return (b.surveyFocusBand || 0) - (a.surveyFocusBand || 0) || previous(a, b);
@@ -154,7 +154,7 @@ export class SurveyRenderer extends SurveyBase {
             return {
                 ok: true,
                 arrayBuffer: () => buffer,
-                json: () => JSON.parse(new TextDecoder().decode(buffer))
+                json: (): unknown => JSON.parse(new TextDecoder().decode(buffer))
             };
         } finally {
             this.budget.release(guess);
@@ -251,7 +251,9 @@ function materialBytes(scene: Group, maxSide: number) {
             const tex = mat.map;
             if (!tex || seen.has(tex)) continue;
             seen.add(tex);
-            const image: ImageBitmap | HTMLCanvasElement = tex.image;
+            const original: unknown = tex.image;
+            if (!photoTextures.photoImage(original)) continue;
+            let image = original;
             if (Math.max(image.width, image.height) > maxSide) {
                 const scale = maxSide / Math.max(image.width, image.height),
                     canvas = document.createElement("canvas");
@@ -263,10 +265,11 @@ function materialBytes(scene: Group, maxSide: number) {
                     tex.image = canvas;
                     tex.needsUpdate = true;
                     if ("close" in image) image.close();
+                    image = canvas;
                 }
             }
             bytes += Math.ceil(
-                tex.image.width * tex.image.height * 4 * (tex.generateMipmaps ? 4 / 3 : 1)
+                image.width * image.height * 4 * (tex.generateMipmaps ? 4 / 3 : 1)
             );
         }
     });
@@ -384,8 +387,9 @@ export function createSurveyMesh(
                 mesh.onAfterRender = roofStyle.release;
             }
             for (const m of materials) {
-                if (m.userData.earthSurvey) continue;
-                m.userData.earthSurvey = true;
+                const data = m.userData as { earthSurvey?: boolean };
+                if (data.earthSurvey) continue;
+                data.earthSurvey = true;
                 if (source.photo && !m.map && m.opacity === 0) {
                     m.visible = false;
                     continue;

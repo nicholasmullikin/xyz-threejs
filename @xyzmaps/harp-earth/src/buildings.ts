@@ -22,7 +22,7 @@ function create(
     style: ReturnType<typeof import("./building-material").createStyle>,
     source: import("./building-data-source").BuildingsDataSource
 ) {
-    let visibleTiles: Map<number, import("@xyzmaps/harp-mapview").Tile> | undefined, approachCenter, previousZoom: number,
+    let visibleTiles: Map<number, import("@xyzmaps/harp-mapview").Tile> | undefined, approachCenter: ReturnType<typeof coords> | undefined, previousZoom: number,
         lastApproach = -Infinity,
         enabled = true,
         disposed = false,
@@ -176,10 +176,10 @@ function create(
                             );
                             source.stats.measuredBuildings +=
                                 mesh.geometry.userData?.measuredBuildings || 0;
-                            source.stats.shapedRoofs +=
-                                mesh.userData.feature?.objInfos?.[0]?.shapedRoofs || 0;
-                            source.stats.buildings +=
-                                mesh.userData.feature?.objInfos?.[0]?.count || 0;
+                            const data = mesh.userData as { feature?: { objInfos?: { shapedRoofs?: number; count?: number }[] } };
+                            const info = data.feature?.objInfos?.[0];
+                            source.stats.shapedRoofs += info?.shapedRoofs || 0;
+                            source.stats.buildings += info?.count || 0;
                         }
                 }
         },

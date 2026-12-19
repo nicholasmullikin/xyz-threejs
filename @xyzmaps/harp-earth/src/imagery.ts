@@ -1,3 +1,4 @@
+import { surfaceData, textureData } from "./render-types.ts";
 interface ImageryOptions {
     reference?: {url: string; west: number; south: number; east: number; north: number};
     initialSurface?: Partial<{loader: ReturnType<typeof texturesModule.createTextureLoader>; surface: ReturnType<typeof globalSurfaceModule.createGlobalSurface>}>;
@@ -69,6 +70,7 @@ import { createSurfaceLookup, neighbourTransform } from "./imagery-surface.ts";
 import { createReadmission, coversPreviousSample } from "./imagery-admission.ts";
 import { approachPage } from "./imagery-motion.ts";
 import { carriedPages } from "./imagery-coverage.ts";
+import { terrainPositionMetadata } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 const {
     firstAvailable,
     isUniformWater,
@@ -375,13 +377,13 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                     }
                     const readyAt = performance.now();
                     const page = Object.assign(entry, { texture, last: readyAt, readyAt, bytes: estimatedBytes(texture) });
-                    if(compressedPages && !entry.compact && !entry.key.startsWith("c:") && texture.image?.width===512){
+                    if(compressedPages && !entry.compact && !entry.key.startsWith("c:") && (texture.image as {width: number} | undefined)?.width===512){
                         measuredPageBytes=.88*measuredPageBytes+.12*page.bytes;
                         if(texture.isCompressedTexture)stats.compressedPages++;
                     }
                     delete entry.cancel;
                     stats.cacheBytes += page.bytes;
-                    stats.encodedBytes += texture.userData.encodedBytes || 0;
+                    stats.encodedBytes += textureData(texture).encodedBytes || 0;
                     cache.set(entry.key, page);
                     revision++;
                     pending.delete(entry.key);
@@ -533,19 +535,18 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 overlayMode: { value: mode !== "a" ? 1 : 0 },
                 contoursEnabled: { value: contoursEnabled ? 1 : 0 },
                 hillshadeStrength: { value: hillshadeStrength }
-            }
+            } satisfies imageryRefinementModule.SurfaceUniforms & ShaderMaterial["uniforms"]
         });
-        result.userData.earthTerrain = true;
+        surfaceData(result).earthTerrain = true;
         updateReference(result);
         liveMaterials.add(result);
         result.addEventListener("dispose", () => liveMaterials.delete(result));
-        result.defaultAttributeValues.terrainSourceOffset = [0];
-        result.defaultAttributeValues.terrainSourceNormal = [0, 0, 0];
+        Object.assign(result.defaultAttributeValues, { terrainSourceOffset: [0], terrainSourceNormal: [0, 0, 0] });
         return result;
     }
     function drawRef(ctx: CanvasRenderingContext2D, ref: PageRef, tile: PageAddress, alpha = 1) {
-        const image = ref.entry.texture.image;
-        if (!image || !image.width || image.data) return false;
+        const image = ref.entry.texture.image as HTMLCanvasElement | HTMLImageElement | ImageBitmap;
+        if (!image || !image.width || "data" in image) return false;
         ctx.globalAlpha = alpha;
         if (image.width === 1 && image.height === 1) {
             ctx.drawImage(image, 0, 0, 512, 512);
@@ -723,7 +724,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 } else {
                     const scale = 2 ** (entry.z - child.tile.z);
                     const size = 512 / scale;
-                    const image = entry.texture.image;
+                    const image = entry.texture.image as {width: number; height: number};
                     ctx.globalAlpha = alpha;
                     drawRaster(ctx, entry.texture, 0, 0, image.width, image.height,
                         (entry.x - child.tile.x * scale) * size,
@@ -1034,10 +1035,10 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 if (level - Math.max(0, target.entry.z) >= 5) requestLevel(level - 3, true);
             }
             for (const mesh of tile.objects) {
-                if (!isMesh(mesh) || Array.isArray(mesh.material) || !mesh.material.userData.earthTerrain) continue;
+                if (!isMesh(mesh) || Array.isArray(mesh.material) || !surfaceData(mesh.material).earthTerrain) continue;
                 let state = states.get(mesh);
                 if (!state) {
-                    const meta = mesh.geometry.userData.attributeMetadata?.position;
+                    const meta = terrainPositionMetadata(mesh.geometry);
                     state = { tile: tk, material: mesh.material as imageryRefinementModule.TerrainMaterial, mix: 0,
                         from: target, to: target, start: now, approaching: !!approach,
                         elevationLevel: meta?.terrainSourceLevel ?? tk.z,
@@ -1203,8 +1204,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             releaseFrom(state);
             state.from = state.to = makeRef(base, state.tile);
             state.details = [];
-            if (state.material.userData.openSea) {
-                state.material.userData.openSea = false;
+            if (surfaceData(state.material).openSea) {
+                surfaceData(state.material).openSea = false;
                 state.material.fragmentShader = fragment;
                 state.material.needsUpdate = true;
             }

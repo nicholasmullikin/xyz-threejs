@@ -1,3 +1,4 @@
+import { surfaceData } from "./render-types.ts";
 type VisibleWater = ReadonlyMap<import("@xyzmaps/harp-mapview").Tile, {
     water?: number[];
     state?: { material: import("three").ShaderMaterial; from: {entry: {flatWater?: number[]}}; mix: number }
@@ -179,8 +180,8 @@ function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 info.water &&
                 range > 0.01 &&
                 tile.boundingBox.distanceToPoint(map.camera.position) < range * 1000;
-            if (!water && !m.userData.openSea) continue;
-            m.userData.openSea = !!water;
+            if (!water && !surfaceData(m).openSea) continue;
+            surfaceData(m).openSea = !!water;
             const shader = water ? fragment : terrainShader;
             if (m.fragmentShader !== shader) {
                 m.fragmentShader = shader;
@@ -196,10 +197,10 @@ function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 u.oceanBandBlend = { value: 0 };
                 u.oceanAlbedo = { value: new THREE.Vector3() };
             }
-            waveTransform(tile.tileKey, Math.floor(octave), u.oceanUv.value);
+            waveTransform(tile.tileKey, Math.floor(octave), u.oceanUv.value as import("three").Vector3);
             u.oceanBandBlend.value = octave - Math.floor(octave);
             u.oceanRange.value = range;
-            const albedo: import("three").Vector3 = u.oceanAlbedo.value;
+            const albedo = u.oceanAlbedo.value as import("three").Vector3;
             const from = state.from.entry.flatWater || info.water;
             const to = info.water,
                 blend = state.mix;

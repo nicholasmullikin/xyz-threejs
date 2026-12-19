@@ -50,7 +50,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
         shadeBand: scalar(new THREE.Vector2())
     };
     Object.assign(sky.uniforms, shared);
-    const uniforms: Record<string, import("three").IUniform> = { ...environment.uniforms, ...sky.uniforms };
+    const uniforms = { ...environment.uniforms, ...sky.uniforms };
     const material = new THREE.ShaderMaterial({
         uniforms,
         depthTest: false,

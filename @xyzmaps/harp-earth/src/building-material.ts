@@ -1,6 +1,15 @@
 import type { Mesh, BufferGeometry, ShaderMaterial, IUniform } from "three";
 type BuildingGeometry = BufferGeometry & { attributes: Record<string, import("three").BufferAttribute> };
-export type BuildingMesh = Mesh<BuildingGeometry, ShaderMaterial>;
+type BuildingUniforms = {
+    tileFade: IUniform<number>;
+    edgeGap: IUniform<import("three").Vector4>;
+    [key: `roofUv${number}`]: IUniform<import("three").Vector4>;
+};
+type BuildingMaterial = Omit<ShaderMaterial, "uniforms" | "userData"> & {
+    uniforms: BuildingUniforms & ShaderMaterial["uniforms"];
+    userData: { earthBuilding?: BuildingState };
+};
+export type BuildingMesh = Mesh<BuildingGeometry, BuildingMaterial>;
 import type { Sky, Environment, TerrainHeight, SurfacePages } from "./render-types";
 import * as facadeNightModule from "./facade-night.ts";
 import * as localShadowsModule from "./local-shadows.ts";
@@ -31,7 +40,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
           )
         : 0;
     const slots = Array.from({ length: roofSlots }, (_, i) => i);
-    function bindRoof(tile: import("@xyzmaps/harp-mapview").Tile, material: ShaderMaterial, mesh: BuildingMesh) {
+    function bindRoof(tile: import("@xyzmaps/harp-mapview").Tile, material: BuildingMaterial, mesh: BuildingMesh) {
         if ((!roofSlots && !vertexAerial) || mesh.userData.earthRoofBound) return;
         const u = material.uniforms;
         const before = mesh.onBeforeRender,
@@ -51,7 +60,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 u["roofMap" + i].value = page?.texture ?? null;
                 u["roofWeight" + i].value = page?.fade ?? 0;
                 if (page) {
-                    const uv: import("three").Vector4 = u["roofUv" + i].value;
+                    const uv = u[`roofUv${i}`].value;
                     uv.fromArray(page.uv);
                 }
             }
@@ -426,7 +435,7 @@ void main(){
     // Resolve the nearest wall before blending so overlapping towers fade only once.
     const masks = new WeakMap<BuildingMesh, Mesh<BuildingGeometry, ShaderMaterial>>();
     const center = new THREE.Vector3();
-    function updateFade(mesh: BuildingMesh, material: ShaderMaterial, fade: number, state: BuildingState) {
+    function updateFade(mesh: BuildingMesh, material: BuildingMaterial, fade: number, state: BuildingState) {
         const { center: offset, radius } = mesh.geometry.boundingSphere!;
         const distance = center.addVectors(state.tile.center, offset).distanceTo(map.camera.position);
         const gap: import("three").Vector4 = material.uniforms.edgeGap.value;
@@ -490,11 +499,11 @@ void main(){
                     tileFade: { value: 0 },
                     edgeGap: { value: new THREE.Vector4(0, 0, 0, 0) },
                     aerialVertexAllowed: { value: 0 }
-                }
-            });
+                } satisfies BuildingUniforms & ShaderMaterial["uniforms"]
+            }) as BuildingMaterial;
             for (const i of slots) {
                 material.uniforms["roofMap" + i] = { value: null };
-                material.uniforms["roofUv" + i] = { value: new THREE.Vector4() };
+                material.uniforms[`roofUv${i}`] = { value: new THREE.Vector4() };
                 material.uniforms["roofWeight" + i] = { value: 0 };
             }
             material.userData.earthBuilding = {
@@ -503,7 +512,7 @@ void main(){
             } satisfies BuildingState;
             return material;
         },
-        update(tile: import("@xyzmaps/harp-mapview").Tile, material: ShaderMaterial, version: number | string, knownMesh: BuildingMesh, approaching: boolean, arrivals: Map<number, number>, now = performance.now()) {
+        update(tile: import("@xyzmaps/harp-mapview").Tile, material: BuildingMaterial, version: number | string, knownMesh: BuildingMesh, approaching: boolean, arrivals: Map<number, number>, now = performance.now()) {
             const state: BuildingState | undefined = material.userData.earthBuilding;
             if (!state) return;
             const mesh =

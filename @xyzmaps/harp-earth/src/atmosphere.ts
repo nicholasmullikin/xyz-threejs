@@ -233,6 +233,7 @@ function createUniforms(THREE: typeof import("../three"), localLights: boolean |
             fallbackRoadHeight: { value: 0 }
         } : {}),
         ...(options.orbitWater ? {globalWaterMask:{value:null as import("three").Texture | null},globalWaterStrength:{value:0}} : {}),
+        aerialViewEnabled: { value: 0 },
         oceanReliefWeight: { value: 0 },
         ...(options.surfaceFallback
             ? {

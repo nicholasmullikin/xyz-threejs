@@ -36,7 +36,7 @@ vec3 cachedAerial(vec3 dir,float distance,out vec3 transmission){
 function create(THREE: typeof import("../three"),map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView,uniforms: import("./atmosphere").SkyUniforms & Record<string, import("three").IUniform>,glsl: string){
  const renderer=map.renderer;
  const target=new THREE.WebGLRenderTarget(width,height,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
- Object.assign(uniforms,{aerialViewAtlas:{value:target.texture},aerialViewEnabled:{value:0},aerialHeight:{value:0}});
+ Object.assign(uniforms,{aerialViewAtlas:{value:target.texture},aerialHeight:{value:0}});
  const material=new THREE.ShaderMaterial({uniforms,defines:{ATMOSPHERE_STEPS:12},depthTest:false,depthWrite:false,
  vertexShader:"void main(){gl_Position=vec4(position.xy,0.,1.);}",
  fragmentShader:`precision highp float;${glsl}${ground}

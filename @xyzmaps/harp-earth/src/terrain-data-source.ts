@@ -5,7 +5,7 @@ import {
 import { earthWorkerUrl } from "./worker-url";
 import * as THREE from "three";
 import { DataProvider, TileDataSource, TileFactory } from "@xyzmaps/harp-mapview-decoder";
-import type { DecodedTile, ITileDecoder } from "@xyzmaps/harp-datasource-protocol";
+import type { DecodedTile, IndexedTechnique, ITileDecoder } from "@xyzmaps/harp-datasource-protocol";
 import { Tile, DataSource, MapViewUtils, ConcurrentDecoderFacade } from "@xyzmaps/harp-mapview";
 import { GeoCoordinates, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import type { TileKeyEntry } from "@xyzmaps/harp-mapview";
@@ -13,7 +13,7 @@ import { setTerrainRetreat } from "@xyzmaps/harp-terrain-datasource/geomorph/ind
 import { createTerrainStream } from "./terrain-stream.ts";
 import { regionalFallbackCut, selectTerrainTiles, surveyWindow } from "./terrain-selection.ts";
 import { getTerrainMorph, getNativeTerrainSurface, terrainTopology } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
-import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
+import { gridWidth, terrainPositionMetadata, type TerrainPositionMetadata } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import { fetchTerrain } from "./math";
 import { TerrainPack, DETAIL_BASE } from "./terrain-pack";
 import type { WorldTerrain } from "./world-terrain";
@@ -489,17 +489,18 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
     }
     private surface(tile: Tile, mesh: THREE.Mesh, width = gridWidth(mesh.geometry), shade = false) {
         const identity = elevationSource(mesh, tile.tileKey.level);
+        const meta = terrainPositionMetadata(mesh.geometry);
         const normal = shade ? mesh.geometry.attributes.normal as THREE.BufferAttribute | undefined : undefined;
         return {
             kind: "parent-terrain-surface",
-            terrainProvider: mesh.geometry.userData.attributeMetadata?.position?.terrainProvider,
-            sourceLevel: mesh.geometry.userData.attributeMetadata?.position?.terrainSourceLevel ?? tile.tileKey.level,
+            terrainProvider: meta?.terrainProvider,
+            sourceLevel: meta?.terrainSourceLevel ?? tile.tileKey.level,
             nativeSourceLevel: identity.sourceLevel,
             sourceRevision: identity.sourceRevision,
             width,
             positions: (mesh.geometry.attributes.position as THREE.BufferAttribute).array,
             topology: terrainTopology(mesh.geometry),
-            diagonal: mesh.geometry.userData.attributeMetadata?.position?.terrainDiagonal,
+            diagonal: meta?.terrainDiagonal,
             // Render-only crops retain the displayed blend and its normals.
             morph: shade ? getTerrainMorph(mesh.geometry) : undefined,
             normals: normal?.array,
@@ -553,11 +554,11 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
                 terrainDiagonal: layout.diagonal,
                 minHeight: patch.minHeight,
                 maxHeight: patch.maxHeight
-            }
+            } satisfies TerrainPositionMetadata
         };
         const mesh = new THREE.Mesh(
             geometry,
-            this.createTileMaterial(tile, source.userData.technique)
+            this.createTileMaterial(tile, source.userData.technique as IndexedTechnique)
         );
         mesh.userData.tileKey = key;
         mesh.userData.terrainCropLevel = parentKey.level;

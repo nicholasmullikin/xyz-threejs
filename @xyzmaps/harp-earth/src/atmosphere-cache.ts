@@ -22,7 +22,8 @@ function createCache(THREE: typeof import("../three"), map: import("@xyzmaps/har
     uniforms.atmosphereCache = { value: target.texture };
     const cacheSize = new THREE.Vector2(1, 1);
     uniforms.atmosphereCacheSize = { value: cacheSize };
-    uniforms.atmosphereViewport = { value: new THREE.Vector2(1, 1) };
+    const size = new THREE.Vector2(1, 1);
+    uniforms.atmosphereViewport = { value: size };
     const material = new THREE.ShaderMaterial({
         uniforms,
         defines: { ATMOSPHERE_STEPS: 24, ATMOSPHERE_VARIABLE_STEPS: 1 },
@@ -64,7 +65,6 @@ void main(){
             return draws;
         },
         update() {
-            const size: import("three").Vector2 = uniforms.atmosphereViewport.value;
             renderer.getDrawingBufferSize(size);
             // Cache smooth surface haze; the sky and horizon integrate directly.
             // This budget excludes the two atlas halves.

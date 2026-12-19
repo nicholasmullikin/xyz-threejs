@@ -282,7 +282,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
     function disableMaterial(material: import("three").ShaderMaterial) {
         if (!material.defines.EARTH_STYLIZED_ROADS) return;
         delete material.defines.EARTH_STYLIZED_ROADS;
-        material.defines.EARTH_DETAIL_SLOTS=material.userData.roadBaseSlots;
+        material.defines.EARTH_DETAIL_SLOTS=(material.userData as {roadBaseSlots: number}).roadBaseSlots;
         material.uniforms.roadAtlas.value=null;
         material.needsUpdate=true;
     }
@@ -299,7 +299,8 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
             } else { state.key=key; state.roadSlots=roadSlots; }
         }
         if (!enabled || !atlas) { disableMaterial(material); return; }
-        const base=material.userData.roadBaseSlots ??= defines.EARTH_DETAIL_SLOTS;
+        const state = material.userData as { roadBaseSlots?: number };
+        const base = state.roadBaseSlots ??= Number(defines.EARTH_DETAIL_SLOTS);
         const slots=roadSlots !== undefined && Number.isInteger(roadSlots)?Math.max(0,Math.min(base,roadSlots)):Math.max(0,base-1);
         if (!defines.EARTH_STYLIZED_ROADS || defines.EARTH_DETAIL_SLOTS!==slots) {
             defines.EARTH_STYLIZED_ROADS=1; defines.EARTH_DETAIL_SLOTS=slots;
@@ -309,7 +310,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         const dx=((raw+n/2)%n+n)%n-n/2;
         Object.assign(material.uniforms,shared);
         material.uniforms.roadAtlas.value=atlas.texture;
-        const uv: import("three").Vector4 = material.uniforms.roadUv.value;
+        const uv = (material as import("./imagery-refinement").TerrainMaterial).uniforms.roadUv.value;
         uv.set(scale/atlas.cols,-scale/atlas.rows,dx/atlas.cols,((key.row+1)*scale-atlas.y)/atlas.rows);
     }
     function visibility() {

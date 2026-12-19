@@ -44,15 +44,15 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
         geometry.setAttribute("quadrant", new THREE.Float32BufferAttribute(quadrants, 1));
         geometry.setAttribute("tone", new THREE.Float32BufferAttribute(tones, 1));
         geometry.setAttribute("appearance", new THREE.Float32BufferAttribute(tile.appearance, 2));
-        const coverageFade = new THREE.Vector4();
+        const coverageFade = new THREE.Vector4(), viewport = new THREE.Vector4(), fade = { value: 0 };
         const mat = new THREE.ShaderMaterial({
             defines: cell.z < 13 ? { REGIONAL_COARSE: 1 } : {},
             uniforms: {
                 lights: environment.uniforms.nightMap,
                 buildingBlend: environment.uniforms.buildingLightBlend,
                 facadeCoverage: { value: coverageFade },
-                fade: { value: 0 },
-                viewport: { value: new THREE.Vector4() },
+                fade,
+                viewport: { value: viewport },
                 nearOrigin: { value: nearOrigin },
                 nearFadeGrid: { value: nearFadeGrid },
                 pixelRatio: { value: 1 },
@@ -145,7 +145,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
         });
         const mesh = new THREE.Points(geometry, mat);
         mesh.onBeforeRender = (renderer: import("three").WebGLRenderer) => {
-            renderer.getCurrentViewport(mat.uniforms.viewport.value);
+            renderer.getCurrentViewport(viewport);
         };
         Object.assign(mesh, { anchor });
         mesh.frustumCulled = false;
@@ -166,7 +166,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
             }
             attribute.needsUpdate = true;
         }
-        return { mesh, wanted: true, refreshGround, cell, coverageFade };
+        return { mesh, wanted: true, refreshGround, cell, coverageFade, fade };
     }
     function remove(key: string, c: ReturnType<typeof create>) {
         map.mapAnchors.remove(c.mesh);
@@ -216,7 +216,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
                     const key = tile.tileKey;
                     if (key.level !== 14) continue;
                     for (const mesh of tile.objects as import("./building-material").BuildingMesh[]) {
-                        const fade = mesh.visible && mesh.material?.uniforms?.tileFade?.value;
+                        const fade = mesh.visible ? mesh.material?.uniforms?.tileFade?.value ?? 0 : 0;
                         if (fade > 0) coverage.set(key.row * 16384 + key.column, fade);
                     }
                 }
@@ -238,13 +238,13 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
 
                 u.pixelRatio.value = map.renderer.getPixelRatio();
                 u.dusk.value = darkness;
-                u.fade.value = Math.max(0, Math.min(1, u.fade.value + (c.wanted ? step : -step)));
-                if (!c.wanted && u.fade.value === 0) remove(key, c);
-                else if (u.fade.value !== Number(c.wanted)) map.update();
+                c.fade.value = Math.max(0, Math.min(1, c.fade.value + (c.wanted ? step : -step)));
+                if (!c.wanted && c.fade.value === 0) remove(key, c);
+                else if (c.fade.value !== Number(c.wanted)) map.update();
             }
             nearJobs.forEach((job, i) => {
                 nearFadeGrid[i] =
-                    cells.get(cellKey(job, 13))?.mesh.material.uniforms.fade.value || 0;
+                    cells.get(cellKey(job, 13))?.fade.value || 0;
             });
         },
         clear() {

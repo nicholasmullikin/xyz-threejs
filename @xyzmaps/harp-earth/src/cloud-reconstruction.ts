@@ -215,8 +215,8 @@ void main(){vec2 uv=ndc*.5+.5;
         if (i !== 0) Object.assign(material.uniforms, skyUniforms);
         material.uniforms.cloudCameraAltitude = cloudCameraAltitude;
         material.defines = { EARTH_DEPTH_FILTER: i === 0 ? 0 : 1 };
-        const sampleOffset: import("three").Vector2 = material.uniforms.sampleOffset.value;
-        sampleOffset.set(x, y);
+        material.uniforms.sampleOffset = { value: new THREE.Vector2(x, y) };
+        material.uniforms.texel = u.texel;
         const mesh = new THREE.Mesh(geometry, material);
         mesh.frustumCulled = false;
         return mesh;
@@ -288,8 +288,6 @@ void main(){vec2 uv=ndc*.5+.5;
             for (const mesh of meshes) {
                 mesh.material.uniforms.colorMap.value = history[index].texture;
                 mesh.material.uniforms.depthMap.value = history[index].depthTexture;
-                const texel: import("three").Vector2 = mesh.material.uniforms.texel.value;
-                texel.copy(u.texel.value);
                 mesh.material.uniforms.logFactor.value = u.logFactor.value;
             }
             const local = skyUniforms.cameraKm.value.length() - 6378.137 < 50;

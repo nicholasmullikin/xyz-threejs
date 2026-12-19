@@ -1,6 +1,29 @@
 import type { Texture } from "three";
 import type { GLTF, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader";
 import type { SurveyRenderer, SurveyTile } from "./survey-mesh";
+type PhotoImage = ImageBitmap | HTMLCanvasElement | HTMLImageElement | OffscreenCanvas;
+function photoImage(value: unknown): value is PhotoImage {
+    return (typeof ImageBitmap !== "undefined" && value instanceof ImageBitmap) ||
+        (typeof HTMLCanvasElement !== "undefined" && value instanceof HTMLCanvasElement) ||
+        (typeof HTMLImageElement !== "undefined" && value instanceof HTMLImageElement) ||
+        (typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas);
+}
+function embeddedImage(json: unknown, id: number) {
+    if (!Number.isInteger(id) || id < 0 || !json || typeof json !== "object" || !("textures" in json) || !Array.isArray(json.textures) ||
+        !("images" in json) || !Array.isArray(json.images)) return;
+    const texture: unknown = json.textures[id];
+    if (!texture || typeof texture !== "object" || !("source" in texture) ||
+        typeof texture.source !== "number" || !Number.isInteger(texture.source) || texture.source < 0) return;
+    const image: unknown = json.images[texture.source];
+    if (!image || typeof image !== "object" || !("bufferView" in image) ||
+        typeof image.bufferView !== "number" || !Number.isInteger(image.bufferView) || image.bufferView < 0) return;
+    const mimeType = "mimeType" in image ? image.mimeType : undefined;
+    if (mimeType !== undefined && typeof mimeType !== "string") return;
+    return { bufferView: image.bufferView, mimeType };
+}
+function closeImage(image: unknown) {
+    if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+}
 // Keep a bounded set of original embedded photographs. A tile first seen in
 // the distance can recover its source texels when the camera approaches.
 function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./survey").SurveyStats, wake: () => void) {
@@ -8,7 +31,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         sourceLimit = (small ? 6 : 18) * MIB,
         extraLimit = (small ? 5 : 18) * MIB;
     const blobs = new Map<Texture, { blob: Blob; w: number; h: number }>(),
-        upgrades = new Map<Texture, { tile: SurveyTile; base: ImageBitmap; backupBytes: number; extra: number; lastVisible?: number }>();
+        upgrades = new Map<Texture, { tile: SurveyTile; base: PhotoImage; backupBytes: number; extra: number; lastVisible?: number }>();
     let sourceBytes = 0,
         extraBytes = 0,
         busy = false,
@@ -35,7 +58,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         if (previous) {
             extraBytes -= previous.extra;
             baseBytes -= previous.backupBytes;
-            previous.base.close?.();
+            closeImage(previous.base);
             upgrades.delete(tex);
         }
         report();
@@ -52,20 +75,13 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
                         for (const mat of Array.isArray(o.material) ? o.material : [o.material]) if (mat.map) textures.add(mat.map);
                 });
                 for (const tex of textures) {
-                    const id = parser.associations.get(tex)?.textures,
-                        def = id === undefined ? undefined : parser.json.textures?.[id];
-                    const image = parser.json.images?.[def?.source],
-                        src = tex.image;
-                    if (
-                        !image ||
-                        !Number.isInteger(image.bufferView) ||
-                        !src ||
-                        Math.max(src.width, src.height) <= 256
-                    )
-                        continue;
+                    const id = parser.associations.get(tex)?.textures;
+                    const image = id === undefined ? undefined : embeddedImage(parser.json, id);
+                    const src: unknown = tex.image;
+                    if (!image || !photoImage(src) || Math.max(src.width, src.height) <= 256) continue;
                     pending.push(
-                        parser.getDependency("bufferView", image.bufferView).then((buffer: ArrayBuffer) => {
-                            if (disposed || buffer.byteLength > sourceLimit / 2) return;
+                        parser.getDependency("bufferView", image.bufferView).then((buffer: unknown) => {
+                            if (disposed || !(buffer instanceof ArrayBuffer) || buffer.byteLength > sourceLimit / 2) return;
                             while (blobs.size && sourceBytes + buffer.byteLength > sourceLimit)
                                 forget(blobs.keys().next().value!);
                             const blob = new Blob([buffer], { type: image.mimeType });
@@ -80,7 +96,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
             }
         };
     }
-    function replaceImage(tex: Texture, image: ImageBitmap) {
+    function replaceImage(tex: Texture, image: PhotoImage) {
         // WebGL2 uses immutable storage, so growing texSubImage2D would fail.
         tex.removeEventListener("dispose", release);
         tex.dispose();
@@ -88,10 +104,10 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         tex.addEventListener("dispose", release);
         tex.needsUpdate = true;
     }
-    function reduce(tex: Texture, state: {base: ImageBitmap; tile: SurveyTile; extra: number; backupBytes: number}) {
-        const image: ImageBitmap = tex.image;
+    function reduce(tex: Texture, state: {base: PhotoImage; tile: SurveyTile; extra: number; backupBytes: number}) {
+        const image: unknown = tex.image;
         replaceImage(tex, state.base);
-        image.close?.();
+        closeImage(image);
         extraBytes -= state.extra;
         baseBytes -= state.backupBytes;
         state.tile.cached.bytesUsed -= state.extra;
@@ -131,8 +147,8 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
             );
             for (const tex of maps) {
                 const record = blobs.get(tex),
-                    old: ImageBitmap = tex.image;
-                if (!record || !old) continue;
+                    old: unknown = tex.image;
+                if (!record || !photoImage(old)) continue;
                 const current = Math.max(old.width, old.height),
                     original = Math.max(record.w, record.h);
                 const wanted = Math.min(original, 2 ** Math.ceil(Math.log2(Math.max(1, target))));
@@ -179,7 +195,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
                     state = { tile, base: old, backupBytes: old.width * old.height * 4, extra: 0 };
                     baseBytes += state.backupBytes;
                     upgrades.set(tex, state);
-                } else old.close?.();
+                } else closeImage(old);
                 extraBytes += extra;
                 state.extra += extra;
                 state.lastVisible = performance.now();
@@ -198,7 +214,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         disposed = true;
         for (const tex of new Set([...blobs.keys(), ...upgrades.keys()]))
             tex.removeEventListener("dispose", release);
-        for (const state of upgrades.values()) state.base.close?.();
+        for (const state of upgrades.values()) closeImage(state.base);
         blobs.clear();
         upgrades.clear();
         sourceBytes = extraBytes = baseBytes = 0;
@@ -206,4 +222,4 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
     }
     return { register, update, dispose };
 }
-export { surveyTextures };
+export { surveyTextures, photoImage };

@@ -163,7 +163,7 @@ void main(){
         lastTime = -Infinity,
         preset: number | undefined,
         weather: import("three").Texture | undefined,
-        previousLights: import("three").Texture | undefined,
+        previousLights: ReturnType<typeof cloudLightingModule.lightSource> | undefined,
         previousLightStep: number,
         noise: import("three").Texture | undefined;
     const sun = new THREE.Vector3(),

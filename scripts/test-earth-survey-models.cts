@@ -217,17 +217,18 @@ test("static legacy GLBs retain their binary bytes, node transform and RTC origi
     scene: "world",
     extensions: { CESIUM_RTC: rtc },
   }
-  const j = Buffer.from(JSON.stringify(old)),
-    bin = Buffer.from([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]),
-    data = Buffer.alloc(20 + j.length + bin.length)
-  ;[0x46546c67, 1, data.length, j.length, 0].forEach((v, i) =>
-    data.writeUInt32LE(v, i * 4),
-  )
-  j.copy(data, 20)
-  bin.copy(data, 20 + j.length)
-  const converted = upgradePhotoGlb(
-      data.buffer.slice(data.byteOffset, data.byteOffset + data.length),
-    ),
+  const bin = Buffer.from([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0])
+  function glb(description: unknown) {
+    const j = Buffer.from(JSON.stringify(description))
+    const data = Buffer.alloc(20 + j.length + bin.length)
+    ;[0x46546c67, 1, data.length, j.length, 0].forEach((v, i) =>
+      data.writeUInt32LE(v, i * 4),
+    )
+    j.copy(data, 20)
+    bin.copy(data, 20 + j.length)
+    return data.buffer.slice(data.byteOffset, data.byteOffset + data.length)
+  }
+  const converted = upgradePhotoGlb(glb(old)),
     bytes = Buffer.from(converted),
     len = bytes.readUInt32LE(12),
     g = JSON.parse(bytes.subarray(20, 20 + len).toString())
@@ -239,6 +240,12 @@ test("static legacy GLBs retain their binary bytes, node transform and RTC origi
   assert.equal(g.accessors[0].bufferView, 0)
   assert.equal(g.bufferViews[0].byteStride, undefined)
   assert.equal(upgradePhotoGlb(converted), converted)
+  assert.throws(() => upgradePhotoGlb(glb({ ...old, bufferViews: { v: { buffer: "b", byteLength: 13 } } })),
+    /Invalid legacy survey buffer view/)
+  assert.throws(() => upgradePhotoGlb(glb({ ...old, accessors: { a: { ...old.accessors.a, count: 2 } } })),
+    /Invalid legacy survey accessor range/)
+  assert.throws(() => upgradePhotoGlb(glb({ ...old, nodes: { n: { meshes: [42] } } })),
+    /Invalid legacy survey string/)
 })
 
 test("photomesh parents reuse resident geometry and yield the stencil to finer surfaces", () => {

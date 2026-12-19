@@ -53,7 +53,8 @@ export class TerrainPack {
                         referrerPolicy: "no-referrer"
                     });
                     if (!response.ok) throw Error(`Terrain pack index HTTP ${response.status}`);
-                    return response.json();
+                    const data: unknown = await response.json();
+                    return data;
                 });
                 if (this.disposed) return;
                 if (code === -1) {
@@ -97,7 +98,8 @@ export class TerrainPack {
                             row[4] & ~row[3]
                         )
                             throw Error("Invalid terrain availability row");
-                        rows.set(row[0], row as Row);
+                        const validRow = row as Row;
+                        rows.set(validRow[0], validRow);
                     }
                     if (this.shards.size >= 24)
                         this.shards.delete(this.shards.keys().next().value!);

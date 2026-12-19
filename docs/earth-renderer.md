@@ -258,4 +258,4 @@ Run `yarn typecheck` from the root before building. CI checks the workspace in s
 
 Strict mode permits explicit `any`. `yarn test:maps` checks every file in the root TypeScript project for those annotations, including tests and declarations. Values from untyped dependencies and JSON still need validation at the point of use.
 
-`yarn lint:earth` rejects unsafe calls in the Earth package. Use `yarn lint:earth --warnings` to see the remaining type-aware warnings for assignments, member access, arguments and returns. Promote each rule to an error once its warnings are resolved.
+`yarn lint:earth` rejects unsafe calls, assignments, member access, arguments and returns in Earth renderer sources. Keep network responses typed as `unknown` until validated.

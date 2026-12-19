@@ -1,6 +1,6 @@
 import type { BufferGeometry, BufferAttribute, Vector3 } from "three";
 import { edgeSample, nativeGeometry } from "./terrain-edge-faces.ts";
-import { gridWidth } from "./terrain-grid.ts";
+import { gridWidth, terrainPositionMetadata } from "./terrain-grid.ts";
 // The compact mesh stores its clockwise perimeter first, followed by the
 // retained interior vertices in row order. A bit per possible grid vertex
 // plus one prefix sum per word locates a retained vertex without a dense map.
@@ -40,11 +40,11 @@ function popcount(x: number) {
     return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
 function terrainTopology(geometry: BufferGeometry) {
-    const meta = geometry.userData?.attributeMetadata?.position;
-    if (!meta?.terrainSurfaceCount) return;
+    const meta = terrainPositionMetadata(geometry);
+    if (!meta?.terrainSurfaceCount || !meta.terrainGridWidth) return;
     let topology = layouts.get(geometry);
     if (topology) return topology;
-    const width = meta.terrainGridWidth as number,
+    const width = meta.terrainGridWidth,
         n = width - 1;
     const edgeSegments = (meta.terrainEdgeWidth ?? width) - 1;
     const uv = geometry.attributes.uv as BufferAttribute;
@@ -111,7 +111,7 @@ function getNativeTerrainSurface(geometry: BufferGeometry): TerrainSurface {
         positions: (geometry.attributes.position as BufferAttribute).array,
         topology: terrainTopology(geometry),
         width: gridWidth(geometry),
-        diagonal: geometry.userData?.attributeMetadata?.position?.terrainDiagonal,
+        diagonal: terrainPositionMetadata(geometry)?.terrainDiagonal,
         nativeEdge: nativeEdges.get(geometry),
         native: true
     };

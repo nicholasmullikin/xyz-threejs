@@ -1,3 +1,4 @@
+import { surfaceData } from "./render-types.ts";
 import type { ShaderMaterial } from "three";
 import type { Sky, Environment } from "./render-types";
 import * as waterHorizonModule from "./water-horizon.ts";
@@ -54,25 +55,26 @@ function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/har
     }
     // A virtual camera below a lake can see the underside of coarse DEM triangles.
     // Only the outward-facing surface can reflect into the lake.
+    const groundUniforms = {
+        ...sky.uniforms,
+        ...environment.uniforms,
+        waterOrigin: uniforms.waterOrigin,
+        cameraKm: reflectedEye,
+        planeUp: uniforms.waterPlaneUp,
+        scale: uniform(0),
+        fallbackDepth: uniform(1),
+        photo: uniform<import("three").Texture | null>(null),
+        waterMask: uniform<import("three").Texture | null>(null),
+        maskTransform: uniform(new THREE.Vector4()),
+        hasWaterMask: uniform(0),
+        photoUv: uniform(new THREE.Vector4()),
+        useOverview: uniform(0)
+    };
     const ground = new THREE.ShaderMaterial({
         side: THREE.FrontSide,
         defines: { ATMOSPHERE_STEPS: 4 },
         extensions: { fragDepth: true },
-        uniforms: {
-            ...sky.uniforms,
-            ...environment.uniforms,
-            waterOrigin: uniforms.waterOrigin,
-            cameraKm: reflectedEye,
-            planeUp: uniforms.waterPlaneUp,
-            scale: uniform(0),
-            fallbackDepth: uniform(1),
-            photo: uniform<import("three").Texture | null>(null),
-            waterMask: uniform<import("three").Texture | null>(null),
-            maskTransform: uniform(new THREE.Vector4()),
-            hasWaterMask: uniform(0),
-            photoUv: uniform(new THREE.Vector4()),
-            useOverview: uniform(0)
-        },
+        uniforms: groundUniforms,
         vertexShader: `#include <common>
 #include <logdepthbuf_pars_vertex>
 varying vec3 local,n;varying vec2 tex;uniform float scale,fallbackDepth;attribute float terrainSourceOffset;
@@ -112,7 +114,7 @@ void main(){
  gl_FragColor=vec4(sqrt(light/(1.+light)),.5+.5*clamp(log2(max(1.,1./gl_FragCoord.w))/13.,0.,1.));
 }`
     });
-    ground.defaultAttributeValues.terrainSourceOffset = [0];
+    Object.assign(ground.defaultAttributeValues, { terrainSourceOffset: [0] });
     const lakeSample = new THREE.Vector2();
     const forward = new THREE.Vector3(),
         up = new THREE.Vector3();
@@ -170,13 +172,13 @@ void main(){
                     if (!mesh.visible || !mesh.isMesh || !mesh.material?.uniforms?.nightMap)
                         continue;
                     if (urban && !mesh.geometry.attributes.foundationHeight) continue;
-                    if (!urban && (!mesh.geometry.attributes.uv || mesh.material.userData.openSea))
+                    if (!urban && (!mesh.geometry.attributes.uv || surfaceData(mesh.material).openSea))
                         continue;
                     items.push({ tile, mesh, urban, fallback: !visible.has(tile) });
                     hash = Math.imul(
                         hash ^
                             mesh.geometry.id ^
-                            ((mesh.material.uniforms.toMap?.value?.id || 0) * 31),
+                            (((mesh.material as import("./imagery-refinement").TerrainMaterial).uniforms.toMap?.value?.id || 0) * 31),
                         16777619
                     );
                 }
@@ -280,6 +282,8 @@ void main(){
                         }
                     }
                     if (!urban) {
+                        const u = groundUniforms;
+                        const original = (mesh.material as import("./imagery-refinement").TerrainMaterial).uniforms;
                         u.fallbackDepth.value = copy.userData.fallback ? 1.45 : 1;
                         u.scale.value = original.terrainSourceScale?.value || 0;
                         u.hasWaterMask.value =

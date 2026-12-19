@@ -36,9 +36,12 @@ function surveyAt(list: [string, unknown, unknown, number[][][]][], x: number, y
         )
     )?.[0];
 }
+function finiteBounds(value: unknown): value is number[] {
+    return Array.isArray(value) && value.length === 6 && value.every(Number.isFinite);
+}
 function possibleNodes(ept: unknown, frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, elevation: number, spacing: number) {
     if (!ept || typeof ept !== "object" || !("bounds" in ept) || !("span" in ept) ||
-        !Array.isArray(ept.bounds) || ept.bounds.length !== 6 || !ept.bounds.every(Number.isFinite) ||
+        !finiteBounds(ept.bounds) ||
         typeof ept.span !== "number" || !Number.isFinite(ept.span) || ept.span <= 0) return [];
     const b: number[] = ept.bounds;
     if (![b[3] - b[0], b[4] - b[1], b[5] - b[2]].every(size => Number.isFinite(size) && size > 0)) return [];
