@@ -1,3 +1,4 @@
+import type { CanopyRequest, CanopyResponse } from "./canopy-worker";
 import type { Texture } from "three";
 import type { Sky, TerrainHeight, SurfacePages } from "./render-types";
 import * as workerUrlModule from "./worker-url.ts";
@@ -13,10 +14,10 @@ function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/ha
     const stats = { supported, enabled: false, patches: 0, instances: 0, pending: 0, failures: 0 };
     const limit = lowMemory ? 480 : 950;
     const loader = createTextureLoader(THREE);
-    const ready = new Map(),
-        pending = new Map(),
-        misses = new Map();
-    let wanted = new Map(),
+    const ready = new Map<string, ReturnType<typeof createPatch> | null>(),
+        pending = new Map<string, number>(),
+        misses = new Map<string, number>();
+    let wanted = new Map<string, import("./math").PageAddress>(),
         worker: Worker | undefined,
         atlas: Texture | undefined,
         cancelAtlas: (() => void) | undefined,
@@ -74,7 +75,7 @@ function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             if (ready.has(key) || pending.has(key) || (misses.get(key) ?? 0) > now) continue;
             const id = ++serial;
             pending.set(key, id);
-            worker.postMessage({ id, tile, limit });
+            worker.postMessage({ id, tile, limit } satisfies CanopyRequest);
         }
         counts();
     }
@@ -88,7 +89,7 @@ function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/ha
                 return;
             }
             worker.onerror = failWorker;
-            worker.onmessage = ({ data }) => {
+            worker.onmessage = ({ data }: MessageEvent<CanopyResponse>) => {
                 const entry = [...pending].find(([, id]) => id === data.id);
                 if (!entry) return;
                 const key = entry[0];
@@ -172,7 +173,7 @@ function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         const plan = z + "/" + x + "/" + y;
         if (plan !== lastPlan) {
             lastPlan = plan;
-            const next = new Map();
+            const next = new Map<string, import("./math").PageAddress>();
             for (const [dx, dy] of [
                 [0, 0],
                 [0, 1],

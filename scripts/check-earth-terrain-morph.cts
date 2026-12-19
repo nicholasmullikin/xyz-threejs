@@ -1,7 +1,7 @@
 // Hold native DEMs until coarse terrain is visible. Freeze a real promotion and
 // compare its vertex shader, surface queries, and pointer picking to baked geometry.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   mapboxToken,
   previewURL,

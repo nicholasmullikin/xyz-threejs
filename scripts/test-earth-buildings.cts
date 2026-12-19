@@ -1,13 +1,13 @@
-const { test } = require("node:test"),
-  assert = require("node:assert/strict"),
-  path = require("node:path")
+const { test } = (require("node:test") as typeof import("node:test")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict"),
+  path = (require("node:path") as typeof import("node:path"))
 const {
   source,
   sourceRequire: requireMap,
   load,
 } = require("./lib/earth-source.cts")
 const { coords } = load("buildings")
-const tileCoordinates = load("building-coordinates")
+const tileCoordinates = (load("building-coordinates") as typeof import("../@xyzmaps/harp-earth/src/building-coordinates.ts"))
 async function fixture(features: { id?: number; hidden?: boolean; colour?: string | boolean; rings: number[][][] }[], height = 20, bottom = 5) {
   const { default: Pbf } = await import(requireMap.resolve("pbf"))
   const p = new Pbf()
@@ -71,7 +71,7 @@ async function fixture(features: { id?: number; hidden?: boolean; colour?: strin
 }
 async function decode(buffer: ArrayBuffer) {
   const { buildTile } = await import(
-    require("node:url").pathToFileURL(
+    (require("node:url") as typeof import("node:url")).pathToFileURL(
       path.join(source, "building-geometry.ts"),
     ).href
   )
@@ -87,7 +87,7 @@ test("building colors preserve named and abbreviated OSM colors", async () => {
     const result = await decode(await fixture([{ rings: [ring], colour }]))
     assert.deepEqual(Array.from(result.chunks[0].color.slice(0, 3)), expected)
   }
-  const { parseBuildingColor } = await import(require("node:url").pathToFileURL(
+  const { parseBuildingColor } = await import((require("node:url") as typeof import("node:url")).pathToFileURL(
     path.join(source, "building-geometry.ts"),
   ).href)
   assert.equal(parseBuildingColor("not-a-color"), undefined)

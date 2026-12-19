@@ -1,4 +1,4 @@
-const fs = require("node:fs"), path = require("node:path");
+const fs: typeof import("node:fs") = require("node:fs"), path: typeof import("node:path") = require("node:path");
 const root = path.resolve(__dirname, ".."), examples = path.join(root, "@xyzmaps/harp-examples");
 const req = require("node:module").createRequire(path.join(examples, "package.json"));
 const aliases = { three: path.dirname(path.dirname(req.resolve("three"))) };

@@ -1,16 +1,16 @@
-const test = require("node:test"),
-  assert = require("node:assert/strict")
+const test = (require("node:test") as typeof import("node:test")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { load } = require("./lib/earth-source.cts")
 const { createQualityController, createProfiler } = load("performance")
 test("baked transmittance is byte-identical to physical integration", () => {
-  const { width, height, data } = load("atmosphere-lut").generate()
-  const baked = load("atmosphere-lut.json")
+  const { width, height, data } = (load("atmosphere-lut") as typeof import("../@xyzmaps/harp-earth/src/atmosphere-lut.ts")).generate()
+  const baked = (load("atmosphere-lut.json") as typeof import("../@xyzmaps/harp-earth/src/atmosphere-lut.json"))
   assert.equal(baked.width, width)
   assert.equal(baked.height, height)
   assert.deepEqual(Buffer.from(baked.rgba, "base64"), Buffer.from(data))
 })
 test("the planet blocks low sunlight at sea level before it reaches high peaks", () => {
-  const { width, height, data } = load("atmosphere-lut").generate()
+  const { width, height, data } = (load("atmosphere-lut") as typeof import("../@xyzmaps/harp-earth/src/atmosphere-lut.ts")).generate()
   const red = (km: number, degrees: number) => {
     const x = Math.round((1 + Math.sin(degrees * Math.PI / 180)) * (width - 1) / 2)
     const y = Math.round(Math.sqrt(km / 100) * (height - 1))
@@ -23,11 +23,11 @@ test("the planet blocks low sunlight at sea level before it reaches high peaks",
 })
 test("higher scattering orders match the offline integration and fade on the night side", () => {
   const { root } = require("./lib/earth-source.cts")
-  const direct = load("atmosphere-lut").generate()
+  const direct = (load("atmosphere-lut") as typeof import("../@xyzmaps/harp-earth/src/atmosphere-lut.ts")).generate()
   const table = require(
-    require("node:path").join(root, "scripts/multiple-scattering.cts"),
+    (require("node:path") as typeof import("node:path")).join(root, "scripts/multiple-scattering.cts"),
   ).generate(direct)
-  const baked = load("multiple-scattering.json")
+  const baked = (load("multiple-scattering.json") as typeof import("../@xyzmaps/harp-earth/src/multiple-scattering.json"))
   assert.equal(baked.width, table.width)
   assert.equal(baked.height, table.height)
   assert.deepEqual(Buffer.from(baked.rgba, "base64"), Buffer.from(table.data))
@@ -150,7 +150,7 @@ test("texture budget counts decoded pixels and mip levels rather than transfer b
   assert.equal(estimatedBytes({}), 0)
 })
 test("cloud quality reductions bound both pixels and volume samples", () => {
-  const { renderBudget } = load("cloud-model")
+  const { renderBudget } = (load("cloud-model") as typeof import("../@xyzmaps/harp-earth/src/cloud-model.ts"))
   const normal = renderBudget(1440, 900, "low", true)
   const reduced = renderBudget(1440, 900, "low", true, {
     pixels: 50000,
@@ -329,7 +329,7 @@ test("navigation uses cadence when supported GPU timers stall, then releases it"
 })
 
 test("navigation scales a capped 4K cloud target without sacrificing settled detail", () => {
-  const { renderBudget } = load("cloud-model")
+  const { renderBudget } = (load("cloud-model") as typeof import("../@xyzmaps/harp-earth/src/cloud-model.ts"))
   assert.deepEqual(renderBudget(1440, 900, "high", false, undefined, 0.5), {
     width: 720, height: 450, steps: 24, lowResolution: false
   })

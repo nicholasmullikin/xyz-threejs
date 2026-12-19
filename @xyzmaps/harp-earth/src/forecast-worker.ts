@@ -66,11 +66,13 @@ async function forecast(now: number) {
         }
     }
 }
-if(typeof self !== "undefined") self.onmessage = async () => {
+export type ForecastRequest = null;
+export type ForecastResponse = (NonNullable<Awaited<ReturnType<typeof forecast>>> & { error?: never }) | { error: string };
+if(typeof self !== "undefined") self.onmessage = async (_event: MessageEvent<ForecastRequest>) => {
     try {
         const result = await forecast(Date.now());
         if (!result) throw Error("Missing forecast");
-        postMessage(result,[result.rgba.buffer]);
-    } catch {postMessage({error:"NOAA forecast unavailable"});}
+        postMessage(result satisfies ForecastResponse,[result.rgba.buffer]);
+    } catch {postMessage({error:"NOAA forecast unavailable"} satisfies ForecastResponse);}
 };
 export {forecast,makeTexture,loadRun};

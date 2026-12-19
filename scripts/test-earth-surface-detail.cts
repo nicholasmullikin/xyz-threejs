@@ -1,11 +1,11 @@
-const test = require("node:test")
-const assert = require("node:assert/strict")
+const test = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { load } = require("./lib/earth-source.cts")
 const { waterMask, SIDE, WATER_BYTES, oceanAt } = load("water-mask")
 const { expand } = load("mapped-water")
 const { nearest } = load("street-lights")
-const { shadowBand } = load("cloud-shadow-cache")
-const { bounds, sourceTiles, patchInstances, pixelsPerDegree, latitudeAt } = load("canopy-grid")
+const { shadowBand } = (load("cloud-shadow-cache") as typeof import("../@xyzmaps/harp-earth/src/cloud-shadow-cache.ts"))
+const { bounds, sourceTiles, patchInstances, pixelsPerDegree, latitudeAt } = (load("canopy-grid") as typeof import("../@xyzmaps/harp-earth/src/canopy-grid.ts"))
 
 test("water coverage clips outside edges, preserves islands and skips intermittent water", () => {
   const ring = (x: number, y: number, w: number, h: number) =>

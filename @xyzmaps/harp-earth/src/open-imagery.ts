@@ -85,8 +85,9 @@ function catalogMosaic(collection: string, search: Record<string, unknown>, asse
             signal: AbortSignal.timeout(10000)
         });
         if (!response.ok) throw Error("Imagery catalog unavailable");
-        const result = await response.json();
-        if (!result.id) throw Error("Imagery catalog returned no mosaic");
+        const result: unknown = await response.json();
+        if (!result || typeof result !== "object" || !("id" in result) ||
+            typeof result.id !== "string" || !result.id.trim()) throw Error("Imagery catalog returned no mosaic");
         id = encodeURIComponent(result.id);
     }
     const query = new URLSearchParams({collection, ...assets});

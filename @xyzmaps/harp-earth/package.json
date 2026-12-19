@@ -15,7 +15,7 @@
         "@xyzmaps/harp-terrain-datasource": "workspace:^",
         "earcut": "3.0.2",
         "laz-perf": "0.0.7",
-        "lerc": "3.0.0",
+        "lerc": "4.3.2",
         "pbf": "4.0.1",
         "pmtiles": "4.5.0"
     },
@@ -23,6 +23,7 @@
         "three": "^0.149.0"
     },
     "devDependencies": {
+        "@types/emscripten": "1.41.6",
         "@types/three": "^0.149.0",
         "three": "^0.149.0"
     }

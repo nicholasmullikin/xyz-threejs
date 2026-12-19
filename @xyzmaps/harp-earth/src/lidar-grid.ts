@@ -36,9 +36,13 @@ function surveyAt(list: [string, unknown, unknown, number[][][]][], x: number, y
         )
     )?.[0];
 }
-function possibleNodes(ept: {bounds: number[]; span: number}, frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, elevation: number, spacing: number) {
-    const b = ept.bounds,
-        scale = b[3] - b[0],
+function possibleNodes(ept: unknown, frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, elevation: number, spacing: number) {
+    if (!ept || typeof ept !== "object" || !("bounds" in ept) || !("span" in ept) ||
+        !Array.isArray(ept.bounds) || ept.bounds.length !== 6 || !ept.bounds.every(Number.isFinite) ||
+        typeof ept.span !== "number" || !Number.isFinite(ept.span) || ept.span <= 0) return [];
+    const b: number[] = ept.bounds;
+    if (![b[3] - b[0], b[4] - b[1], b[5] - b[2]].every(size => Number.isFinite(size) && size > 0)) return [];
+    const scale = b[3] - b[0],
         nativeSpacing = spacing / Math.cos(frame.lat);
     const finest = Math.max(
         0,
@@ -56,6 +60,10 @@ function possibleNodes(ept: {bounds: number[]; span: number}, frame: { lon: numb
             [x0, x1] = range(frame.west - extra, frame.west + frame.span + extra, b[0]);
         const [y0, y1] = range(frame.north - frame.span - extra, frame.north + extra, b[1]);
         const [z0, z1] = range(elevation - 90, elevation + 300, b[2]);
+        const count = Math.max(0, x1 - x0 + 1) * Math.max(0, y1 - y0 + 1) * Math.max(0, z1 - z0 + 1);
+        // Reject excessive candidate ranges before enumerating their Cartesian product.
+        if (!Number.isFinite(count) || count + result.length > 4096) return [];
+        if (count === 0) continue;
         const level = [];
         for (let x = x0; x <= x1; x++)
             for (let y = y0; y <= y1; y++)

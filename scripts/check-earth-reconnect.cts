@@ -1,9 +1,9 @@
 // Leave the same camera over a previously unseen city through a real network
 // outage. Check that imagery, city geometry, and DEM all recover independently.
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   mapboxToken,
@@ -93,6 +93,7 @@ async function main() {
     )
     await page.screenshot({ path: path.join(out, "recovered.jpg") })
     const last = timeline.at(-1)
+    assert.ok(last)
     console.log({ offline: timeline[4], recovered: last, errors })
     assert.deepEqual(errors, [])
     assert.ok(

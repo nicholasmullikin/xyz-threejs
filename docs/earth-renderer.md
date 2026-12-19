@@ -257,3 +257,5 @@ The visual regression checks include [survey coverage during a close approach](/
 Run `yarn typecheck` from the root before building. CI checks the workspace in strict mode. Webpack handles browser output, including the JavaScript embed used by the site. Node strips types from the CommonJS scripts in `scripts/*.cts` directly. Keep explicit extensions on imports executed by Node and use `import type` for erased dependencies. The JavaScript config files forward to TypeScript so existing tool discovery still works.
 
 Strict mode permits explicit `any`. `yarn test:maps` checks every file in the root TypeScript project for those annotations, including tests and declarations. Values from untyped dependencies and JSON still need validation at the point of use.
+
+`yarn lint:earth` rejects unsafe calls in the Earth package. Use `yarn lint:earth --warnings` to see the remaining type-aware warnings for assignments, member access, arguments and returns. Promote each rule to an error once its warnings are resolved.

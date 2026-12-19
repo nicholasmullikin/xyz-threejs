@@ -1,5 +1,5 @@
 // Build the example and decoder separately so neither can accidentally use the Earth runtime.
-const fs = require("node:fs"), path = require("node:path")
+const fs: typeof import("node:fs") = require("node:fs"), path: typeof import("node:path") = require("node:path")
 const { common, req, withoutLabels } = require("./map-webpack.cts")
 const out = path.resolve(__dirname, "../dist/terrain-only")
 const example = path.resolve(__dirname, "../@xyzmaps/harp-examples/src")

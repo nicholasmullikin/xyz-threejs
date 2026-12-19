@@ -1,8 +1,8 @@
 // Verify source-native city light pages, including a date-line crossing.
-const { chromium, firefox } = require("playwright")
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
 const {
   installProbe,
   mapboxToken,
@@ -83,7 +83,7 @@ async function main() {
         return {
           id: e.status.nightPage,
           baseWidth: u.nightMap.value.image.width,
-          pageWidth: u.nightDetailMap.value.image.width,
+          pageWidth: u.nightDetailMap.value?.image.width,
         }
       })
       assert.deepEqual(first, { id: "5-2", baseWidth: 2048, pageWidth: 1024 })

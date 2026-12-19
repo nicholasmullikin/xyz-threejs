@@ -1,4 +1,4 @@
-const { chromium, firefox } = require("playwright")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   mapboxToken,
@@ -6,12 +6,12 @@ const {
   browserErrors,
   reportFailure,
 } = require("./lib/earth-browser.cts")
-const assert = require("node:assert/strict")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 ;(async () => {
   for (const [name, engine] of [
     ["chromium", chromium],
     ["firefox", firefox],
-  ]) {
+  ] as const) {
     const b = await engine.launch()
     try {
       const page = await b.newPage({ viewport: { width: 900, height: 500 } })
@@ -79,7 +79,9 @@ const assert = require("node:assert/strict")
       assert(await page.locator(".earth-compare-surface").isHidden())
       const a = page.getByRole("link", { name: /Open live Google/ })
       await a.focus()
-      const url = new URL(await a.getAttribute("href"))
+      const href = await a.getAttribute("href")
+      assert.ok(href)
+      const url = new URL(href)
       assert.equal(url.searchParams.get("basemap"), "terrain")
       assert(
         Math.abs(

@@ -5,11 +5,11 @@ const {
 } = require("./lib/earth-browser.cts")
 // Browser regression against the actual vendored assets and live DEM imagery.
 // Run: node scripts/check-map-continuity.cts [artifact-directory]
-const { chromium } = require("playwright")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const http = require("node:http")
-const assert = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const http: typeof import("node:http") = require("node:http")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const root = path.resolve(
   process.env.HARP_ASSET_ROOT || path.join(__dirname, "../dist/earth"),
 )
@@ -17,8 +17,8 @@ const output = path.resolve(process.argv[2] || "/tmp/harp-continuity")
 async function main() {
   await fs.mkdir(output, { recursive: true })
   const token = await mapboxToken()
-  const server = http.createServer(async (req: { url: string | URL }, res: import("node:http").ServerResponse) => {
-    const pathname = new URL(req.url, "http://localhost").pathname
+  const server = http.createServer(async (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => {
+    const pathname = new URL(req.url ?? "/", "http://localhost").pathname
     const file = path.resolve(root, "." + pathname)
     if (!file.startsWith(root + path.sep)) {
       res.writeHead(403).end()
@@ -42,7 +42,7 @@ async function main() {
       res.writeHead(404).end()
     }
   })
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve))
   let browser
   try {
     browser = await chromium.launch({ headless: true })
@@ -53,7 +53,7 @@ async function main() {
     const errors: string[] = []
     page.on("pageerror", (e: Error) => errors.push(e.message))
     await page.goto(
-      `http://127.0.0.1:${server.address().port}/rendering_globe-atmosphere.html?mapbox_token=${token}`,
+      `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/rendering_globe-atmosphere.html?mapbox_token=${token}`,
     )
     const cases = [
       {

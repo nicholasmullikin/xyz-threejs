@@ -19,7 +19,7 @@ function observedRoof(geometry: import("three").BufferGeometry, start: number, e
         if (index[middle * 3] < start) left = middle + 1;
         else right = middle;
     }
-    const cells = new Map();
+    const cells = new Map<number, number>();
     let tested = 0,
         covered = 0;
     for (let i = 3 * left; i < index.length && index[i] < last && tested < 120; i += 3) {

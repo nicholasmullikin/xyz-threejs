@@ -1,6 +1,6 @@
 const { example, terrainRequire, sourceRequire: packageRequire } = require("./lib/earth-source.cts")
-const test = require("node:test")
-const assert = require("node:assert/strict")
+const test = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const THREE = require("three")
 const { create } = terrainRequire("./continuity.ts")
 const { createTerrainGeomorph, setTerrainRetreat, sampleNativeTerrain } = packageRequire("@xyzmaps/harp-terrain-datasource/geomorph/index.ts")
@@ -1344,7 +1344,7 @@ test("live sweep measures a 30 m jump on a second vertex, excluding skipped fram
   }
   const original = mesh.geometry
   let tick = 0
-  const result = await require("node:vm").runInNewContext(
+  const result = await (require("node:vm") as typeof import("node:vm")).runInNewContext(
     "(" + sweep.toString() + ")({distance:3500})",
     {
       window: { probe: { map } },
@@ -1542,7 +1542,7 @@ test("the public hook only edits indexed terrain and restores packed and regular
 })
 
 test("the documented package path loads in native ESM", () => {
-  const { execFileSync } = require("node:child_process")
+  const { execFileSync } = (require("node:child_process") as typeof import("node:child_process"))
   const { root } = require("./lib/earth-source.cts")
   execFileSync(process.execPath, [
     "--input-type=module", "-e",

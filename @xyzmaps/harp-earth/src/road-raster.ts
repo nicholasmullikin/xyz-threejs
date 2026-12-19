@@ -40,9 +40,9 @@ function segment(mask: number[] | Uint8Array<ArrayBuffer>, x0: number, y0: numbe
         }
     }
 }
-export function rasterRoads(buffer: ArrayBuffer | Uint8Array, tile: import("./math").PageAddress) {
+export function rasterRoads(buffer: ArrayBuffer | Uint8Array, tile?: import("./math").PageAddress) {
     const mask = new Uint8Array(SIZE*SIZE);
-    if (!buffer.byteLength) return { mask, features: 0, points: undefined, appearance: undefined };
+    if (!buffer.byteLength) return { mask, features: 0, points: undefined, appearance: undefined, counts: undefined };
     const layers = new VectorTile(new Pbf(buffer)).layers;
     const detail: Partial<ReturnType<typeof regionalLights>> = tile ? regionalLights(layers, tile) : {};
     const layer = layers.transportation;

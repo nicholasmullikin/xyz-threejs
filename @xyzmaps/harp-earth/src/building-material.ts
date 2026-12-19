@@ -10,7 +10,9 @@ import * as EarthEnvironment from "./environment.ts";
 import * as tileCoordinates from "./building-coordinates.ts";
 const N = 2 ** 14;
 const edgeWidth = 0.18;
-function arrival(state: { duration: number; start: number; }, now: number, approaching: boolean) {
+export interface BuildingState { tile: import("@xyzmaps/harp-mapview").Tile; start: number; duration?: number; frame?: number; depth?: ShaderMaterial }
+interface FoundationState { uv: import("three").BufferAttribute; attribute: import("three").BufferAttribute & { array: Uint16Array }; edges: import("three").Vector4; runs: Uint32Array; baseSphere: import("three").Sphere; version: number | string | symbol; lidarOwner?: object; lidarRevision?: number; adjustments?: Map<number, number> }
+function arrival(state: Pick<BuildingState, "duration" | "start">, now: number, approaching: boolean) {
     state.duration ??= approaching ? 380 : 850;
     return Math.min(1, (now - state.start) / state.duration);
 }
@@ -48,7 +50,10 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 const page = i === 0 ? pages?.base : pages?.details[i - 1];
                 u["roofMap" + i].value = page?.texture ?? null;
                 u["roofWeight" + i].value = page?.fade ?? 0;
-                if (page) u["roofUv" + i].value.fromArray(page.uv);
+                if (page) {
+                    const uv: import("three").Vector4 = u["roofUv" + i].value;
+                    uv.fromArray(page.uv);
+                }
             }
             material.uniformsNeedUpdate = true;
         };
@@ -57,7 +62,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
             after.apply(this, args);
         };
     }
-    const foundations = new WeakMap();
+    const foundations = new WeakMap<BuildingGeometry, FoundationState>();
     function updateFoundations(tile: import("@xyzmaps/harp-mapview").Tile, geometry: BuildingGeometry, version: number | string) {
         const uv = geometry.attributes.baseUv;
         if (!uv) return;
@@ -81,7 +86,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 new Uint16Array(uv.count),
                 1,
                 true
-            ).setUsage(THREE.DynamicDrawUsage);
+            ).setUsage(THREE.DynamicDrawUsage) as FoundationState["attribute"];
             geometry.setAttribute("foundationHeight", attribute);
             state = {
                 uv,
@@ -96,7 +101,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
         const observations=survey?.roofSamples(tile.tileKey);
         if (state.version === version && state.lidarOwner===observations?.owner && state.lidarRevision===observations?.revision) return;
         const dirty = observations || state.lidarOwner ? 0xffff
-            : getHeight.dirtyCells?.(tile.tileKey, state.version) ?? 0xffff;
+            : (typeof state.version === "number" ? getHeight.dirtyCells?.(tile.tileKey, state.version) : undefined) ?? 0xffff;
         state.lidarOwner=observations?.owner;
         state.lidarRevision=observations?.revision;
         state.version = version;
@@ -150,7 +155,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
                     first=Math.min(first,start);last=end;
                 }
                 if(adjustment){
-                    state.adjustments??=new Map();
+                    state.adjustments??=new Map<number, number>();
                     state.adjustments.set(start,adjustment);
                 }else state.adjustments?.delete(start);
             }else if (state.attribute.array[start] !== packed) {
@@ -419,13 +424,12 @@ void main(){
 }`;
 
     // Resolve the nearest wall before blending so overlapping towers fade only once.
-    const masks = new WeakMap();
+    const masks = new WeakMap<BuildingMesh, Mesh<BuildingGeometry, ShaderMaterial>>();
     const center = new THREE.Vector3();
-    function updateFade(mesh: BuildingMesh, material: ShaderMaterial, fade: number) {
-        const state = material.userData.earthBuilding;
+    function updateFade(mesh: BuildingMesh, material: ShaderMaterial, fade: number, state: BuildingState) {
         const { center: offset, radius } = mesh.geometry.boundingSphere!;
         const distance = center.addVectors(state.tile.center, offset).distanceTo(map.camera.position);
-        const gap = material.uniforms.edgeGap.value;
+        const gap: import("three").Vector4 = material.uniforms.edgeGap.value;
         const edges = foundations.get(mesh.geometry)?.edges;
         const blend = fade > 0 && distance - radius < 13000 &&
             (fade < 1 || distance + radius > 8000 ||
@@ -496,11 +500,11 @@ void main(){
             material.userData.earthBuilding = {
                 tile,
                 start: performance.now()
-            };
+            } satisfies BuildingState;
             return material;
         },
         update(tile: import("@xyzmaps/harp-mapview").Tile, material: ShaderMaterial, version: number | string, knownMesh: BuildingMesh, approaching: boolean, arrivals: Map<number, number>, now = performance.now()) {
-            const state = material.userData.earthBuilding;
+            const state: BuildingState | undefined = material.userData.earthBuilding;
             if (!state) return;
             const mesh =
                 knownMesh ||
@@ -515,7 +519,7 @@ void main(){
                 progress *
                 Math.min(1, Math.max(0, (map.zoomLevel - 12.4) / 0.8));
             material.uniforms.tileFade.value = fade;
-            const edges = material.uniforms.edgeGap.value;
+            const edges: import("three").Vector4 = material.uniforms.edgeGap.value;
             if (arrivals?.size && progress > 0) {
                 const { column: x, row: y } = tile.tileKey;
                 const gap = (dx: number, dy: number) => {
@@ -524,7 +528,7 @@ void main(){
                 };
                 edges.set(gap(-1, 0), gap(0, -1), gap(1, 0), gap(0, 1));
             } else edges.set(0, 0, 0, 0);
-            if (geometry?.boundingSphere && map.camera) updateFade(mesh, material, fade);
+            if (geometry?.boundingSphere && map.camera) updateFade(mesh, material, fade, state);
             if (progress < 1) map.update();
         }
     };

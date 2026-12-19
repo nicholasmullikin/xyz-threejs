@@ -1,8 +1,8 @@
-const test = require("node:test")
-const assert = require("node:assert/strict")
-const { load } = require("./lib/earth-source.cts")
-const { decodeCloudGrid, width, height } = load("forecast-grid")
-const { makeTexture } = load("forecast-worker")
+const test = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { load } = (require("./lib/earth-source.cts") as import("./lib/earth-source.cts").EarthSource)
+const { decodeCloudGrid, width, height } = load<typeof import("../@xyzmaps/harp-earth/src/forecast-grid.ts")>("forecast-grid")
+const { makeTexture } = load<typeof import("../@xyzmaps/harp-earth/src/forecast-worker.ts")>("forecast-worker")
 
 // A constant cover field, with the two initial values and minimum difference
 // stored explicitly as required by GRIB2 template 5.3.

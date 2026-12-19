@@ -2175,6 +2175,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/emscripten@npm:1.41.6":
+  version: 1.41.6
+  resolution: "@types/emscripten@npm:1.41.6"
+  checksum: 10c0/b51a730b6cb2848ac5e3f0536707bf656b6887be21f20e96b01e74a59ed52319dd0942f49b1072b1ca6d38df19e2d633f540df54d6ba1f7216be14af7373a41f
+  languageName: node
+  linkType: hard
+
 "@types/eslint-scope@npm:^3.7.0, @types/eslint-scope@npm:^3.7.7":
   version: 3.7.7
   resolution: "@types/eslint-scope@npm:3.7.7"
@@ -3404,6 +3411,7 @@ __metadata:
   dependencies:
     3d-tiles-renderer: "npm:0.3.43"
     "@mapbox/vector-tile": "npm:2.0.4"
+    "@types/emscripten": "npm:1.41.6"
     "@types/three": "npm:^0.149.0"
     "@xyzmaps/harp-datasource-protocol": "npm:^2.0.0"
     "@xyzmaps/harp-geoutils": "npm:^2.0.0"
@@ -3412,7 +3420,7 @@ __metadata:
     "@xyzmaps/harp-terrain-datasource": "workspace:^"
     earcut: "npm:3.0.2"
     laz-perf: "npm:0.0.7"
-    lerc: "npm:3.0.0"
+    lerc: "npm:4.3.2"
     pbf: "npm:4.0.1"
     pmtiles: "npm:4.5.0"
     three: "npm:^0.149.0"
@@ -3458,7 +3466,7 @@ __metadata:
     highlight.js: "npm:^10.4.1"
     html-webpack-plugin: "npm:^5.5.3"
     laz-perf: "npm:0.0.7"
-    lerc: "npm:3.0.0"
+    lerc: "npm:4.3.2"
     ncp: "npm:^2.0.0"
     pbf: "npm:4.0.1"
     pmtiles: "npm:4.5.0"
@@ -11144,10 +11152,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lerc@npm:3.0.0":
-  version: 3.0.0
-  resolution: "lerc@npm:3.0.0"
-  checksum: 10c0/d2d22cf6545770b94bde4a9d4419b206f9473cdb0111c2ac1b546d54200f44878cb3eee578c33518a157af8473b96942be42b6750d37ceab52747605cdf75ec3
+"lerc@npm:4.3.2":
+  version: 4.3.2
+  resolution: "lerc@npm:4.3.2"
+  checksum: 10c0/cbbf22851531d5e2631abad31de16316ca7d64107e256968d30d183f3fbc3c0b7749eaadebf583893240cb451a00d1abb5da27054fd25e6d6e3b56db5102d5d1
   languageName: node
   linkType: hard
 

@@ -1,6 +1,6 @@
-const test = require("node:test")
-const assert = require("node:assert/strict")
-const { align, compare } = require("./lib/earth-photo-diff.cts")
+const test = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { align, compare } = require("./lib/earth-photo-diff.cts") as import("./lib/earth-photo-diff.cts").PhotoDiff
 test("EPIC comparison ignores space, measures signed globe color and detects flat frames", () => {
   const photo = Buffer.alloc(1080 * 1080 * 3, 100)
   const { reference, radius } = align(

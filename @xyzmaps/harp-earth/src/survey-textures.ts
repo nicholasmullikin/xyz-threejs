@@ -7,8 +7,8 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
     const MIB = 1024 * 1024,
         sourceLimit = (small ? 6 : 18) * MIB,
         extraLimit = (small ? 5 : 18) * MIB;
-    const blobs = new Map(),
-        upgrades = new Map();
+    const blobs = new Map<Texture, { blob: Blob; w: number; h: number }>(),
+        upgrades = new Map<Texture, { tile: SurveyTile; base: ImageBitmap; backupBytes: number; extra: number; lastVisible?: number }>();
     let sourceBytes = 0,
         extraBytes = 0,
         busy = false,
@@ -67,7 +67,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
                         parser.getDependency("bufferView", image.bufferView).then((buffer: ArrayBuffer) => {
                             if (disposed || buffer.byteLength > sourceLimit / 2) return;
                             while (blobs.size && sourceBytes + buffer.byteLength > sourceLimit)
-                                forget(blobs.keys().next().value);
+                                forget(blobs.keys().next().value!);
                             const blob = new Blob([buffer], { type: image.mimeType });
                             blobs.set(tex, { blob, w: src.width, h: src.height });
                             sourceBytes += blob.size;
@@ -89,7 +89,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         tex.needsUpdate = true;
     }
     function reduce(tex: Texture, state: {base: ImageBitmap; tile: SurveyTile; extra: number; backupBytes: number}) {
-        const image = tex.image;
+        const image: ImageBitmap = tex.image;
         replaceImage(tex, state.base);
         image.close?.();
         extraBytes -= state.extra;
@@ -106,7 +106,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
         // admitting new close-up textures. The cheap base remains drawable.
         for (const [tex, state] of upgrades) {
             if (tiles.visibleTiles.has(state.tile)) state.lastVisible = now;
-            else if (now - state.lastVisible > 550) reduce(tex, state);
+            else if (now - state.lastVisible! > 550) reduce(tex, state);
         }
         const info = tiles.cameraInfo[0],
             axis = tiles.cameras[0].matrixWorld.elements;
@@ -131,7 +131,7 @@ function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./
             );
             for (const tex of maps) {
                 const record = blobs.get(tex),
-                    old = tex.image;
+                    old: ImageBitmap = tex.image;
                 if (!record || !old) continue;
                 const current = Math.max(old.width, old.height),
                     original = Math.max(record.w, record.h);

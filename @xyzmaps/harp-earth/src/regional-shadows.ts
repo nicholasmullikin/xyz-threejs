@@ -1,3 +1,4 @@
+import type { HorizonRequest, HorizonResponse } from "./terrain-horizon-worker";
 import type { Texture } from "three";
 import { earthWorkerUrl } from "./worker-url.ts";
 import { WIDTH, horizonRegion, wrappedDelta, covers, encodeHorizon } from "./terrain-horizon.ts";
@@ -77,7 +78,7 @@ function createRegionalShadows(THREE: typeof import("../three"), map: import("@x
                 retryLater();
                 return;
             }
-            worker.onmessage = ({ data }) => {
+            worker.onmessage = ({ data }: MessageEvent<HorizonResponse>) => {
                 pending = false;
                 if (data.heights) {
                     field = { ...data.region, pixels: encodeHorizon(data.heights) };
@@ -104,7 +105,7 @@ function createRegionalShadows(THREE: typeof import("../three"), map: import("@x
         }
         pending = true;
         updatedAt = now;
-        worker.postMessage(region);
+        worker.postMessage(region satisfies HorizonRequest);
     }
     function upload(renderer: import("three").WebGLRenderer, target: { texture: Texture; }, resolution: number) {
         enabled.value = field ? 1 : 0;

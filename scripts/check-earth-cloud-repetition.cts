@@ -1,8 +1,8 @@
 // Compare translated patches of the actual noise volume and vertical cloud opacity.
 // Optional argument: a previous cloud-model.ts to evaluate on the same GPU.
-const assert = require("node:assert/strict")
-const path = require("node:path")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const path: typeof import("node:path") = require("node:path")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { load } = require("./lib/earth-source.cts")
 const {
   previewURL,
@@ -313,7 +313,7 @@ async function main() {
           assert.ok(row.peak < 0.6, label + " has a strong translated copy")
           if (row.field === "cumulus") {
             assert.ok(row.mean > 0.26 && row.mean < 0.42, label + " coverage drift")
-            assert.ok(Math.abs(row.seedCorrelation) < 0.55, label + " tracks individual noise cells")
+            assert.ok(Math.abs(row.seedCorrelation ?? Infinity) < 0.55, label + " tracks individual noise cells")
           }
         }
       }

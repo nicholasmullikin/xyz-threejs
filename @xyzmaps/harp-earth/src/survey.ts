@@ -37,7 +37,8 @@ function createSurvey(
         title: "USGS 3DEP lidar",
         credit: "https://www.usgs.gov/3d-elevation-program"
     };
-    let seenTiles = new WeakMap();
+    type Seen = { count: number; first: import("three").Object3D; last: import("three").Object3D };
+    let seenTiles = new WeakMap<import("@xyzmaps/harp-mapview").Tile, Seen>();
     function forget(event: { target: Material; }) {
         masked.delete(event.target);
     }
@@ -47,7 +48,7 @@ function createSurvey(
             material.stencilWrite = false;
             material.removeEventListener("dispose", forget);
         }
-        seenTiles = new WeakMap();
+        seenTiles = new WeakMap<import("@xyzmaps/harp-mapview").Tile, Seen>();
         masked.clear();
         mesh?.dispose();
         mesh = undefined;
@@ -88,10 +89,10 @@ function createSurvey(
         masksTerrain(point: import("three").Vector3) {
             return mesh?.masksTerrain?.(point);
         },
-        pickFinished(ray: import("three").Ray, x: number, y: number, onHit?: (record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile}) => void) {
+        pickFinished(ray: import("three").Ray, x: number, y: number, onHit?: (record: import("./elevation").Hit) => void) {
             return mesh?.pickFinished?.(ray, x, y, onHit);
         },
-        pick(ray: import("three").Ray, onHit?: (record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile}) => void) {
+        pick(ray: import("three").Ray, onHit?: (record: import("./elevation").Hit) => void) {
             return mesh?.pick?.(ray, onHit);
         },
         roofSamples(tileKey: import("@xyzmaps/harp-geoutils").TileKey) {

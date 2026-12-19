@@ -1,7 +1,7 @@
-const { test } = require("node:test"),
-  assert = require("node:assert/strict"),
-  { load } = require("./lib/earth-source.cts")
-const { createLifetime } = load("lifetime")
+const { test } = (require("node:test") as typeof import("node:test")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict"),
+  { load } = (require("./lib/earth-source.cts") as import("./lib/earth-source.cts").EarthSource)
+const { createLifetime } = load<typeof import("../@xyzmaps/harp-earth/src/lifetime.ts")>("lifetime")
 test("disposal cancels delayed callbacks and unregisters listeners exactly once", async () => {
   const lifetime = createLifetime(),
     target = new EventTarget()

@@ -19,11 +19,26 @@ interface ImageryOptions {
     water?: ReturnType<typeof import("./mapped-water").mappedWater>;
 }
 interface ImageryDiagnostic { holdImagery?: boolean; prefetchOff?: boolean }
+interface PageRequest extends PageAddress {
+    key: string; score: number; detail: boolean; preview: boolean; compact: boolean;
+    wanted: number; staleSince?: number; cancel?: () => void; flatWater?: number[];
+}
+interface VisiblePage {
+    tk: PageAddress; level: number; target: PageRef; pages: DetailPages;
+    openOcean?: boolean; state?: ImageState; water?: number[];
+}
+interface Seam {
+    mesh: Tile["objects"][number]; count: number; sides: Tile[][];
+}
 interface ImagePage extends imageryProviderModule.ResidentPage {
     owned?: boolean; references?: number; flatWater?: number[];
 }
 interface PageRef { entry: ImagePage; uv: number[] }
+function isMesh(object: import("three").Object3D): object is import("three").Mesh {
+    return "isMesh" in object && !!object.isMesh;
+}
 interface ImageState extends imageryRefinementModule.BindingState {
+    elevationLevel: number; elevationSegments: number;
     from: PageRef; to: PageRef; start: number; approaching: boolean;
 }
 type DetailPages = import("./imagery-coverage").DetailPage[] | undefined;
@@ -108,13 +123,13 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         }
         return pageBudgets(cacheBytes, cacheLimit, bytesPerPage, refineSurvey);
     }
-    const cache = new Map(),
-        queue = new Map(),
-        pending = new Map(),
-        failures = new Map(),
-        missing = new Map(),
-        states = new WeakMap();
-    let previous = new Map(),
+    const cache = new Map<string, ImagePage & { bytes: number }>(),
+        queue = new Map<string, PageRequest>(),
+        pending = new Map<string, PageRequest>(),
+        failures = new Map<string, { count: number; retry: number }>(),
+        missing = new Map<string, { until: number }>(),
+        states = new WeakMap<import("three").Object3D, ImageState>();
+    let previous = new Map<string, ImageState>(),
         activeStates: ImageState[] = [],
         pinned = new Set<string>(),
         mode = "a",
@@ -358,17 +373,16 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                             texture.minFilter = THREE.LinearFilter;
                         }
                     }
-                    entry.texture = texture;
-                    entry.last = entry.readyAt = performance.now();
-                    entry.bytes = estimatedBytes(texture);
+                    const readyAt = performance.now();
+                    const page = Object.assign(entry, { texture, last: readyAt, readyAt, bytes: estimatedBytes(texture) });
                     if(compressedPages && !entry.compact && !entry.key.startsWith("c:") && texture.image?.width===512){
-                        measuredPageBytes=.88*measuredPageBytes+.12*entry.bytes;
+                        measuredPageBytes=.88*measuredPageBytes+.12*page.bytes;
                         if(texture.isCompressedTexture)stats.compressedPages++;
                     }
                     delete entry.cancel;
-                    stats.cacheBytes += entry.bytes;
+                    stats.cacheBytes += page.bytes;
                     stats.encodedBytes += texture.userData.encodedBytes || 0;
-                    cache.set(entry.key, entry);
+                    cache.set(entry.key, page);
                     revision++;
                     pending.delete(entry.key);
                     failures.delete(entry.key);
@@ -395,7 +409,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                     // its published product grid, rather than 404.
                     if (status === 404 || status === 410 || (options.openImagery === "swissimage" && status === 400)) {
                         backoff.success(entry);
-                        if (missing.size >= 512) missing.delete(missing.keys().next().value);
+                        if (missing.size >= 512) missing.delete(missing.keys().next().value!);
                         missing.set(entry.key, { until: performance.now() + 900000 });
                         stats.unavailable++;
                         map.update();
@@ -415,7 +429,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                     const count = (failures.get(entry.key)?.count || 0) + 1;
                     const delay = Math.min(60000, 1000 * 2 ** count);
                     if (!failures.has(entry.key) && failures.size >= 512)
-                        failures.delete(failures.keys().next().value);
+                        failures.delete(failures.keys().next().value!);
                     failures.set(entry.key, { count, retry: performance.now() + delay });
                     lifetime.timeout(() => {
                         revision++;
@@ -645,7 +659,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         // new coarse tile. A root-sized 512px mosaic cannot preserve those
         // fine pixels. Carry their actual textures in the same bounded slots.
         if (mode === "a" && refinement.slots && children.length) {
-            const shared = new Map();
+            const shared = new Map<ImagePage, { entry: ImagePage; alpha: number; uv: number[] }>();
             const offer = (entry: ImagePage, alpha: number) => {
                 if (entry.z <= tile.z || !alpha || cache.get(entry.key) !== entry) return;
                 const old = shared.get(entry);
@@ -764,7 +778,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         globe.anchor = new THREE.Vector3(0, 0, 0);
         map.mapAnchors.add(globe);
     }
-    let seamMap = new Map();
+    let seamMap = new Map<Tile, Seam>();
     function updateSeams(rendered: Map<number, Tile>) {
         if (rendered.size === seamMap.size) {
             let changed = false;
@@ -782,8 +796,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             if (!changed) return false;
         }
         topology++;
-        const byKey = new Map();
-        seamMap = new Map();
+        const byKey = new Map<string, Tile>();
+        seamMap = new Map<Tile, Seam>();
         for (const tile of rendered.values()) {
             const t = tile.tileKey;
             byKey.set(key(t.level, t.column, t.row), tile);
@@ -813,8 +827,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                     const neighbour = byKey.get(key(z, nx, ny));
                     if (!neighbour) continue;
                     if (z < tk.level || side === 1 || side === 3) {
-                        seamMap.get(tile).sides[side].push(neighbour);
-                        seamMap.get(neighbour).sides[side ^ 1].push(tile);
+                        seamMap.get(tile)!.sides[side].push(neighbour);
+                        seamMap.get(neighbour)!.sides[side ^ 1].push(tile);
                     }
                     break;
                 }
@@ -903,7 +917,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         previousBias = stats.motionBias = motionBias;
         lastRevision = revision;
         surface.reset();
-        const current = new Map();
+        const current = new Map<string, ImageState>();
         activeStates = [];
         pinned = new Set<string>();
         admissionDeadline = Infinity;
@@ -933,7 +947,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 true,
                 true
             );
-        const visible = new Map();
+        const visible = new Map<Tile, VisiblePage>();
         let waterVisible = false;
         stats.oceanSuppressed = 0;
         const prefix = mode !== "a" ? "c:" : "";
@@ -1020,17 +1034,18 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 if (level - Math.max(0, target.entry.z) >= 5) requestLevel(level - 3, true);
             }
             for (const mesh of tile.objects) {
-                if (!mesh.isMesh || !mesh.material.userData.earthTerrain) continue;
+                if (!isMesh(mesh) || Array.isArray(mesh.material) || !mesh.material.userData.earthTerrain) continue;
                 let state = states.get(mesh);
                 if (!state) {
                     const meta = mesh.geometry.userData.attributeMetadata?.position;
-                    state = { tile: tk, material: mesh.material, mix: 0,
+                    state = { tile: tk, material: mesh.material as imageryRefinementModule.TerrainMaterial, mix: 0,
+                        from: target, to: target, start: now, approaching: !!approach,
                         elevationLevel: meta?.terrainSourceLevel ?? tk.z,
                         elevationSegments: (meta?.terrainGridWidth ?? 1) - 1 };
                     handoff(state, target, best(tk, true, level), coverage?.samples, now, pages);
                     states.set(mesh, state);
                     mesh.geometry.addEventListener("dispose", () => {
-                        releaseFrom(state);
+                        releaseFrom(state!);
                     });
                 } else if (!previous.has(k)) {
                     releaseFrom(state);
@@ -1045,13 +1060,13 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 }
                 mesh.visible = true;
                 bind(state, now);
-                const info = visible.get(tile);
+                const info = visible.get(tile)!;
                 info.state = state;
                 info.water =
                     info.openOcean &&
                     state.to.entry.z >= 10 &&
-                    (state.mix >= 1 || state.from.entry.flatWater) &&
-                    state.to.entry.flatWater;
+                    (state.mix >= 1 || state.from.entry.flatWater)
+                        ? state.to.entry.flatWater : undefined;
                 if (info.water) waterVisible = true;
                 pinned.add(target.entry.key);
                 if (refinement.bind(state, pages, mode, cache, pinned, neutral, now, plan.base.has(tile)))
@@ -1069,7 +1084,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 }
                 // Continuity skirts use the same shader and transition state as their parent.
                 for (const child of mesh.children)
-                    if (child.isMesh) child.material = state.material;
+                    if (isMesh(child)) child.material = state.material;
                 activeStates.push(state);
                 current.set(k, state);
                 // A sharper page can arrive mid-fade. Keep the next frame out of
@@ -1095,7 +1110,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 !state.to.entry.owned && !state.to.entry.compact && state.mix > 0.5;
             let lowest = level,
                 source: ImagePage | undefined;
-            seamMap.get(tile).sides.forEach((neighbours: Tile[], side: number) => {
+            seamMap.get(tile)!.sides.forEach((neighbours: Tile[], side: number) => {
                 for (const neighbour of neighbours) {
                     const ns = visible.get(neighbour)?.state;
                     if (!ns) continue;
@@ -1121,7 +1136,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 if (!ancestor && source !== base) {
                     for (let side = 0; side < 4; side++) {
                         if (
-                            !seamMap.get(tile).sides[side].some((n: Tile) => {
+                            !seamMap.get(tile)!.sides[side].some((n: Tile) => {
                                 const ns = visible.get(n)?.state;
                                 return (
                                     ns && (ns.mix > 0.5 ? ns.to.entry : ns.from.entry) === source
@@ -1244,7 +1259,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 .filter(e => !pinned.has(e.key))
                 .sort((a, b) => a.last - b.last);
             while ((cache.size > cacheLimit || stats.cacheBytes > cacheBytes) && unused.length) {
-                const e = unused.shift();
+                const e = unused.shift()!;
                 readmission.evicted(e, now, stats.feedbackRuns);
                 cache.delete(e.key);
                 stats.cacheBytes -= e.bytes;

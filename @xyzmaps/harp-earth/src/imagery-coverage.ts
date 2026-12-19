@@ -28,7 +28,7 @@ export interface CoverageSample {
 }
 export interface DetailPage extends PageAddress { key: string; score: number }
 interface Candidate extends PageAddress { key: string; tile: Tile; indices: number[]; gain: number }
-interface TileCoverage { samples: number; demand: number; pages: DetailPage[] }
+export interface TileCoverage { samples: number; demand: number; pages: DetailPage[] }
 interface BaseRow { tile: Tile; weight: number; level: number; ancestors: BasePage[] }
 interface BasePage { id: number; z: number; gain: number; rows: BaseRow[]; retention: number }
 
@@ -90,7 +90,7 @@ function createCoverage(THREE: typeof import("../three")) {
         const offsetVersion = morph && (geometry.attributes.terrainSourceOffset as BufferAttribute | undefined)?.version;
         if (!stored || stored.version !== position.version || stored.morph !== morph ||
             stored.morphFactor !== morph?.factor || stored.offsetVersion !== offsetVersion) {
-            stored = { version: position.version, morph, morphFactor: morph?.factor, offsetVersion, grids: new Map() };
+            stored = { version: position.version, morph, morphFactor: morph?.factor, offsetVersion, grids: new Map<number, {points: GridPoint[]; segments: number}>() };
             proxies.set(position, stored);
         }
         const width: number = gridWidth(geometry);

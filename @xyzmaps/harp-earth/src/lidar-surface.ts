@@ -1,3 +1,4 @@
+import type { LidarRequest, LidarResponse } from "./lidar-worker";
 import type { PageAddress } from "./math";
 type TerrainState = ReturnType<typeof import("./imagery").createImagery>["getTerrainState"];
 type LidarMesh = NonNullable<ReturnType<ReturnType<typeof import("./lidar-grid").createRaster>["mesh"]>>;
@@ -7,7 +8,7 @@ import * as terrainPickingModule from "./terrain-picking.ts";
 import { lidarEnterDistance, lidarExitDistance } from "./survey-budget.ts";
 import { coordinates, tileFrame, heightInGrid } from "./lidar-grid.ts";
 import { transform } from "./math.ts";
-function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, terrainState: TerrainState, getHeight: TerrainHeight, tile: PageAddress, data: LidarMesh, previousPatch?: { height: (arg0: number, arg1: number) => number; }) {
+function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, terrainState: TerrainState, getHeight: TerrainHeight, tile: PageAddress, data: LidarMesh, previousPatch?: { height: (arg0: number, arg1: number) => number | undefined; }) {
     const { lat, lon, metres } = tileFrame(tile.x, tile.y, tile.z);
     const up = new THREE.Vector3(
         Math.cos(lat) * Math.cos(lon),
@@ -108,7 +109,7 @@ function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmap
     const record = {
         tile: { disposed: false, tileKey: { level: tile.z } },
         mesh,
-        position: geometry.attributes.position,
+        position: geometry.attributes.position as import("three").BufferAttribute,
         matrix: new THREE.Matrix4().makeBasis(east, north, up).setPosition(mesh.anchor)
     };
     const transition = { delta: offset.array, min: minDelta, max: maxDelta, scale: 1, factor: 1 };
@@ -252,8 +253,8 @@ function createLidarSurface(
         settle: string | number | NodeJS.Timeout | undefined,
         previous = "",
         disposed = false;
-    const ready = new Map(),
-        misses = new Map(),
+    const ready = new Map<string, ReturnType<typeof createLidarPatch> & { samples?: Float32Array }>(),
+        misses = new Map<string, number>(),
         owner = {};
     let desired: (PageAddress & {rank: number})[] = [];
     const idOf = (t: PageAddress) => t.x + "/" + t.y;
@@ -293,9 +294,9 @@ function createLidarSurface(
                 updateStats();
                 map.update();
             };
-            worker.onmessage = ({ data }) => {
+            worker.onmessage = ({ data }: MessageEvent<LidarResponse>) => {
                 if (disposed || worker !== ownerWorker) return;
-                if (data.spent) {
+                if ("spent" in data) {
                     networkBudget.pay(data.spent);
                     return;
                 }
@@ -345,7 +346,7 @@ function createLidarSurface(
             credit: networkBudget.available(),
             elevation: Number.isFinite(elevation) ? elevation : map.target.altitude || 0,
             small
-        });
+        } satisfies LidarRequest);
         updateStats();
     }
     return {
@@ -379,12 +380,12 @@ function createLidarSurface(
                 iy = Math.floor(y);
             return ready.get(ix + "/" + iy)?.height(x - ix, y - iy);
         },
-        pickFinished(ray: import("three").Ray, mx: number, my: number, onHit?: (record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile}) => void) {
+        pickFinished(ray: import("three").Ray, mx: number, my: number, onHit?: (record: import("./elevation").Hit) => void) {
             const n = 2 ** 17;
             const patch = ready.get(Math.floor(mx * n) + "/" + Math.floor(my * n));
             if (patch) return picker(ray, [patch.record], onHit, true);
         },
-        pick(ray: import("three").Ray, onHit?: (record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile}) => void) {
+        pick(ray: import("three").Ray, onHit?: (record: import("./elevation").Hit) => void) {
             return picker(
                 ray,
                 Array.from(ready.values())
@@ -476,7 +477,7 @@ function createLidarSurface(
                     pickRevision++;
                 }
             if (active && !keep.has(idOf(active.tile))) {
-                worker?.postMessage({ cancel: true });
+                worker?.postMessage({ cancel: true } satisfies LidarRequest);
                 active = undefined;
             }
             for (const [id, until] of misses)

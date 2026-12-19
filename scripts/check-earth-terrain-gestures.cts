@@ -1,7 +1,7 @@
 // Exercise real wheel input over oblique terrain where a sea-level sphere
 // and the cursor's visible mesh intersection can be kilometres apart.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { installProbe, mapboxToken, previewURL, settleImagery, browserErrors, reportFailure } =
   require("./lib/earth-browser.cts")
 

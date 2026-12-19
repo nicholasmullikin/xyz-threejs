@@ -1,5 +1,5 @@
-const test = require("node:test"),
-  assert = require("node:assert/strict")
+const test = (require("node:test") as typeof import("node:test")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { load } = require("./lib/earth-source.cts")
 const { coordinates, tileFrame, surveyAt, createRaster, possibleNodes } =
   load("lidar-grid")
@@ -180,7 +180,7 @@ test("a partial LiDAR replacement enters from the prior patch and retreats to or
     patch.bind(422)
     assert.ok(Math.abs(renderedHeight() - 115) < 0.001)
     assert.ok(Math.abs(patch.height(0.5, 0.5) - 115) < 0.001)
-    const linked = patch.record.mesh.material.uniforms
+    const linked: import("three").ShaderMaterial["uniforms"] = patch.record.mesh.material.uniforms
     const next = material.clone()
     next.uniforms.toMap = { value: "new imagery" }
     source = { material: next, tile }
@@ -189,7 +189,7 @@ test("a partial LiDAR replacement enters from the prior patch and retreats to or
     assert.equal(linked.toMap, next.uniforms.toMap)
     source = undefined
     patch.bind(424)
-    assert.deepEqual(linked, {}, "no inactive texture references")
+    assert.equal(Object.keys(linked).length, 0, "no inactive texture references")
     source = { material, tile }
     patch.bind(425)
     assert.equal(patch.record.mesh.material.uniforms, linked)
@@ -200,4 +200,19 @@ test("a partial LiDAR replacement enters from the prior patch and retreats to or
     patch.dispose()
     material.dispose()
   }
+})
+
+test("malformed EPT dimensions and excessive candidate ranges are rejected", () => {
+  const [mx, my] = coordinates(34.405, -119.844)
+  const f = tileFrame(Math.floor(mx * 2 ** 17), Math.floor(my * 2 ** 17), 17)
+  const bounds = [f.west - 2000, f.north - 2000, -2000, f.west + 2000, f.north + 2000, 2000]
+  for (const ept of [null, {}, { bounds: [], span: 64 },
+    { bounds: [...bounds.slice(0, 5), Infinity], span: 64 },
+    { bounds: [...bounds.slice(0, 5), bounds[2]], span: 64 },
+    { bounds: [bounds[3], ...bounds.slice(1)], span: 64 },
+    ...[0, -1, NaN, Infinity, "64"].map(span => ({ bounds, span })),
+    { bounds, span: 0.001 }]) {
+    assert.deepEqual(possibleNodes(ept, f, 22, 1.4), [])
+  }
+  assert.ok(possibleNodes({ bounds, span: 64 }, f, 22, 1.4).length > 0)
 })

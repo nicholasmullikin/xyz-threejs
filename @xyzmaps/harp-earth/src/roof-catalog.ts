@@ -4,11 +4,11 @@ import { PMTiles, SharedPromiseCache } from "pmtiles";
 import { withDeadline } from "./network.ts";
 function createRoofCatalog(repair: (codes: Set<number>) => void | undefined) {
     const controller = new AbortController(),
-        records = new Map();
+        records = new Map<number, { done: boolean; data?: ArrayBuffer; waiting: Set<number>; promise?: Promise<void> }>();
     const root = new URL("resources/earth/earth-data/mapped-buildings/", location.href);
     const directoryCache = new SharedPromiseCache(24),
-        archives = new Map();
-    let index, activeReads = 0;
+        archives = new Map<string, PMTiles>();
+    let index: Promise<Set<string>> | undefined, activeReads = 0;
     const readQueue: (() => void)[] = [];
     async function read(x: number, y: number) {
         if (activeReads < 4) activeReads++;
@@ -30,10 +30,11 @@ function createRoofCatalog(repair: (codes: Set<number>) => void | undefined) {
             if (!response.ok) throw Error("Roof catalog unavailable");
             return response.json();
         })
-            .then(data => {
-                if (data.format !== "ERF4" || !Array.isArray(data.regions))
+            .then((data: unknown) => {
+                if (!data || typeof data !== "object" || !("format" in data) || data.format !== "ERF4" ||
+                    !("regions" in data) || !Array.isArray(data.regions) || !data.regions.every(name => typeof name === "string"))
                     throw Error("Unexpected roof catalog");
-                return new Set(data.regions);
+                return new Set<string>(data.regions);
             })
             .catch(error => {
                 index = undefined;
@@ -45,7 +46,7 @@ function createRoofCatalog(repair: (codes: Set<number>) => void | undefined) {
         if (!archive) {
             archive = new PMTiles(new URL(name, root).href, directoryCache);
             archives.set(name, archive);
-            if (archives.size > 6) archives.delete(archives.keys().next().value);
+            if (archives.size > 6) archives.delete(archives.keys().next().value!);
         }
         return archive;
     }
@@ -64,7 +65,7 @@ function createRoofCatalog(repair: (codes: Set<number>) => void | undefined) {
         }
         // Let the footprint load finish before scheduling any retry for excess demand.
         if (readQueue.length >= 16) return null;
-        rec = { done: false, data: undefined, waiting: new Set() };
+        rec = { done: false, data: undefined, waiting: new Set<number>() };
         records.set(id, rec);
         rec.promise = read(x, y)
             .then(result => {

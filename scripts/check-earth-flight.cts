@@ -1,9 +1,9 @@
 // Play back a globe-to-mountain approach, a turn, and a return to the first view.
 // Supply an output directory to retain the real frames alongside the timing trace.
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   mapboxToken,
   installProbe,
@@ -11,7 +11,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-const poses = [
+const poses: [string, number, number, number, number, number, number][] = [
   ["orbit", 44, -124, 0, 4800000, 30, 0],
   ["regional", 49.8, -123, 0, 210000, 48, 335],
   ["approach", 49.92, -123.03, 1300, 15000, 58, 335],
@@ -127,7 +127,7 @@ async function main() {
           quality: 88,
         })
       }
-      console.log(name, JSON.stringify(results.at(-1).imagery))
+      console.log(name, JSON.stringify(results.at(-1)!.imagery))
     }
     await fs.writeFile(
       path.join(out, "flight.json"),

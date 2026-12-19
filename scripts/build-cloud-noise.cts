@@ -1,7 +1,7 @@
 // Small RGBA PNG encoder using only Node built-ins; deterministic offline asset.
-const fs = require("node:fs"),
-    path = require("node:path"),
-    zlib = require("node:zlib");
+const fs: typeof import("node:fs") = require("node:fs"),
+    path: typeof import("node:path") = require("node:path"),
+    zlib: typeof import("node:zlib") = require("node:zlib");
 const model = require("../@xyzmaps/harp-earth/src/cloud-noise.ts");
 function crc(data: Buffer<ArrayBuffer>) {
     let c = 0xffffffff;

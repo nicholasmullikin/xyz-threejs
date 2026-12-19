@@ -1,15 +1,15 @@
 // Generate the simulator half of the ISS comparison. The film stays on YouTube.
-const { chromium } = require("playwright")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const assert = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { installProbe, browserErrors, reportFailure } = require("./lib/earth-browser.cts")
 
 async function main() {
   const dir = process.argv[2]
   const lossless = process.argv.includes("--lossless")
   const regional = process.argv.includes("--regional")
-  const poses = JSON.parse(await fs.readFile(path.join(dir, "poses.json")))
+  const poses = JSON.parse(await fs.readFile(path.join(dir, "poses.json"), "utf8"))
   const browser = await chromium.launch({ args: [
     "--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--use-vulkan=native",
   ] })
@@ -53,7 +53,7 @@ async function main() {
     if (process.argv.includes("--offshore")) {
       assert(!lossless, "Paired offshore recordings require JPEG")
       await fs.mkdir(path.join(dir, "before"), {recursive:true})
-      const lights = JSON.parse(await fs.readFile(path.join(dir, "offshore.json")))
+      const lights = JSON.parse(await fs.readFile(path.join(dir, "offshore.json"), "utf8"))
       assert(lights.length && lights.every(([lon, lat, weight]: number[]) =>
         [lon, lat, weight].every(Number.isFinite) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90 &&
         weight > 0 && weight <= 1))
@@ -77,7 +77,7 @@ async function main() {
     if (regional) {
       const stats = await page.evaluate(() => window.probe.map.earth.environment.status.nightPilot)
       console.log(stats)
-      assert.equal(stats.failures, 0)
+      assert.equal(stats?.failures, 0)
     }
   } finally { await browser.close() }
 }

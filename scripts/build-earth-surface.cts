@@ -1,13 +1,13 @@
 // One-time asset preparation. Run with the original NASA worldColour.5400x2700.jpg.
 // Normal builds use the committed textures and need no external inputs.
-const assert = require("node:assert/strict")
-const { createHash } = require("node:crypto")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const sharp = require("sharp")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { createHash }: typeof import("node:crypto") = require("node:crypto")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const sharp: typeof import("sharp") = require("sharp")
 const { example } = require("./lib/earth-source.cts")
 
-function repairArctic(rgb: number[], width: number) {
+function repairArctic(rgb: Uint8Array, width: number) {
   const height = width / 2
   // The source has a bright strip along 180° E in its northern 3.6%.
   // Bridge 1.5 km around the wrap, accounting for converging meridians.

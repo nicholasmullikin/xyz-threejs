@@ -317,4 +317,6 @@ function summarizeUploads(trace: UploadTrace) {
     },
   }
 }
-module.exports = { installUploadProbe, summarizeUploads }
+const uploadProbe = { installUploadProbe, summarizeUploads }
+export type UploadProbe = typeof uploadProbe
+module.exports = uploadProbe

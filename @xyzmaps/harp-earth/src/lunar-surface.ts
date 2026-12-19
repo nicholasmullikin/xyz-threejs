@@ -28,9 +28,9 @@ vec3 lunarRadiance(vec3 normal,vec3 ray){
 }`;
 }
 
-function createLunarSurface(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>) {
+function createLunarSurface(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: import("./atmosphere").SkyUniforms) {
     const loader = texturesModule.createTextureLoader(THREE);
-    const inFlight = new Set(), retryAfter = new Map();
+    const inFlight = new Set<number>(), retryAfter = new Map<number, number>();
     const projected = new THREE.Vector3();
     let level = 0, viewer: { refresh: () => void; open: () => void; dispose: () => void; };
     function request(size: number) {

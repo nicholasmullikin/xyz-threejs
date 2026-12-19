@@ -1,10 +1,10 @@
 // Build optimized textures and capture the poster from the actual Earth renderer.
 // Run yarn build:earth first, then pass the source Blue Marble JPEG.
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const express = require("express")
-const { firefox } = require("playwright")
-const sharp = require("sharp")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const express: typeof import("express") = require("express")
+const { firefox }: typeof import("playwright") = require("playwright")
+const sharp: typeof import("sharp") = require("sharp")
 const root = path.resolve(__dirname, "..")
 const resources = path.join(root, "@xyzmaps/harp-examples/src/earth/resources")
 const destination = path.join(resources, "background")
@@ -32,7 +32,7 @@ async function build() {
       { quality: 80, effort: 6 },
     ],
     ["lights", path.join(resources, "night-lights.jpg"), 2048, { quality: 85 }],
-  ]) {
+  ] as const) {
     await sharp(file)
       .resize(width, width / 2)
       .webp(webp)
@@ -64,7 +64,7 @@ async function build() {
       })
     })
     await page.goto(
-      `http://127.0.0.1:${server.address().port}/harp/earth-background.html`,
+      `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/harp/earth-background.html`,
     )
     await page.waitForFunction(() => window.earthCaptured, null, {
       polling: 100,

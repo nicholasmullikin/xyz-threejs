@@ -16,7 +16,7 @@ void sampleSkyView(vec3 dir,out vec3 scatter,out vec3 trans){
  scatter=packedLight*packedLight/max(vec3(.001),1.-packedLight*packedLight);
  trans=texture2D(skyViewAtlas,vec2(uv.x,uv.y*.5+.5)).rgb;
 }`;
-function createSkyView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>, glsl: string) {
+function createSkyView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: import("./atmosphere").SkyUniforms & Record<string, import("three").IUniform>, glsl: string) {
     const renderer = map.renderer;
     const target = new THREE.WebGLRenderTarget(width, 2 * height, {
         minFilter: THREE.LinearFilter,

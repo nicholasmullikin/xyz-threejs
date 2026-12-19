@@ -1,6 +1,6 @@
 // Exercise the last-resort, bundled DEM with both external elevation services unavailable.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   browserErrors,
@@ -137,7 +137,7 @@ async function main() {
       map.earth.buildings.setEnabled(false)
       map.earth.setMode("c")
     })
-    const places = [
+    const places: [string, number, number, number, number, number, number][] = [
       ["Everest", 27.9881, 86.925, 7600, 11000, 6500, 8600],
       ["Pacific Ocean", 0, -145, 0, 2500, -1, 1],
       ["Death Valley", 36.2478, -116.817, -82, 3200, -150, -30],

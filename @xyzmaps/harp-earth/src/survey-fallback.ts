@@ -45,7 +45,7 @@ function photoFallback(THREE: typeof import("../three"), tiles: import("./survey
                 .addScaledVector(north, y * width)
         );
         const best = Array(6).fill(Infinity),
-            selected = Array(6);
+            selected = Array<import("./survey-mesh").SurveyTile>(6);
         for (const t of tiles.lruCache.itemList) {
             if (
                 !t.cached?.scene ||
@@ -73,10 +73,10 @@ function photoFallback(THREE: typeof import("../three"), tiles: import("./survey
         // Give the center and its broad ancestor first claim. Of the four
         // edge probes, prefer the model serving the most missing directions.
         // Three extra draw groups cap close-range vertex work on integrated GPUs.
-        const votes = new Map();
+        const votes = new Map<import("./survey-mesh").SurveyTile, number>();
         for (const t of selected.slice(1, 5)) if (t) votes.set(t, (votes.get(t) || 0) + 1);
         const ranked = [...votes.keys()].sort(
-            (a, b) => votes.get(b) - votes.get(a) || a.geometricError - b.geometricError
+            (a, b) => votes.get(b)! - votes.get(a)! || a.geometricError - b.geometricError
         );
         const distinct = [...new Set([selected[0], selected[5], ...ranked].filter(Boolean))].slice(
             0,

@@ -1,6 +1,6 @@
-const assert = require("node:assert/strict")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const {catalog, questions}: {catalog: Record<string, string[][]>; questions: Record<string, [string,string]>} = require("./catalog.cts")
-const {chromium, firefox} = require("playwright")
+const {chromium, firefox}: typeof import("playwright") = require("playwright")
 const url = process.argv[2] || "http://127.0.0.1:18285/"
 
 async function run(engine: import("playwright").BrowserType, width: number) {

@@ -1,16 +1,16 @@
 // Track resident resources across repeated geographic revisits in one live map.
 // Usage: node scripts/check-earth-soak.cts OUTPUT [MINUTES]
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   mapboxToken,
   browserErrors,
   reportFailure,
 } = require("./lib/earth-browser.cts")
-const poses = [
+const poses: [string, number, number, number, number, number, number][] = [
   ["pacific", 45, -134, 0, 4200000, 45, 45],
   ["city", 40.751, -73.986, 30, 920, 76, 23],
   ["coast", 34.406, -119.846, 8, 700, 77, 320],
@@ -66,7 +66,7 @@ async function main() {
       const pose = poses[visit % poses.length],
         cycle = Math.floor(visit / poses.length)
       await page.evaluate(
-        ({ pose, cycle }: {pose: number[]; cycle: number}) => {
+        ({ pose, cycle }) => {
           const m = window.probe.map
           m.earth.setSunHour(cycle % 2 ? 23 : 14)
           m.lookAt({

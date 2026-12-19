@@ -4,10 +4,10 @@
 // PNG readback can stall a draw, so measure timings in a separate run.
 // EARTH_TRACE_UPLOADS=1 captures CPU texture submission per frame. Set it to
 // gpu to additionally collect sparse GPU upload queries instead of frame queries.
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   arrivalDetail,
@@ -145,7 +145,7 @@ async function main() {
     const p = context.pages()[0] || (await context.newPage()),
       cdp = await context.newCDPSession(p),
       errors = browserErrors(p)
-    const requests = new Map(),
+    const requests = new Map<string, { group: string; received: number }>(),
       net: Record<string, {started: number; finished: number; failed: number; transferred: number; canceled: number; canceledBodyBytes: number}> = {}
     await cdp.send("Network.enable")
     if (process.env.EARTH_FLIGHT_NETWORK === "constrained") {
@@ -156,7 +156,7 @@ async function main() {
         uploadThroughput: 125000,
       })
     }
-    cdp.on("Network.requestWillBeSent", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
+    cdp.on("Network.requestWillBeSent", (e) => {
       const url = new URL(e.request.url)
       const group = url.pathname.includes("/mapbox.satellite/")
         ? "imagery"
@@ -176,11 +176,11 @@ async function main() {
       net[group].started++
     })
     // Canceled downloads never emit loadingFinished. Count the encoded body chunks seen so far.
-    cdp.on("Network.dataReceived", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
+    cdp.on("Network.dataReceived", (e) => {
       const request = requests.get(e.requestId)
       if (request) request.received += e.encodedDataLength
     })
-    cdp.on("Network.loadingFinished", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
+    cdp.on("Network.loadingFinished", (e) => {
       const group = requests.get(e.requestId)?.group
       if (group) {
         net[group].finished++
@@ -188,7 +188,7 @@ async function main() {
         requests.delete(e.requestId)
       }
     })
-    cdp.on("Network.loadingFailed", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
+    cdp.on("Network.loadingFailed", (e) => {
       const request = requests.get(e.requestId)
       if (request) {
         const totals = net[request.group]
@@ -218,10 +218,10 @@ async function main() {
     if (city) url.searchParams.set("sun", route === "tokyo-descent" ? "19.21" : "9.46")
     await p.goto(url.href, { waitUntil: "domcontentloaded" })
     await p.waitForFunction(() => window.probe?.map.earth)
-    const run = await p.evaluate(async ({ views, city, shotTimes }: {views: number[][]; city: boolean; shotTimes: number[]}) => {
+    const {shots, ...run} = await p.evaluate(async ({ views, city, shotTimes }: {views: number[][]; city: boolean; shotTimes: number[]}) => {
       const shots: {t: number; distance: number; png: string}[] = []
       const m = window.probe.map,
-        frames: {ms: number; t: number; moving: boolean; distance: number; [k: string]: number | boolean | null}[] = [],
+        frames: {ms: number; t: number; moving: boolean; distance: number; drawCalls: number; triangles: number; centerBuildingFade?: number; centerElevationLevel: number | null; matchedSamples: number; feedbackSamples: number; meanMissingLevels: number | null}[] = [],
         trace: Record<string, unknown>[] = []
       const gl = m.renderer.getContext(),
         ext = gl.getExtension("WEBGL_debug_renderer_info")
@@ -350,19 +350,17 @@ async function main() {
       }
     }, { views, city, shotTimes: capture ? stops.map(([t]) => t) : [] })
     if (capture) {
-      assert.equal(run.shots.length, stops.length, "missed a descent stop")
-      for (const [i, shot] of run.shots.entries()) {
+      assert.equal(shots.length, stops.length, "missed a descent stop")
+      for (const [i, shot] of shots.entries()) {
         const bytes = Buffer.from(shot.png, "base64")
         assert.ok(bytes.length > 0 && shot.t - stops[i][0] < .17, "missing or late descent capture")
-        shot.file = "arrival" + i + ".png"
-        await fs.writeFile(path.join(out, shot.file), bytes)
-        delete shot.png
+        await fs.writeFile(path.join(out, "arrival" + i + ".png"), bytes)
       }
-    } else delete run.shots
+    }
     await p.screenshot({ path: path.join(out, "orbit.jpg") })
     const frames = summary(run.frames.filter((f: {moving: boolean}) => f.moving).map((f: {ms: number}) => f.ms))
     const arrivals = route.endsWith("descent") ? stops.map(([t]) => arrivalDetail(run.frames, t)) : undefined
-    const centerReady = hold && run.frames.find((frame: { centerBuildingFade: number }) => frame.centerBuildingFade >= .9)
+    const centerReady = hold && run.frames.find(frame => (frame.centerBuildingFade ?? 0) >= .9)
     const centerWaitMs = hold ? (centerReady ? Math.round(1000 * Math.max(0, centerReady.t - views[2][0])) : null) : undefined
     const result = {
       engine,
@@ -373,16 +371,16 @@ async function main() {
       network: net,
       errors,
       ...run,
+      shots: capture ? shots.map(({t, distance}, i) => ({t, distance, file: "arrival" + i + ".png"})) : undefined,
+      uploadSummary: run.uploads ? require("./lib/earth-upload-probe.cts").summarizeUploads(run.uploads) : undefined,
     }
-    if (run.uploads)
-      result.uploadSummary =
-        require("./lib/earth-upload-probe.cts").summarizeUploads(run.uploads)
     await fs.writeFile(
       path.join(out, "navigation.json"),
       JSON.stringify(result, null, 2),
     )
     if (video) {
       const recording = p.video()
+      assert.ok(recording)
       await p.close()
       await recording.saveAs(path.join(out, "navigation.webm"))
       await recording.delete()
@@ -398,7 +396,7 @@ async function main() {
     }
     if (hold) assert.ok(centerReady, "The central building tile never reached 90% opacity")
     else if (city)
-      assert.ok(run.frames.some((f: { centerBuildingFade: number }) => f.centerBuildingFade > 0), "No central buildings during either descent")
+      assert.ok(run.frames.some(f => (f.centerBuildingFade ?? 0) > 0), "No central buildings during either descent")
     if (arrivals) {
       for (const { t, meanMissingLevels } of arrivals) {
         assert.ok(Number.isFinite(meanMissingLevels), "Missing imagery statistics at " + t + " s")

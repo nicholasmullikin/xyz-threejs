@@ -4,7 +4,7 @@ import type { SurfaceState } from "./imagery-surface";
 import type { createLifetime } from "./lifetime";
 import { transform, type PageAddress } from "./math.ts";
 import { sourceLevel, type ResidentPage } from "./imagery-provider.ts";
-import { createCoverage, selectPages, selectBase, type CoverageSample, type DetailPage } from "./imagery-coverage.ts";
+import { createCoverage, selectPages, selectBase, type CoverageSample, type DetailPage, type TileCoverage } from "./imagery-coverage.ts";
 import { screenVelocity } from "./imagery-motion.ts";
 import { DETAIL_SLOTS } from "./terrain-shaders.ts";
 import { sources } from "./open-imagery.ts";
@@ -19,9 +19,13 @@ interface RefinementStats {
     detailBindings: number;
     detailHighestZoom: number;
 }
+export type TerrainMaterial = ShaderMaterial & {
+    uniforms: Record<"fromUv" | "toUv" | "regionalTint" | "parentUv" | "edgeMask" |
+        `detailUv${number}` | `detailEdges${number}`, import("three").IUniform<Vector4>>;
+};
 export interface BindingState extends SurfaceState {
     tile: PageAddress;
-    material: ShaderMaterial;
+    material: TerrainMaterial;
     detailTime?: number;
     details?: {entry: ResidentPage; alpha: number; target?: number; uv: number[]}[];
 }
@@ -32,7 +36,7 @@ interface Plan extends ReturnType<typeof selectPages> {
     gridCells: number;
 }
 function emptyPlan(): Plan {
-    return { tiles: new Map(), selected: new Map(), base: new Map(), samples: [], residentLimit: 0, gridCells: 0 };
+    return { tiles: new Map<Tile, TileCoverage>(), selected: new Map<string, DetailPage>(), base: new Map<Tile, number>(), samples: [], residentLimit: 0, gridCells: 0 };
 }
 
 const PLAN_MS = 160,
@@ -284,7 +288,7 @@ function createRefinement(
                 if (previouslyRegional) u.detailFade0.value = 0;
                 else u.earthMap.value = page.entry.texture;
             }
-            u["detailUv" + i].value.fromArray(page.uv);
+            u[`detailUv${i}`].value.fromArray(page.uv);
             pinned.add(page.entry.key);
             page.entry.last = now;
             if (page.alpha > 0) {
@@ -357,7 +361,7 @@ function createRefinement(
                     const neighbour = a + b + c - Math.min(a, b, c) - Math.max(a, b, c);
                     return detailEdgeGap(entry.z, base, neighbour);
                 };
-                state.material.uniforms["detailEdges" + i].value.set(
+                state.material.uniforms[`detailEdges${i}`].value.set(
                     side(false, -0.0001),
                     side(false, 1.0001),
                     side(true, -0.0001),

@@ -1,7 +1,7 @@
-const { test } = require("node:test")
-const assert = require("node:assert/strict")
-const { load } = require("./lib/earth-source.cts")
-const { earthWorkerUrl } = load("worker-url")
+const { test } = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { load } = (require("./lib/earth-source.cts") as import("./lib/earth-source.cts").EarthSource)
+const { earthWorkerUrl } = load<typeof import("../@xyzmaps/harp-earth/src/worker-url.ts")>("worker-url")
 test("workers use a validated build-pinned URL and support old HTML", () => {
   const previous = global.document
   try {

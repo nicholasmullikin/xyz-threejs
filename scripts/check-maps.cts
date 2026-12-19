@@ -1,4 +1,4 @@
-const { execFileSync } = require("node:child_process")
+const { execFileSync }: typeof import("node:child_process") = require("node:child_process")
 const suites = {
   browser: [
     "check-earth-opening-color",

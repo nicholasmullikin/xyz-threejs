@@ -1,8 +1,8 @@
 // Derive bounded, camera-local night textures from the public NASA composite.
 // Keep the original angular resolution inside every overlapping night window.
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { createRequire } = require("node:module");
+const fs: typeof import("node:fs/promises") = require("node:fs/promises");
+const path: typeof import("node:path") = require("node:path");
+const { createRequire }: typeof import("node:module") = require("node:module");
 const atlasRequire = createRequire(require.resolve("../@xyzmaps/harp-atlas-tools/package.json"));
 const sharp = atlasRequire("sharp");
 

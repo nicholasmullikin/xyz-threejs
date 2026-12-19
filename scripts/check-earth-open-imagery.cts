@@ -1,11 +1,11 @@
-const { chromium, firefox } = require("playwright")
-const assert = require("node:assert/strict")
-const sharp = require("sharp")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const sharp: typeof import("sharp") = require("sharp")
 const { previewURL, installProbe } = require("./lib/earth-browser.cts")
 
 async function main() {
   const transparent = await sharp({ create: { width: 1, height: 1, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
-  for (const [name, type] of [["chromium", chromium], ["firefox", firefox]]) {
+  for (const [name, type] of [["chromium", chromium], ["firefox", firefox]] as const) {
     const browser = await type.launch({ headless: true })
     try {
       const images = []

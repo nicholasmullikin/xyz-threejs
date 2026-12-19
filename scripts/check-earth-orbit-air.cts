@@ -1,7 +1,7 @@
 // Compare three integrations in one scene so downloads and animation cannot
 // explain the differences. The 64-step control is a numerical reference.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const { example, load } = require("./lib/earth-source.cts")
 const {
   browserErrors,

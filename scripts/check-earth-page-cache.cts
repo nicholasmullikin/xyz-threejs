@@ -1,9 +1,9 @@
 // Validate the staged worker, native GPU mip uploads and the north-up Canvas2D
 // image used in terrain fades. This check needs no satellite credentials.
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { source } = require("./lib/earth-source.cts")
 const { previewURL, reportFailure } = require("./lib/earth-browser.cts")
 

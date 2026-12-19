@@ -1,3 +1,14 @@
+interface TimerExtension {
+    GPU_DISJOINT_EXT: number;
+    TIME_ELAPSED_EXT: number;
+    QUERY_RESULT_AVAILABLE_EXT: number;
+    QUERY_RESULT_EXT: number;
+    createQueryEXT(): WebGLQuery | null;
+    beginQueryEXT(target: number, query: WebGLQuery): void;
+    endQueryEXT(target: number): void;
+    getQueryObjectEXT(query: WebGLQuery, param: number): number;
+    deleteQueryEXT(query: WebGLQuery): void;
+}
 interface TimerAPI {
     create(): WebGLQuery | null;
     begin(query: WebGLQuery): void;
@@ -15,7 +26,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         gl = renderer.getContext();
     const cpu: Record<string, number[]> = {},
         gpu: Record<string, number[]> = {},
-        completed = new Map();
+        completed = new Map<number, number>();
     let pending: {query: WebGLQuery; name: string; frame: number}[] = [],
         api: TimerAPI | undefined,
         disposed = false,
@@ -24,7 +35,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         started = 0,
         depth = 0;
     function initialize() {
-        const ext = gl.getExtension(
+        const ext: TimerExtension | null = gl.getExtension(
             renderer.capabilities.isWebGL2
                 ? "EXT_disjoint_timer_query_webgl2"
                 : "EXT_disjoint_timer_query"
@@ -45,7 +56,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
                     create: () => ext.createQueryEXT(),
                     begin: (q: WebGLQuery) => ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q),
                     end: () => ext.endQueryEXT(ext.TIME_ELAPSED_EXT),
-                    available: (q: WebGLQuery) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
+                    available: (q: WebGLQuery) => !!ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
                     result: (q: WebGLQuery) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
                     remove: (q: WebGLQuery) => ext.deleteQueryEXT(q),
                     disjoint: () => gl.getParameter(ext.GPU_DISJOINT_EXT)

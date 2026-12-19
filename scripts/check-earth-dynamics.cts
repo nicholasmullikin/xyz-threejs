@@ -8,10 +8,10 @@ const {
 } = require("./lib/earth-browser.cts")
 // Exercise the hosted Earth preview while imagery is delayed and one request fails.
 // Run with the preview running: node scripts/check-earth-dynamics.cts
-const { chromium } = require("playwright")
-const fs = require("node:fs/promises"),
-  path = require("node:path"),
-  assert = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises"),
+  path: typeof import("node:path") = require("node:path"),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const base = previewURL
 const output = path.resolve(process.argv[2] || "/tmp/earth-dynamics")
 async function main() {
@@ -159,7 +159,7 @@ async function main() {
     assert.ok(result.logDepth, "logarithmic depth enabled")
     for (const g of ground) {
       assert.ok(g.far > 300000, "retain distant mountains near ground")
-      assert.ok(g.tiles > 0)
+      assert.ok((g.tiles ?? 0) > 0)
       assert.ok(
         g.altitude > 4000,
         "camera stays above the Himalayan surface while turning",

@@ -33,7 +33,7 @@ vec3 cachedAerial(vec3 dir,float distance,out vec3 transmission){
  transmission=1.-loss*loss;
  scattered*=scattered;return scattered/max(vec3(.0001),1.-scattered);
 }`;
-function create(THREE: typeof import("../three"),map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView,uniforms: Record<string, import("three").IUniform>,glsl: string){
+function create(THREE: typeof import("../three"),map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView,uniforms: import("./atmosphere").SkyUniforms & Record<string, import("three").IUniform>,glsl: string){
  const renderer=map.renderer;
  const target=new THREE.WebGLRenderTarget(width,height,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
  Object.assign(uniforms,{aerialViewAtlas:{value:target.texture},aerialViewEnabled:{value:0},aerialHeight:{value:0}});
@@ -63,7 +63,7 @@ function create(THREE: typeof import("../three"),map: import("@xyzmaps/harp-mapv
    const altitude=uniforms.cameraKm.value.length()-6378.137;
    uniforms.aerialViewEnabled.value=altitude>=0 && altitude<32 ? 1:0;
    if(!uniforms.aerialViewEnabled.value)return;
-   const cosine=uniforms.skyUp.value.dot(uniforms.sunDirection.value);
+   const cosine=(uniforms.skyUp.value as import("three").Vector3).dot(uniforms.sunDirection.value);
    if(Math.abs(altitude-lastHeight)<.05 && Math.abs(cosine-lastSun)<.0005)return;
    // Use the same height on lookup while a camera move reuses the atlas.
    uniforms.aerialHeight.value=altitude;

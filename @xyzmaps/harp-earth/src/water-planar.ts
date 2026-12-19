@@ -19,9 +19,9 @@ function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/har
     const stats = { sunVisibility: 1, moonVisibility: 1, draws: 0, bytes: 0, casters: 0, height: 0 };
     const scene = new THREE.Scene(),
         camera = new THREE.PerspectiveCamera(),
-        proxies = new WeakMap();
+        proxies = new WeakMap<import("three").Mesh, import("three").Mesh<import("three").BufferGeometry, ShaderMaterial>>();
     scene.userData.earthPass = "waterShore";
-    const captures = new Map(),
+    const captures = new Map<ShaderMaterial, ShaderMaterial>(),
         reflectedEye = uniform(new THREE.Vector3());
     function facadeCapture(source: ShaderMaterial) {
         let result = captures.get(source);
@@ -260,8 +260,8 @@ void main(){
             let proxy = proxies.get(mesh);
             const mat = urban ? facadeCapture(mesh.material) : ground;
             if (!proxy) {
-                proxy = new THREE.Mesh(mesh.geometry, mat);
-                proxy.onBeforeRender = () => {
+                const copy = proxy = new THREE.Mesh(mesh.geometry, mat);
+                copy.onBeforeRender = () => {
                     const u = mat.uniforms,
                         original = mesh.material.uniforms;
                     if (urban) {
@@ -280,16 +280,20 @@ void main(){
                         }
                     }
                     if (!urban) {
-                        u.fallbackDepth.value = proxy.userData.fallback ? 1.45 : 1;
+                        u.fallbackDepth.value = copy.userData.fallback ? 1.45 : 1;
                         u.scale.value = original.terrainSourceScale?.value || 0;
                         u.hasWaterMask.value =
                             mesh.material.defines.EARTH_MAPPED_WATER && original.mappedWater?.value
                                 ? 1
                                 : 0;
                         u.waterMask.value = original.mappedWater?.value || null;
-                        if (original.waterUv) u.maskTransform.value.copy(original.waterUv.value);
+                        if (original.waterUv) {
+                            const maskTransform: import("three").Vector4 = u.maskTransform.value;
+                            maskTransform.copy(original.waterUv.value);
+                        }
                         u.photo.value = original.toMap.value;
-                        u.photoUv.value.copy(original.toUv.value);
+                        const photoUv: import("three").Vector4 = u.photoUv.value;
+                        photoUv.copy(original.toUv.value);
                         u.useOverview.value = original.toBase.value;
                     }
                     mat.uniformsNeedUpdate = true;

@@ -2,14 +2,14 @@ const {
   sampleRegionalCloudGradients,
   sampleCloudDescent,
   measureCloudPan,
-} = require("./lib/earth-cloud-regional.cts")
+}: import("./lib/earth-cloud-regional.cts").CloudRegional = require("./lib/earth-cloud-regional.cts")
 const { openControls } = require("./lib/earth-browser.cts")
 // Cloud genera, shell crossings, reconstruction, quality bounds, WebGL 1 fallback.
-const { chromium, firefox } = require("playwright"),
-  fs = require("node:fs/promises"),
-  path = require("node:path"),
-  assert = require("node:assert/strict")
-const sharp = require("sharp")
+const { chromium, firefox }: typeof import("playwright") = require("playwright"),
+  fs: typeof import("node:fs/promises") = require("node:fs/promises"),
+  path: typeof import("node:path") = require("node:path"),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const sharp: typeof import("sharp") = require("sharp")
 const {
   previewURL,
   mapboxToken,
@@ -48,7 +48,7 @@ async function main() {
     token = await mapboxToken(),
     results = []
   await fs.mkdir(output, { recursive: true })
-  const matrix = [
+  const matrix: [string, typeof chromium, import("playwright").LaunchOptions][] = [
     ["chromium", chromium, {}],
     [
       "firefox-webgl1",
@@ -143,7 +143,7 @@ async function main() {
           densityGLSL,
         },
       )
-      for (const [forecast, limit] of [["columns", 0.0005], ["local", 0.003]]) {
+      for (const [forecast, limit] of [["columns", 0.0005], ["local", 0.003]] as const) {
         const sample = await page.evaluate(sampleRegionalCloudGradients, {
           noiseGLSL, densityGLSL, forecast,
         })
@@ -327,7 +327,7 @@ async function main() {
         ["inside", 10000, 75, 35, -125],
         ["above", 55000, 0, 35, -125],
         ["polar", 120000, 60, 81, 179.9],
-      ]) {
+      ] as const) {
         await page.evaluate(
           ({ distance, tilt, latitude, longitude }: {distance: number; tilt: number; latitude: number; longitude: number}) =>
             window.probe.map.lookAt({

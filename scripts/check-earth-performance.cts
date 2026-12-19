@@ -1,7 +1,7 @@
 // Deliberately blocking GPU completion is confined to this offline benchmark.
 // Production uses asynchronous timer queries and never calls finish/readPixels.
-const fs = require("node:fs/promises")
-const { firefox, chromium } = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const { firefox, chromium }: typeof import("playwright") = require("playwright")
 const base = process.env.EARTH_BACKGROUND_URL || "http://127.0.0.1:8011"
 const label = process.env.EARTH_PERF_LABEL || "current"
 async function main() {
@@ -72,7 +72,7 @@ async function main() {
     ]) {
       results.push(
         await frame.evaluate(
-          async (options: [boolean, boolean]) => {
+          async (options: boolean[]) => {
             const [clouds, moving] = options
             const p = window.probe,
               gl = p.map.renderer.getContext()

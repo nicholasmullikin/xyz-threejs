@@ -1,8 +1,8 @@
 // Build from the local capture archive. Emit to stdout so validation precedes publication.
-const fs = require("node:fs")
-const assert = require("node:assert/strict")
+const fs: typeof import("node:fs") = require("node:fs")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const {arrivalDetail} = require("../lib/earth-browser.cts")
-const sharp = require("sharp")
+const sharp: typeof import("sharp") = require("sharp")
 const {catalog, questions}: {catalog: Record<string, string[][]>; questions: Record<string, [string,string]>} = require("./catalog.cts")
 const dir = process.argv[2]
 const source = fs.readFileSync(dir + "/original.html", "utf8")
@@ -87,7 +87,7 @@ for (const [body, id] of sections.matchAll(/<section id="([^"]+)"[^>]*>[\s\S]*?<
     assert(!panels[id as keyof typeof panels], id)
     panels[id as keyof typeof panels] = body
 }
-assert.equal(Object.keys(panels).length, standaloneCount + sections.match(/<section /g).length)
+assert.equal(Object.keys(panels).length, standaloneCount + (sections.match(/<section /g)?.length ?? 0))
 const entries: { id: string; title: string; place: string; topic: string; kind: string; formats: string[]; href: string; related: string[]; question?: string }[] = []
 for (const [topic, rows] of Object.entries(catalog)) {
     for (const [id, title, place, evidence, href] of rows) {

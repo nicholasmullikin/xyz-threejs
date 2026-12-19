@@ -9,6 +9,7 @@ export interface ResidentPage extends PageAddress {
     last: number;
     texture: Texture;
     compact?: boolean;
+    drawn?: boolean;
 }
 // Once a provider reports a missing tile, move down its available pyramid.
 // A miss at one zoom neither hides its neighbours nor permanently rules out

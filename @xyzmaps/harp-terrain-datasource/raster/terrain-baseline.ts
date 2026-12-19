@@ -76,7 +76,7 @@ export class TerrainBaseline {
         }
     }
 
-    async read(key: TileKey, signal?: AbortSignal, repair = false, maxLevel = 4): Promise<ReliefPayload | undefined> {
+    async read(key: Pick<TileKey, "level" | "column" | "row">, signal?: AbortSignal, repair = false, maxLevel = 4): Promise<ReliefPayload | undefined> {
         this.controller.signal.throwIfAborted();
         signal?.throwIfAborted();
         this.coverage ??= this.readFile("coverage.json", repair, async response => {

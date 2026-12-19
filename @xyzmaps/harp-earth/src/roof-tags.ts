@@ -36,7 +36,7 @@ function splitRoofTags(input: ArrayBuffer) {
         }
         throw Error("Invalid roof tag");
     }
-    const bins = new Map(),
+    const bins = new Map<number, { id: number; bounds: number[]; color?: number[]; wallColor?: number[]; wallClass: number; plain: boolean; part: boolean; shape: number; across: boolean; measured: boolean; rise: number; bearing?: number }[]>(),
         view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const bucket = (x: number, y: number) => Math.floor(x / 32) + 8192 * Math.floor(y / 32);
     try {

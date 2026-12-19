@@ -1,15 +1,15 @@
 // Compare the real panorama against the same pixels with longitude rotated by
 // half a turn. The reference's mip seam is on the far side of the planet.
 // Run Chromium on the native GPU because software filtering can hide this bug.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   installProbe,
   browserErrors,
   reportFailure,
 } = require("./lib/earth-browser.cts")
-const sharp = require("sharp")
+const sharp: typeof import("sharp") = require("sharp")
 
 async function main() {
   const engine =

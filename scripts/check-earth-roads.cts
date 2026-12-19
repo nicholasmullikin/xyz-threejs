@@ -1,14 +1,14 @@
 // Optional roads must stay cold by default/day, then load and dispose on demand.
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path")
-const { chromium, firefox } = require("playwright")
-const sharp = require("sharp")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict"), fs: typeof import("node:fs") = require("node:fs"), path: typeof import("node:path") = require("node:path")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
+const sharp: typeof import("sharp") = require("sharp")
 const { mapboxToken, installProbe, previewURL, reportFailure, browserErrors } = require("./lib/earth-browser.cts")
 async function main() {
   const token = await mapboxToken()
   for (const [name, engine, launch] of [
     ["chromium", chromium, { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }],
     ["firefox-webgl1", firefox, { firefoxUserPrefs: { "webgl.enable-webgl2": false } }],
-  ]) {
+  ] satisfies [string, typeof chromium, import("playwright").LaunchOptions][]) {
     const browser = await engine.launch(launch)
     try {
       const context = await browser.newContext({ viewport: { width: 960, height: 720 } })
@@ -19,6 +19,7 @@ async function main() {
         await context.route("**/harp/*.js*", (route: import("playwright").Route) => {
           let name = new URL(route.request().url()).pathname.split("/").pop()
           if (name!.startsWith("earth-shared.")) name = shared
+          if (!name) throw Error("Missing Earth asset name")
           const file = path.join(assets, name)
           return fs.existsSync(file) ? route.fulfill({ path: file, contentType: "application/javascript" }) : route.continue()
         })

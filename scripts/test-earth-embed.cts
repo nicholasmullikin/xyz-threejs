@@ -1,5 +1,5 @@
-const { test } = require("node:test")
-const assert = require("node:assert/strict")
+const { test } = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { earthDemoUrl } = require("../@xyzmaps/harp-examples/src/earth/embed.cts")
 
 test("share links can change the view but cannot supply credentials or enable the backdrop", () => {

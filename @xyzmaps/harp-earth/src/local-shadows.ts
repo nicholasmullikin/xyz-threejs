@@ -73,8 +73,8 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
     const resolution = lowMemory ? 768 : 1024;
     const light = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9001);
     const scene = new THREE.Scene(),
-        proxies = new WeakMap(),
-        bound = new Map();
+        proxies = new WeakMap<import("./building-material").BuildingMesh, import("three").Mesh<import("three").BufferGeometry, ShaderMaterial>>(),
+        bound = new Map<ShaderMaterial, import("three").IUniform>();
     scene.userData.earthPass = "localShadows";
     const atlas = { value: null as import("three").Texture | null },
         matrix = { value: new THREE.Matrix4() },
@@ -125,7 +125,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         scissor = new THREE.Vector4(),
         color = new THREE.Color();
     function unbind(mat: ShaderMaterial) {
-        mat.uniforms.nightMap = bound.get(mat);
+        mat.uniforms.nightMap = bound.get(mat)!;
         bound.delete(mat);
         delete mat.defines.EARTH_SUN_SHADOW;
         mat.needsUpdate = true;

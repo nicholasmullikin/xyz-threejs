@@ -1,7 +1,7 @@
 // Constant cloud density exposes numerical holes independently of weather noise.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
-const sharp = require("sharp")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
+const sharp: typeof import("sharp") = require("sharp")
 const {
   previewURL,
   mapboxToken,
@@ -72,7 +72,7 @@ function checkGrazingDepth(cloudDepthGLSL: string) {
 }
 // Compare the lit bank above a snowy ridge during a short lateral pan.
 // A uniform-opacity test cannot detect bands in reflected cloud light.
-async function checkMovingCloudBank(mode: string) {
+async function checkMovingCloudBank(mode = "ridge") {
   const dateline = mode === "dateline"
   const checkMip = dateline || mode === "polar"
   const forecast = checkMip || mode === "forecast"
@@ -316,7 +316,7 @@ async function main() {
         window.probe?.map.earth.environment.status.cloudReady &&
         window.probe.map.earth.environment.status.noiseReady,
     )
-    const moving = await page.evaluate(checkMovingCloudBank)
+    const moving = await page.evaluate(checkMovingCloudBank, "ridge")
     console.log("Moving cloud-bank error against dense reference", moving)
     assert.ok(
       moving.samples > 5000 && moving.rms < 3,

@@ -1,20 +1,27 @@
 interface RequestContext { id: number; signal: AbortSignal; bytes: number; elevation: number; small: boolean }
+export type LidarRequest = { cancel: true } | { cancel?: never; id: number; tile: import("./math").PageAddress; credit: number; elevation: number; small: boolean };
+export type LidarResponse =
+    | { id: number; spent: number }
+    | ({ id: number; tile: import("./math").PageAddress; bytes: number } & (
+        { mesh: NonNullable<ReturnType<Raster["mesh"]>>; samples?: Float32Array; points: number; name: string; partial: boolean; error?: never; empty?: never } |
+        { mesh?: never; partial?: never; error: string; empty?: never } |
+        { mesh?: never; partial?: never; error?: never; empty: true }));
 type Raster = ReturnType<typeof createRaster>;
-const { createLazPerf } = require("laz-perf/lib/web");
+import { createLazPerf } from "laz-perf/lib/web";
 import { tileFrame, surveyAt, possibleNodes, createRaster } from "./lidar-grid.ts";
 import { surveyBudget } from "./survey-budget.ts";
-const cache = new Map();
+const cache = new Map<string, ArrayBuffer>();
 let cacheBytes = 0,
     budget: ReturnType<typeof surveyBudget>,
-    decoder,
+    decoder: ReturnType<typeof createLazPerf> | undefined,
     active: AbortController;
 const origin = "https://usgs-lidar-public.s3.us-west-2.amazonaws.com/";
 function remember(url: string, bytes: ArrayBuffer) {
     cache.set(url, bytes);
     cacheBytes += bytes.byteLength;
     while (cacheBytes > 14 * 1024 * 1024 || cache.size > 96) {
-        const key = cache.keys().next().value;
-        cacheBytes -= cache.get(key).byteLength;
+        const key = cache.keys().next().value!;
+        cacheBytes -= cache.get(key)!.byteLength;
         cache.delete(key);
     }
 }
@@ -49,7 +56,7 @@ async function read(url: string, ctx: RequestContext, expected: number) {
         const bytes = await response.arrayBuffer();
         budget.pay(bytes.byteLength);
         ctx.bytes += bytes.byteLength;
-        postMessage({ id: ctx.id, spent: bytes.byteLength });
+        postMessage({ id: ctx.id, spent: bytes.byteLength } satisfies LidarResponse);
         remember(url, bytes);
         return bytes;
     } finally {
@@ -65,7 +72,9 @@ async function sourceName(frame: { lon: number; lat: number; west: number; north
         y = Math.floor(lat / 5);
     const key = x + "_" + y,
         base = "resources/earth/earth-data/usgs-ept/";
-    const index = await json(base + "index.json", ctx);
+    const index: unknown = await json(base + "index.json", ctx);
+    if (!index || typeof index !== "object" || !("cells" in index) || !Array.isArray(index.cells))
+        throw Error("Invalid LiDAR survey index");
     if (!index.cells.includes(key)) return;
     return surveyAt(
         await json(base + key + ".json", ctx),
@@ -134,12 +143,17 @@ async function process(tile: import("./math").PageAddress, ctx: RequestContext) 
         name = await sourceName(frame, ctx);
     if (!name) return;
     const base = origin + encodeURIComponent(name) + "/",
-        ept = await json(base + "ept.json", ctx);
-    if (String(ept.srs?.horizontal) !== "3857" || ept.dataType !== "laszip") return;
-    const tables = new Map();
+        ept: unknown = await json(base + "ept.json", ctx);
+    if (!ept || typeof ept !== "object" || !("srs" in ept) || !("dataType" in ept) ||
+        !ept.srs || typeof ept.srs !== "object" || !("horizontal" in ept.srs) ||
+        (ept.srs.horizontal !== 3857 && ept.srs.horizontal !== "3857") || ept.dataType !== "laszip") return;
+    const cells = ctx.small ? 64 : 96;
+    const nodes = possibleNodes(ept, frame, ctx.elevation, Math.max(1.2, frame.metres / cells));
+    if (!nodes.length) return;
+    const tables = new Map<string, Promise<Record<string, number>>>();
     async function table(key: string) {
         if (!tables.has(key)) tables.set(key, json(base + "ept-hierarchy/" + key + ".json", ctx));
-        return tables.get(key);
+        return tables.get(key)!;
     }
     async function count(node: { d: number; x: number; y: number; z: number; key: string; distance: number; }) {
         let t = await table("0-0-0-0");
@@ -151,13 +165,11 @@ async function process(tile: import("./math").PageAddress, ctx: RequestContext) 
         }
         return t[node.key] || 0;
     }
-    const cells = ctx.small ? 64 : 96,
-        raster = createRaster(cells),
+    const raster = createRaster(cells),
         tops = createRaster(cells);
-    const nodes = possibleNodes(ept, frame, ctx.elevation, Math.max(1.2, frame.metres / cells));
     let points = 0,
         prev = -1;
-    function send(partial: boolean) {
+    const send = (partial: boolean) => {
         const mesh = raster.mesh(frame.metres, 0.22);
         if (!mesh) return;
         const samples = partial ? undefined : tops.observations();
@@ -169,11 +181,11 @@ async function process(tile: import("./math").PageAddress, ctx: RequestContext) 
         ];
         if (samples) transfer.push(samples.buffer);
         postMessage(
-            { id: ctx.id, tile, mesh, samples, points, bytes: ctx.bytes, name, partial },
+            { id: ctx.id, tile, mesh, samples, points, bytes: ctx.bytes, name, partial } satisfies LidarResponse,
             transfer
         );
         return true;
-    }
+    };
     for (const node of nodes) {
         if (ctx.signal.aborted) throw new DOMException("Cancelled", "AbortError");
         if (node.d !== prev && points > 500 && node.d === nodes.at(-1)!.d) send(true);
@@ -190,7 +202,7 @@ async function process(tile: import("./math").PageAddress, ctx: RequestContext) 
     }
     return send(false);
 }
-self.onmessage = async ({ data }) => {
+self.onmessage = async ({ data }: MessageEvent<LidarRequest>) => {
     if (data.cancel) {
         active?.abort();
         return;
@@ -208,7 +220,7 @@ self.onmessage = async ({ data }) => {
     };
     try {
         if (!(await process(data.tile, ctx)) && !ctx.signal.aborted)
-            postMessage({ id: ctx.id, tile: data.tile, empty: true, bytes: ctx.bytes });
+            postMessage({ id: ctx.id, tile: data.tile, empty: true, bytes: ctx.bytes } satisfies LidarResponse);
     } catch (error) {
         if (!ctx.signal.aborted)
             postMessage({
@@ -216,6 +228,6 @@ self.onmessage = async ({ data }) => {
                 tile: data.tile,
                 error: String(error instanceof Error ? error.message : error),
                 bytes: ctx.bytes
-            });
+            } satisfies LidarResponse);
     }
 };

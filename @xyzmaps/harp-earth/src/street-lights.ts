@@ -52,7 +52,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         failures: 0
     };
     const uniforms = { fade: { value: 0 }, viewportHeight: { value: 1 } };
-    const records = new Map(),
+    const records = new Map<number, Uint16Array>(),
         up = new THREE.Vector3(),
         size = new THREE.Vector2();
     let API: typeof import("./street-light-catalog") | undefined,
@@ -240,7 +240,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             mesh.update(
                 selected,
                 { latitude: geo.latitude, longitude: geo.longitude, altitude: 0 },
-                new Map(keys.map((id, i) => [id, ground[i]]))
+                new Map<number, number | string>(keys.map((id, i) => [id, ground[i]]))
             );
         }
         stats.fixtures = selected.length;

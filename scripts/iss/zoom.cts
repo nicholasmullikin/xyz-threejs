@@ -1,7 +1,7 @@
 // Matched nadir pullback. Local assets only so network arrivals don't set the exposure.
-const { chromium } = require("playwright")
-const fs = require("node:fs/promises")
-const assert = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { installProbe, browserErrors, previewURL, reportFailure } = require("../lib/earth-browser.cts")
 
 async function main() {

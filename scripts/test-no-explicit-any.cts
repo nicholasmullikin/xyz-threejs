@@ -1,5 +1,5 @@
-const test = require("node:test")
-const assert = require("node:assert/strict")
+const test = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const ts: typeof import("typescript") = require("typescript")
 
 test("workspace TypeScript has no explicit any annotations", () => {

@@ -1,4 +1,4 @@
-const pw = require("playwright"),
+const pw: typeof import("playwright") = require("playwright"),
   h = require("./lib/earth-browser.cts")
 ;(async () => {
   const b = await pw.firefox.launch({

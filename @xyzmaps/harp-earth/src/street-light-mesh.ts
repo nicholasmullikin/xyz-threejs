@@ -64,7 +64,8 @@ function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps
     );
     g.setAttribute("base", bases);
     g.setAttribute("slopeSeed", slopes);
-    const sampled = new WeakMap(),
+    interface Fixture { world: import("three").Vector3; e: number; n: number; seed: number }
+    const sampled = new WeakMap<Uint16Array, { version?: number | string; points: Map<number, Fixture> }>(),
         target = new THREE.Vector3();
     function update(points: { mx: number; my: number; index: number; id: number; record: Uint16Array }[], center: GeoCoordinatesLike, versions: ReadonlyMap<number, number | string>) {
         map.projection.projectPoint(center, anchor);
@@ -78,7 +79,7 @@ function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps
             let page = sampled.get(record);
             const version = versions.get(id);
             if (!page || page.version !== version) {
-                page = { version, points: new Map() };
+                page = { version, points: new Map<number, Fixture>() };
                 sampled.set(record, page);
             }
             let fixture = page.points.get(index);

@@ -186,7 +186,7 @@ export class SurveyRenderer extends SurveyBase {
         }
     }
     update() {
-        this.branches = new Map();
+        this.branches = new Map<SurveyTile, SurveyTile[]>();
         try {
             super.update();
         } finally {
@@ -233,7 +233,7 @@ export class SurveyRenderer extends SurveyBase {
     }
 }
 function materialBytes(scene: Group, maxSide: number) {
-    const seen = new Set();
+    const seen = new Set<ArrayBufferLike | import("three").Texture>();
     let bytes = 0;
     scene.traverse(object => {
             const obj = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
@@ -251,7 +251,7 @@ function materialBytes(scene: Group, maxSide: number) {
             const tex = mat.map;
             if (!tex || seen.has(tex)) continue;
             seen.add(tex);
-            const image = tex.image;
+            const image: ImageBitmap | HTMLCanvasElement = tex.image;
             if (Math.max(image.width, image.height) > maxSide) {
                 const scale = maxSide / Math.max(image.width, image.height),
                     canvas = document.createElement("canvas");
@@ -262,7 +262,7 @@ function materialBytes(scene: Group, maxSide: number) {
                     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
                     tex.image = canvas;
                     tex.needsUpdate = true;
-                    image.close?.();
+                    if ("close" in image) image.close();
                 }
             }
             bytes += Math.ceil(

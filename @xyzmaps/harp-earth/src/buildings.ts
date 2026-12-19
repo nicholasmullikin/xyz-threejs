@@ -1,4 +1,4 @@
-import type { BuildingMesh } from "./building-material";
+import type { BuildingMesh, BuildingState } from "./building-material";
 import type { Vector3 } from "three";
 import * as buildingCoordinatesModule from "./building-coordinates.ts";
 import { arrival } from "./building-material.ts";
@@ -27,8 +27,8 @@ function create(
         enabled = true,
         disposed = false,
         lastCacheSample = -Infinity;
-    const returning = new Map();
-    const arrivals = new Map();
+    const returning = new Map<import("@xyzmaps/harp-mapview").Tile, number>();
+    const arrivals = new Map<number, number>();
     map.addDataSource(source)
         .then(() => {
             if (!disposed && !map.isDataSourceConnected(source)) source.stats.failures++;
@@ -145,7 +145,7 @@ function create(
             if (entry && source.enabled)
                 for (const tile of entry.visibleTiles) {
                     const { column, row } = tile.tileKey;
-                    const state = (tile.objects as BuildingMesh[]).find((o) => o.isMesh)?.material.userData?.earthBuilding;
+                    const state: BuildingState | undefined = (tile.objects as BuildingMesh[]).find((o) => o.isMesh)?.material.userData?.earthBuilding;
                     const progress = state ? arrival(state, now, approaching) : Number(tile.allGeometryLoaded);
                     if (progress < 1) arrivals.set(row * 16384 + column, progress);
                 }
@@ -273,7 +273,7 @@ function pickBuilding(THREE: typeof import("../three"), ray: import("three").Ray
                 )
                     continue;
                 // Follow the shader's footprint fade when picking a drag anchor.
-                const edge = mesh.material.uniforms.edgeGap?.value;
+                const edge: import("three").Vector4 | undefined = mesh.material.uniforms.edgeGap?.value;
                 if (edge?.lengthSq() && distance > 500) {
                     const { smoothstep } = THREE.MathUtils;
                     const u = attributes.baseUv.getX(i) / (2 * limit) + .5;

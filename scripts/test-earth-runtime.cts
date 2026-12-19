@@ -1,5 +1,5 @@
-const test = require("node:test"),
-  assert = require("node:assert/strict"),
+const test = (require("node:test") as typeof import("node:test")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict"),
   THREE = require("three")
 const { clipPlanes, transform, triangleHeight } =
   require("./lib/earth-source.cts").load("math")
@@ -513,7 +513,7 @@ test("star lookup wraps across the meridian and retains the brightest coincident
 })
 
 test("the browser probe catches an unlinked shader even when Chromium only warns", () => {
-  const page = new (require("node:events").EventEmitter)()
+  const page = new ((require("node:events") as typeof import("node:events")).EventEmitter)()
   const errors = require("./lib/earth-browser.cts").browserErrors(page)
   const warning = (text: string) => page.emit("console", { type: () => "warning", text: () => text })
   const message = "WebGL: INVALID_OPERATION: useProgram: program not valid"

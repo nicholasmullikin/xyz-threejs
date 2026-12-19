@@ -1,8 +1,8 @@
 // Build the Earth example from workspace source into an isolated, verifiable asset set.
-const fs = require("node:fs"),
-    path = require("node:path"),
-    crypto = require("node:crypto"),
-    { execFileSync } = require("node:child_process");
+const fs: typeof import("node:fs") = require("node:fs"),
+    path: typeof import("node:path") = require("node:path"),
+    crypto: typeof import("node:crypto") = require("node:crypto"),
+    { execFileSync }: typeof import("node:child_process") = require("node:child_process");
 const root = path.resolve(__dirname, ".."),
     earth = path.join(root, "@xyzmaps/harp-earth"),
     examples = path.join(root, "@xyzmaps/harp-examples");
@@ -91,6 +91,8 @@ const configs = [
     {
         ...common,
         name: "earth-canopy",
+        // Keep LERC’s import.meta.url independent of the build machine’s filesystem.
+        plugins: [new webpack.DefinePlugin({ "import.meta.url": "self.location.href" })],
         target: "webworker",
         entry: path.join(earth, "src/canopy-worker.ts"),
         output: { ...common.output, filename: "earth-canopy.[contenthash:12].js" }
@@ -290,6 +292,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
             const file = ["LICENSE", "LICENSE.txt", "LICENSE.md"]
                 .map(f => path.join(dir, f))
                 .find(f => fs.existsSync(f));
+            if (!file) throw Error("Missing license for " + name);
             return name + "\n" + fs.readFileSync(file, "utf8");
         })
         .join("\n\n");

@@ -1,7 +1,7 @@
 // Replays identical camera paths through the interactive Earth renderer.
-const { chromium, firefox } = require("playwright")
-const fs = require("node:fs/promises")
-const path = require("node:path")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
 const {
   installProbe,
   mapboxToken,

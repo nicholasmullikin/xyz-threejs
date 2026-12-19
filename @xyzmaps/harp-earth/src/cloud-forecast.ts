@@ -1,3 +1,4 @@
+import type { ForecastRequest, ForecastResponse } from "./forecast-worker";
 import type { DataTexture } from "three";
 import * as workerUrlModule from "./worker-url.ts";
 // Own the forecast texture separately from the historical coverage texture.
@@ -37,9 +38,9 @@ function createForecast(THREE: typeof import("../three"), map: import("@xyzmaps/
         }
         try {worker = new Worker(workerUrlModule.earthWorkerUrl("earth-weather"));} catch {unavailable();return;}
         worker.onerror = unavailable;
-        worker.onmessage = ({data}) => {
+        worker.onmessage = ({data}: MessageEvent<ForecastResponse>) => {
             stop();
-            if (data.error) {unavailable();return;}
+            if (data.error !== undefined) {unavailable();return;}
             cached?.dispose();
             cached = new THREE.DataTexture(data.rgba, data.width, data.height, THREE.RGBAFormat);
             cached.wrapS = THREE.RepeatWrapping;
@@ -50,7 +51,7 @@ function createForecast(THREE: typeof import("../three"), map: import("@xyzmaps/
             valid = data.valid;
             apply();
         };
-        worker.postMessage(null);
+        worker.postMessage(null satisfies ForecastRequest);
     }
     return {
         setPreset,

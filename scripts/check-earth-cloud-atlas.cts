@@ -1,7 +1,7 @@
 // Compare the PNG and lossless WebP through the actual WebGL upload path, then
 // exercise the PNG fallback when WebP cannot be fetched or decoded.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   mapboxToken,
@@ -30,7 +30,7 @@ async function main() {
       firefox,
       { firefoxUserPrefs: { "webgl.enable-webgl2": false } },
     ],
-  ]) {
+  ] as const) {
     const browser = await engine.launch(options)
     try {
       const page = await browser.newPage()

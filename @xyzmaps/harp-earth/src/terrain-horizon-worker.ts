@@ -1,12 +1,14 @@
-const { TerrainBaseline } = require("@xyzmaps/harp-terrain-datasource/raster/terrain-baseline");
-const { baselinePage } = require("@xyzmaps/harp-terrain-datasource/raster/baseline-heights");
+import { TerrainBaseline } from "@xyzmaps/harp-terrain-datasource/raster/terrain-baseline";
+import { baselinePage } from "@xyzmaps/harp-terrain-datasource/raster/baseline-heights";
 import { horizonField } from "./terrain-horizon.ts";
+export type HorizonRequest = NonNullable<ReturnType<typeof import("./terrain-horizon").horizonRegion>>;
+export type HorizonResponse = { region: HorizonRequest; heights: Float32Array; bytes: number } | { unavailable: true; heights?: never };
 const source = new TerrainBaseline();
-self.onmessage = async ({ data: region }) => {
+self.onmessage = async ({ data: region }: MessageEvent<HorizonRequest>) => {
     try {
         // The receiver region plus the rays towards the sun normally intersect
         // one ETOPO page, or up to four near a boundary or the date line.
-        const pages = new Map(),
+        const pages = new Map<number, Int16Array>(),
             jobs = [];
         const x0 = Math.floor(16 * (region.x - region.span + Math.min(0, region.dx * 37000)));
         const x1 = Math.floor(16 * (region.x + region.span + Math.max(0, region.dx * 37000)));
@@ -22,7 +24,7 @@ self.onmessage = async ({ data: region }) => {
             for (let i = x0; i <= x1; i++) {
                 const x = ((i % 16) + 16) % 16;
                 jobs.push(
-                    source.read({ level: 4, column: x, row: y }).then(async (page: Parameters<typeof import("@xyzmaps/harp-terrain-datasource/raster/baseline-heights").baselinePage>[0]) => {
+                    source.read({ level: 4, column: x, row: y }).then(async page => {
                         if (page) pages.set(y * 16 + x, await baselinePage(page));
                     })
                 );
@@ -47,8 +49,8 @@ self.onmessage = async ({ data: region }) => {
                 (page[k + 1026] * (1 - fx) + page[k + 1027] * fx) * fy
             );
         });
-        postMessage({ region, heights, bytes: source.stats.bytes }, [heights.buffer]);
+        postMessage({ region, heights, bytes: source.stats.bytes } satisfies HorizonResponse, [heights.buffer]);
     } catch {
-        postMessage({ unavailable: true });
+        postMessage({ unavailable: true } satisfies HorizonResponse);
     }
 };

@@ -1,3 +1,4 @@
+import type { NoiseRequest, NoiseResponse } from "./cloud-volume-worker";
 import * as workerUrlModule from "./worker-url.ts";
 const size = 64;
 function texture3D(THREE: typeof import("../three"), data: BufferSource, width = size) {
@@ -38,13 +39,13 @@ function generate(THREE: typeof import("../three"), lifetime: ReturnType<typeof 
     function stop() {clearTimeout(timer);worker?.terminate();}
     function failed() {stop();if(!lifetime.disposed)fallback();}
     worker.onerror = failed;
-    worker.onmessage = event => {
+    worker.onmessage = (event: MessageEvent<NoiseResponse>) => {
         stop();
         if(lifetime.disposed)return;
         if(!(event.data instanceof Uint8Array) || event.data.length !== size**3*4) {fallback();return;}
         ready(texture3D(THREE,event.data));
     };
-    worker.postMessage(null);
+    worker.postMessage(null satisfies NoiseRequest);
     lifetime.own(stop);
 }
 export {texture3D,fromAtlas,generate};

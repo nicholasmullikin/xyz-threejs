@@ -112,7 +112,6 @@ function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL, forecast }: { no
     material.dispose()
   }
 }
-module.exports = { sampleRegionalCloudGradients }
 
 // Integrate the same columns at four viewing distances. Equal-area sampling
 // gives the polar caps their true weight in the geographic comparison.
@@ -197,7 +196,6 @@ function sampleCloudDescent({ noiseGLSL, densityGLSL }: { noiseGLSL: string; den
     target.dispose()
   }
 }
-module.exports.sampleCloudDescent = sampleCloudDescent
 
 // Moving the viewport by whole pixels sends the same rays through the cloud at
 // different framebuffer coordinates. Their integrated opacity should agree.
@@ -211,7 +209,7 @@ async function measureCloudPan({ pose, quality }: { pose: Partial<import("@xyzma
   const target = new THREE.WebGLRenderTarget(width, height)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    return await new Promise((resolve, reject) => {
+    return await new Promise<{ samples: number; rms: number; latitude: number; longitude: number; steps: number }>((resolve, reject) => {
       timer = setTimeout(
         () => reject(Error("No regional cloud draw during pan check")),
         10000,
@@ -270,4 +268,6 @@ async function measureCloudPan({ pose, quality }: { pose: Partial<import("@xyzma
     target.dispose()
   }
 }
-module.exports.measureCloudPan = measureCloudPan
+const cloudRegional = { sampleRegionalCloudGradients, sampleCloudDescent, measureCloudPan }
+export type CloudRegional = typeof cloudRegional
+module.exports = cloudRegional

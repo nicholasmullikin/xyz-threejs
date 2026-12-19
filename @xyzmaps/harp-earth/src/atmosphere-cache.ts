@@ -11,7 +11,7 @@ void cachedAtmosphere(vec2 uv,out vec3 scatter,out vec3 transmission){
  transmission=texture2D(atmosphereCache,vec2(pixel.x,pixel.y*.5+.5)).rgb;
 }
 `;
-function createCache(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>, glsl: string) {
+function createCache(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: import("./atmosphere").SkyUniforms & Record<string, import("three").IUniform>, glsl: string) {
     const renderer = map.renderer;
     const target = new THREE.WebGLRenderTarget(1, 1, {
         minFilter: THREE.LinearFilter,
@@ -20,7 +20,8 @@ function createCache(THREE: typeof import("../three"), map: import("@xyzmaps/har
         stencilBuffer: false
     });
     uniforms.atmosphereCache = { value: target.texture };
-    uniforms.atmosphereCacheSize = { value: new THREE.Vector2(1, 1) };
+    const cacheSize = new THREE.Vector2(1, 1);
+    uniforms.atmosphereCacheSize = { value: cacheSize };
     uniforms.atmosphereViewport = { value: new THREE.Vector2(1, 1) };
     const material = new THREE.ShaderMaterial({
         uniforms,
@@ -63,7 +64,7 @@ void main(){
             return draws;
         },
         update() {
-            const size = uniforms.atmosphereViewport.value;
+            const size: import("three").Vector2 = uniforms.atmosphereViewport.value;
             renderer.getDrawingBufferSize(size);
             // Cache smooth surface haze; the sky and horizon integrate directly.
             // This budget excludes the two atlas halves.
@@ -72,7 +73,7 @@ void main(){
                 height = Math.max(1, Math.floor(size.y * scale));
             if (target.width !== width || target.height !== height * 2) {
                 target.setSize(width, height * 2);
-                uniforms.atmosphereCacheSize.value.set(width, height);
+                cacheSize.set(width, height);
                 valid = false;
             }
             if (

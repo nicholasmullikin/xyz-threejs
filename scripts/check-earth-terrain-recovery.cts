@@ -1,6 +1,6 @@
 // Keep one close DEM unavailable through all immediate retries, then restore it.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   mapboxToken,
@@ -91,7 +91,7 @@ async function main() {
       { timeout: 70000 },
     )
     await page.waitForFunction(
-      ([z, x, y, original]: [number, number, number, string]) => {
+      ([z, x, y, original]) => {
         const m = window.probe.map,
           e = m.visibleTileSet.dataSourceTileList.find(
             (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
@@ -108,7 +108,7 @@ async function main() {
           (e!.dataSource as import("@xyzmaps/harp-earth").EarthTerrainDataSource).terrainHealth.repairAttempts > 0
         )
       },
-      [...coordinates, fallback.geometry],
+      [coordinates[0], coordinates[1], coordinates[2], fallback.geometry] as const,
       { polling: 100, timeout: 30000 },
     )
     assert.equal(attempts, 4)

@@ -199,11 +199,12 @@ function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/har
             waveTransform(tile.tileKey, Math.floor(octave), u.oceanUv.value);
             u.oceanBandBlend.value = octave - Math.floor(octave);
             u.oceanRange.value = range;
+            const albedo: import("three").Vector3 = u.oceanAlbedo.value;
             const from = state.from.entry.flatWater || info.water;
             const to = info.water,
                 blend = state.mix;
             for (let i = 0; i < 3; i++)
-                u.oceanAlbedo.value.setComponent(i, from[i] * (1 - blend) + to[i] * blend);
+                albedo.setComponent(i, from[i] * (1 - blend) + to[i] * blend);
         }
     };
 }

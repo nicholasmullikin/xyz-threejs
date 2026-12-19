@@ -1,7 +1,7 @@
 // Exercise the public elevation provider on measured coastal terrain, including
 // rays through holes and the handoff when the survey is removed.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   mapboxToken,
   installProbe,
@@ -118,7 +118,7 @@ async function check() {
           result.pivot < 0.2 &&
           result.cameraShift < 0.01,
       )
-      assert.ok(result.clearance >= 39 && result.maxDelta > 0.4)
+      assert.ok(result.clearance >= 39 && (result.maxDelta ?? 0) > 0.4)
       assert.equal(result.gl, 0)
       assert.deepEqual(errors, [])
     } finally {

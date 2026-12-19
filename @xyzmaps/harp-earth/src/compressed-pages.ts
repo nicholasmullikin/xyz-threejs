@@ -1,4 +1,4 @@
-interface EncodedPage { width: number; height: number; bytes: Uint8Array; image?: ImageBitmap }
+import type { EncodeRequest, EncodeResponse, EncodedBlocks } from "./bc7-worker";
 import * as workerUrlModule from "./worker-url.ts";
 import { drawCompressed } from "./page-snapshot.ts";
 
@@ -7,7 +7,7 @@ const codecs: Record<string, {extension: string; format: "RGBA_BPTC_Format" | "R
     bc7: { extension: "EXT_texture_compression_bptc", format: "RGBA_BPTC_Format", blockBytes: 16 },
     etc2: { extension: "WEBGL_compressed_texture_etc", format: "RGB_ETC2_Format", blockBytes: 8 }
 };
-function makeTexture(THREE: typeof import("../three"), codec: string, result: EncodedPage) {
+function makeTexture(THREE: typeof import("../three"), codec: string, result: EncodedBlocks) {
     const { width, height, bytes } = result;
     if (width !== height || (width !== 256 && width !== 512) || !(bytes instanceof Uint8Array))
         return;
@@ -34,7 +34,7 @@ function createCompressedPages(THREE: typeof import("../three"), map: import("@x
         type => Object.hasOwn(codecs, type) && map.renderer.extensions.has(codecs[type].extension)
     );
     if (!codec) return;
-    const pending = new Map();
+    const pending = new Map<number, { resolve: (value: import("three").CompressedTexture | ImageBitmap | undefined) => void; signal: AbortSignal; abort: () => void; timer: ReturnType<typeof setTimeout> }>();
     let worker: Worker | undefined,
         nextId = 0,
         disabled = false;
@@ -52,7 +52,7 @@ function createCompressedPages(THREE: typeof import("../three"), map: import("@x
         worker = undefined;
         for (const id of pending.keys()) finish(id);
     }
-    function receive({ data }: MessageEvent<{id: number; result?: EncodedPage; error?: string}>) {
+    function receive({ data }: MessageEvent<EncodeResponse>) {
         const job = pending.get(data?.id);
         if (!job || job.signal.aborted) {
             data?.result?.image?.close();
@@ -73,7 +73,7 @@ function createCompressedPages(THREE: typeof import("../three"), map: import("@x
     return {
         codec,
         capacity,
-        prepare(blob: { size: number; }, signal: AbortSignal) {
+        prepare(blob: Blob, signal: AbortSignal) {
             // An aborted job retains its worker credit until acknowledged, so a
             // fast pan cannot leave a hidden CPU/decode backlog.
             if (disabled || signal.aborted || (!worker && blob.size <= 8000) || pending.size >= capacity) return;
@@ -92,7 +92,7 @@ function createCompressedPages(THREE: typeof import("../three"), map: import("@x
                 function abort() {
                     resolve(undefined);
                     try {
-                        worker?.postMessage({ id, cancel: true });
+                        worker?.postMessage({ id, cancel: true } satisfies EncodeRequest);
                     } catch {
                         stop();
                     }
@@ -101,7 +101,7 @@ function createCompressedPages(THREE: typeof import("../three"), map: import("@x
                 pending.set(id, { resolve, signal, abort, timer });
                 signal.addEventListener("abort", abort, { once: true });
                 try {
-                    worker!.postMessage({ id, codec, blob });
+                    worker!.postMessage({ id, codec, blob } satisfies EncodeRequest);
                 } catch {
                     stop();
                 }

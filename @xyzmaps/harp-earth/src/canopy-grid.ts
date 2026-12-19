@@ -28,7 +28,7 @@ function sourceTiles(box: { left: number; right: number; top: number; bottom: nu
             out.push({ x, y });
     return out;
 }
-function patchInstances(tile: import("./math").PageAddress, box: { left: number; right: number; top: number; bottom: number; }, rasters: ReadonlyMap<string, {heights: ArrayLike<number>; mask?: ArrayLike<number>}>, limit: number, needleleaf: number) {
+function patchInstances(tile: import("./math").PageAddress, box: { left: number; right: number; top: number; bottom: number; }, rasters: ReadonlyMap<string, {heights: ArrayLike<number>; mask?: ArrayLike<number>} | null>, limit: number, needleleaf: number) {
     const n = 2 ** tile.z,
         trees = [];
     for (let y = box.top; y < box.bottom; y++) {

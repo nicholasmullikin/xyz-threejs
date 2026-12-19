@@ -1,7 +1,7 @@
 // Measure spatial correlation at the old 125 m deep-ocean texture period.
 // Both fields sample the production slope spectrum with the same pixel footprint.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const { load } = require("./lib/earth-source.cts")
 const {
   installProbe,
@@ -99,7 +99,7 @@ function compare({ groups, spectrum, size }: {groups: string; spectrum: number[]
   }
 }
 ;(async () => {
-  const { SIZE, makeSlopes } = load("ocean-spectrum")
+  const { SIZE, makeSlopes }: typeof import("../@xyzmaps/harp-earth/src/ocean-spectrum") = load("ocean-spectrum")
   const job = makeSlopes()
   let step
   do {

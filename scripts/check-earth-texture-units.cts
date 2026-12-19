@@ -1,8 +1,8 @@
 // Force low advertised fragment-sampler budgets and reflect the actual linked
 // programs. The driver can support more than the budget, so gl.getError alone
 // cannot detect the failure a small device would have.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   installProbe,

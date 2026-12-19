@@ -1,7 +1,7 @@
 // A CDN error page can arrive with HTTP 200. Exercise both the single-tile PNG
 // path and a WebP shared by several requested children, including a live repair.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   mapboxToken,

@@ -127,15 +127,11 @@ float cloudShadow(vec3 p){
  return 1.-.45*cloudCover(p+sunDirection*max(0.,hit.y))*smoothstep(.025,.2,day);
 }
 `;
-function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, options: {nightMapUrl?: string; cloudMapUrl?: string; cloudNoiseUrl?: string; orbitalCoverage?: boolean; deferCloudNoise?: boolean; forecast?: boolean; initialTime?: number; autonomousAnimation?: boolean} = {}) {
-    const lifetime = lifetimeModule.createLifetime();
-    const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
-    black.needsUpdate = true;
-    const volume = map.renderer.capabilities.isWebGL2 ? cloudVolumeModule : undefined;
-    const emptyVolume = volume?.texture3D(THREE,new Uint8Array(4),1);
-    const uniforms: Record<string, import("three").IUniform> = {
+export type EnvironmentUniforms = ReturnType<typeof createUniforms>;
+function createUniforms(THREE: typeof import("../three"), black: import("three").Texture, emptyVolume?: import("three").Texture) {
+    return {
         nightMap: { value: black },
-        nightDetailMap: { value: null },
+        nightDetailMap: { value: null as import("three").Texture | null },
         nightCenter: { value: new THREE.Vector2() },
         nightOverlap: { value: new THREE.Vector3() },
         nightDetailFade: { value: 0 },
@@ -151,8 +147,17 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
         cloudNoise: { value: emptyVolume || black },
         cloudPreset: { value: 0 }
     };
+}
+
+function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, options: {nightMapUrl?: string; cloudMapUrl?: string; cloudNoiseUrl?: string; orbitalCoverage?: boolean; deferCloudNoise?: boolean; forecast?: boolean; initialTime?: number; autonomousAnimation?: boolean} = {}) {
+    const lifetime = lifetimeModule.createLifetime();
+    const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+    black.needsUpdate = true;
+    const volume = map.renderer.capabilities.isWebGL2 ? cloudVolumeModule : undefined;
+    const emptyVolume = volume?.texture3D(THREE,new Uint8Array(4),1);
+    const uniforms = createUniforms(THREE, black, emptyVolume);
     if (sky.uniforms.fallbackRoadUv) {
-        for (const name of ["nightDetailMap", "nightCenter", "nightOverlap", "nightRegion", "nightRegionOverlap", "nightDetailFade", "nightPilotBlend"]) {
+        for (const name of ["nightDetailMap", "nightCenter", "nightOverlap", "nightRegion", "nightRegionOverlap", "nightDetailFade", "nightPilotBlend"] as const) {
             (sky.uniforms as Record<string, import("three").IUniform>)[name] = uniforms[name];
         }
     }
@@ -265,7 +270,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
         scheduleCloudWind(
             map,
             lifetime,
-            () => enabled && uniforms.cloudsEnabled.value && status.cloudReady && status.noiseReady
+            () => enabled && uniforms.cloudsEnabled.value > 0 && status.cloudReady && status.noiseReady
         );
     return {
         loadCloudNoise,
@@ -276,7 +281,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
             loader.dispose();
             forecast?.dispose();
             cloudSystem.dispose();
-            for (const name of ["nightMap", "cloudMap", "cloudNoise"])
+            for (const name of ["nightMap", "cloudMap", "cloudNoise"] as const)
                 if (uniforms[name].value !== black && uniforms[name].value !== emptyVolume) uniforms[name].value.dispose();
             emptyVolume?.dispose();
             black.dispose();

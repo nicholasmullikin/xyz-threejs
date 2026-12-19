@@ -1,9 +1,9 @@
 // Run against the live Earth demo. Evidence goes to the optional directory argument.
-const fs = require("node:fs/promises")
-const os = require("node:os")
-const path = require("node:path")
-const { chromium } = require("playwright")
-const sharp = require("sharp")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const os: typeof import("node:os") = require("node:os")
+const path: typeof import("node:path") = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright")
+const sharp: typeof import("sharp") = require("sharp")
 const {
   browserErrors,
   installProbe,
@@ -156,7 +156,7 @@ async function slowTurn(page: import("playwright").Page, from: number[]) {
     pose[5] = from[5] + step * 0.012
     const { png } = await capture(page, true, pose)
     const pixels = await sharp(png).extractChannel("green").raw().toBuffer()
-    if (older) {
+    if (older && previous) {
       let large = 0
       for (let i = 0; i < pixels.length; i++)
         if (Math.abs(pixels[i] - 2 * previous[i] + older[i]) > 40) large++
@@ -221,6 +221,7 @@ async function runRoute(page: import("playwright").Page, route: typeof routes[nu
       failures.push(`abrupt full-screen change at frame ${i}`)
     if (keep) {
       const file = `${name}-${i}.png`
+      if (!png) throw Error("Missing motion frame")
       await fs.writeFile(path.join(out, file), png)
       images.push(file)
     }
@@ -292,6 +293,7 @@ async function runRoute(page: import("playwright").Page, route: typeof routes[nu
     }, name)
     await capture(page)
     const control = await capture(page, true)
+    if (!control.png) throw Error("Missing control frame")
     await fs.writeFile(path.join(out, name + "-off.png"), control.png)
     layerDifference = difference(previous, control.pixels).mean
     if (layerDifference < 0.5)

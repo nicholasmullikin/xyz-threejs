@@ -78,7 +78,7 @@
         "@xyzmaps/harp-earth": "workspace:^",
         "@xyzmaps/harp-terrain-datasource": "workspace:^",
         "laz-perf": "0.0.7",
-        "lerc": "3.0.0"
+        "lerc": "4.3.2"
     },
     "private": true
 }

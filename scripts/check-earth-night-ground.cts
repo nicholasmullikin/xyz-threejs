@@ -1,7 +1,7 @@
 // A close city view without building tiles must not saturate the entire ground.
-const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path")
-const sharp = require("sharp")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict"), fs: typeof import("node:fs") = require("node:fs"), path: typeof import("node:path") = require("node:path")
+const sharp: typeof import("sharp") = require("sharp")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { mapboxToken, installProbe, settleImagery, previewURL, reportFailure } = require("./lib/earth-browser.cts")
 // Isolate the photo response from weather and moon color. An almost-white
 // patch and its neutral neighbor should stay close under the same illumination.
@@ -57,7 +57,7 @@ async function main() {
   for (const [name, engine, launch] of [
     ["chromium", chromium, { args: ["--enable-gpu", "--use-angle=vulkan", "--enable-features=Vulkan", "--use-vulkan=native"] }],
     ["firefox-webgl1", firefox, { firefoxUserPrefs: { "webgl.enable-webgl2": false } }],
-  ]) {
+  ] satisfies [string, typeof chromium, import("playwright").LaunchOptions][]) {
     const browser = await engine.launch(launch)
     try {
       const context = await browser.newContext({ viewport: { width: 1280, height: 850 } })
@@ -68,6 +68,7 @@ async function main() {
         await context.route("**/harp/*.js*", (route: import("playwright").Route) => {
           let name = new URL(route.request().url()).pathname.split("/").pop()
           if (name!.startsWith("earth-shared.")) name = shared
+          if (!name) throw Error("Missing Earth asset name")
           const file = path.join(assets, name)
           return fs.existsSync(file) ? route.fulfill({ path: file, contentType: "application/javascript" }) : route.continue()
         })

@@ -1,7 +1,7 @@
 // A settled map may reuse its frustum selection. Data arrivals still get
 // processed, and a changed camera, projection size or source must select again.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   browserErrors,
@@ -74,8 +74,8 @@ async function main() {
       }
     })
     assert.deepEqual(counts.stationary, [0, 0, 0, 0])
-    for (const k of ["revised", "resized", "moved"]) assert.ok(counts[k] > 0, k)
-    for (const k of ["afterRevision", "afterResize", "afterMove"])
+    for (const k of ["revised", "resized", "moved"] as const) assert.ok(counts[k] > 0, k)
+    for (const k of ["afterRevision", "afterResize", "afterMove"] as const)
       assert.equal(counts[k], 0, k)
     assert.deepEqual(errors, [])
     console.log(counts)

@@ -6,7 +6,7 @@ const GRID = 4,
     WIDTH = GRID * SIDE;
 import { SIZE, makeSlopes } from "./ocean-spectrum.ts";
 const HEIGHT = WIDTH + SIZE + 2;
-function expand(bits: Uint8Array, data: Uint8ClampedArray, x: number, y: number, stride = WIDTH) {
+function expand(bits: Uint8Array, data: Uint8Array | Uint8ClampedArray, x: number, y: number, stride = WIDTH) {
     for (let row = 0; row < SIDE; row++)
         for (let byte = 0; byte < SIDE / 8; byte++) {
             const v = bits[(row * SIDE) / 8 + byte],
@@ -37,7 +37,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
     const offset = new THREE.Vector2();
     const format = map.renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
     const fades = new Float32Array(16),
-        births = new Map();
+        births = new Map<number, number>();
     function fillSlopes() {
         const job = makeSlopes();
         function advance() {
@@ -109,7 +109,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         const lat = (map.target.latitude * Math.PI) / 180;
         const left = Math.round(((map.target.longitude + 180) / 360) * N) - 2,
             top = Math.round((1 - Math.asinh(Math.tan(lat)) / Math.PI) * 0.5 * N) - 2;
-        const masks = Array(16),
+        const masks = Array<Uint8Array | undefined>(16),
             sameOrigin = x0 === left && y0 === top;
         let count = 0;
         for (const tile of entry.renderedTiles.values()) {
@@ -134,7 +134,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         if (same && !hasFades && weight === previousWeight) return;
         previousWeight = weight;
         if (!same) {
-            const ids = new Set();
+            const ids = new Set<number>();
             masks.forEach((_, i) => {
                 const id = mod(left + (i % 4)) + N * (top + Math.floor(i / 4));
                 ids.add(id);
@@ -149,7 +149,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         if (!same) fades.fill(0);
         masks.forEach((_, i) => {
             const id = mod(left + (i % 4)) + N * (top + Math.floor(i / 4));
-            const t = Math.min(1, (now - births.get(id)) / 460);
+            const t = Math.min(1, (now - births.get(id)!) / 460);
             fades[i] = weight * t * t * (3 - 2 * t);
             fading ||= t < 1;
         });
@@ -170,9 +170,10 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         for (const i of changed) {
             const x = (i % GRID) * SIDE,
                 y = Math.floor(i / GRID) * SIDE,
-                bytes = tilePatch!.image.data;
+                bytes: Uint8Array | Uint8ClampedArray = tilePatch!.image.data;
             bytes.fill(0);
-            if (masks[i]) expand(masks[i], bytes, 0, 0, SIDE);
+            const bits = masks[i];
+            if (bits) expand(bits, bytes, 0, 0, SIDE);
             for (let row = 0; row < SIDE; row++)
                 data!.set(bytes.subarray(row * SIDE, (row + 1) * SIDE), (y + row) * WIDTH + x);
             if (partial) {
@@ -183,7 +184,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         // Both scalar fields share the scratch patch and unused space next to the waves.
         function updateField(column: number, fill: typeof import("./water-fetch").fillFetch) {
             fetchPatch??=new THREE.DataTexture(new Uint8Array(fetchWidth*fetchWidth),fetchWidth,fetchWidth,format);
-            const patch=fetchPatch.image.data;
+            const patch: Uint8Array = fetchPatch.image.data;
             const metres=Math.cos(lat)*40075016.7/N*GRID/fetchWidth;
             fill(data!, WIDTH, masks, metres, patch);
             for(let row=0;row<fetchWidth;row++)
@@ -209,7 +210,7 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         x0 = left;
         y0 = top;
         stats.tiles = count;
-        stats.shore = masks.some(bits => bits.subarray(0, WATER_BYTES).some((byte: number) => byte !== 255));
+        stats.shore = masks.some(bits => bits?.subarray(0, WATER_BYTES).some((byte: number) => byte !== 255));
         stats.uploads++;
         stats.active = true;
         serial++;
@@ -233,10 +234,12 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         mat.uniforms.mappedWater.value = texture;
         mat.uniforms.waterFades.value = fades;
         mat.uniforms.waveDetail.value = slopes ? 1 : 0;
-        mat.uniforms.waterPhase.value.set((x0! % 32) / GRID, (y0! % 32) / GRID);
+        const phase: import("three").Vector2 = mat.uniforms.waterPhase.value;
+        phase.set((x0! % 32) / GRID, (y0! % 32) / GRID);
         const scale = 2 ** (14 - key.level),
             dx = mod(key.column * scale - x0! + N / 2) - N / 2;
-        mat.uniforms.waterUv.value.set(
+        const uv: import("three").Vector4 = mat.uniforms.waterUv.value;
+        uv.set(
             scale / GRID,
             -scale / GRID,
             dx / GRID,

@@ -1,7 +1,7 @@
 // Use the host's elapsed time to compare exactly the last inline canvas and
 // the first live WebGL frame, before its drawing buffer is cleared.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const { browserErrors, previewURL, reportFailure } = require("./lib/earth-browser.cts")
 
 async function compare(browser: import("playwright").Browser, width: number, height: number, month: number, elapsed: number, host: string) {
@@ -10,7 +10,7 @@ async function compare(browser: import("playwright").Browser, width: number, hei
   const requests: string[] = []
   page.on("request", (request) => requests.push(request.url()))
   await page.clock.setFixedTime(new Date(Date.UTC(2026, month - 1, 16, 13)))
-  let coverage
+  let coverage: import("playwright").Route | undefined
   if (host === "matching") await page.route("**/cloud-coverage-orbit.webp", (route: import("playwright").Route) => { coverage = route })
   await page.route("**/opening-fixture", (route: import("playwright").Route) => route.fulfill({
     contentType: "text/html",
@@ -99,7 +99,7 @@ async function compare(browser: import("playwright").Browser, width: number, hei
     const cloud = coverage!.request()
     assert.equal(requests.filter(url => url === cloud.url()).length, 1, "duplicate orbital cloud request")
     const response = await cloud.response()
-    assert.ok(response?.ok(), "orbital coverage failed to load")
+    assert.ok(response && response.ok(), "orbital coverage failed to load")
     const bytes = (await response.body()).length
     assert.ok(bytes > 0 && bytes <= 100 * 1024, `unexpected orbital coverage size ${bytes}`)
     const longitude = await frame.evaluate(() => window.probe.map.target.longitude)

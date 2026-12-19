@@ -17,11 +17,11 @@ function regionalWindow({ latitude, longitude }: {latitude: number; longitude: n
 function canvas(width: number, height: number) {
     return Object.assign(document.createElement("canvas"), { width, height });
 }
-function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: Record<string, import("three").IUniform>, status: import("./environment").EnvironmentStatus, scalarFormat: typeof import("./night-detail").scalarFormat) {
+function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: import("./environment").EnvironmentUniforms, status: import("./environment").EnvironmentStatus, scalarFormat: typeof import("./night-detail").scalarFormat) {
     const mode = new URLSearchParams(globalThis.location?.search).get("nightImagery");
     const regional = mode === "regional";
     const side = regional ? 4 : 2;
-    const tiles = new Map();
+    const tiles = new Map<string, Texture>();
     let region = regional ? undefined : { x: 43, y: 101 };
     let keys: string[] = [], displayed: { x: number; y: number; } | undefined;
     let cancel: (() => void) | undefined, wake: string | number | NodeJS.Timeout | undefined, eligibleAt: number | undefined, retryAt = 0, packed: CanvasTexture | undefined, source: Texture | undefined, last: number;
@@ -36,7 +36,7 @@ function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmap
         drawRaster(ctx, page, 0, 0, 1024, 1024, 0, 1024, 1024, 1024);
         if (previous) ctx.drawImage(previous.image, 0, 0, 1024, 1024, 0, 0, 1024, 1024);
         else keys.forEach((key, i) =>
-            drawRaster(ctx, tiles.get(key), 0, 0, 256, 256, (i % side) * 256, Math.floor(i / side) * 256, 256, 256)
+            drawRaster(ctx, tiles.get(key)!, 0, 0, 256, 256, (i % side) * 256, Math.floor(i / side) * 256, 256, 256)
         );
         // Preserve the regional exposure. Sample this low-pass copy alongside
         // the native image to isolate detail finer than the bundled lights.
@@ -137,7 +137,7 @@ function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmap
         stats.blend += Math.sign(goal - stats.blend) * Math.min(step, Math.abs(goal - stats.blend));
         if (change || overlap.z > 0 || stats.blend !== goal) map.update();
         uniforms.nightPilotBlend.value = stats.blend;
-        uniforms.nightDetailMap.value = stats.blend > 0 ? packed : page || null;
+        uniforms.nightDetailMap.value = (stats.blend > 0 ? packed : page) ?? null;
     }
     return { update, dispose() {
         clearTimeout(wake);

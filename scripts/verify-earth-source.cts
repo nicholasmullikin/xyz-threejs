@@ -1,8 +1,8 @@
 // Check the exact source used by the site, including uncommitted local edits.
-const { execFileSync } = require("node:child_process")
-const { createHash } = require("node:crypto")
-const fs = require("node:fs")
-const path = require("node:path")
+const { execFileSync }: typeof import("node:child_process") = require("node:child_process")
+const { createHash }: typeof import("node:crypto") = require("node:crypto")
+const fs: typeof import("node:fs") = require("node:fs")
+const path: typeof import("node:path") = require("node:path")
 const { root } = require("./lib/earth-source.cts")
 const manifest = require(path.resolve(process.argv[2] || "dist/earth/earth-build.json"))
 const hash = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex")

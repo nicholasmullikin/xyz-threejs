@@ -7,11 +7,11 @@ const {
   browserErrors,
 } = require("./lib/earth-browser.cts")
 // Browser regression: real OSM buildings, failure recovery, night emission, and clouds.
-const { chromium } = require("playwright"),
-  fs = require("node:fs/promises"),
-  path = require("node:path"),
-  assert = require("node:assert/strict")
-const sharp = require("sharp")
+const { chromium }: typeof import("playwright") = require("playwright"),
+  fs: typeof import("node:fs/promises") = require("node:fs/promises"),
+  path: typeof import("node:path") = require("node:path"),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const sharp: typeof import("sharp") = require("sharp")
 const base = previewURL,
   output = path.resolve(process.argv[2] || "/tmp/earth-layers")
 async function main() {

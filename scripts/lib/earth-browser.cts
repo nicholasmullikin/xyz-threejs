@@ -1,6 +1,6 @@
-const fs = require("node:fs/promises"),
-  path = require("node:path"),
-  assert = require("node:assert/strict")
+const fs = (require("node:fs/promises") as typeof import("node:fs/promises")),
+  path = (require("node:path") as typeof import("node:path")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const previewURL = process.env.EARTH_PREVIEW_URL || "http://127.0.0.1:8011"
 async function mapboxToken() {
   const env = await fs
@@ -97,7 +97,7 @@ function arrivalDetail(frames: { t: number; matchedSamples: number; meanMissingL
   const missing = near.reduce((n: number, f: { meanMissingLevels: number; matchedSamples: number }) => n + f.meanMissingLevels * f.matchedSamples, 0)
   return { t, samples, meanMissingLevels: samples ? missing / samples : null }
 }
-module.exports = {
+const earthBrowser = {
   arrivalDetail,
   openControls,
   previewURL,
@@ -109,3 +109,5 @@ module.exports = {
   browserErrors,
   settleImagery,
 }
+export type EarthBrowser = typeof earthBrowser
+module.exports = earthBrowser

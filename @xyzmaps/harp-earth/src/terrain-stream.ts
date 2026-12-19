@@ -13,7 +13,7 @@ function createTerrainFeedback() {
         captured = -Infinity,
         distance: number;
     let rotation: Quaternion, position: Vector3;
-    const levels = new Map();
+    const levels = new Map<number, Map<number, number>>();
     function set(map: import("@xyzmaps/harp-mapview").MapView, hits: { mx: number; my: number; ndcX: number; ndcY: number; }[], now: number) {
         count = hits?.length ?? 0;
         levels.clear();
@@ -34,7 +34,7 @@ function createTerrainFeedback() {
         const n = 2 ** key.level;
         let weights = levels.get(key.level);
         if (!weights) {
-            weights = new Map();
+            weights = new Map<number, number>();
             for (let i = 0; i < count; i++) {
                 const id = Math.floor(samples[i * 3 + 1] * n) * n + Math.floor(samples[i * 3] * n);
                 weights.set(id, (weights.get(id) ?? 0) + samples[i * 3 + 2]);
@@ -93,11 +93,11 @@ function nextRetreatParent(tiles: Iterable<Tile>, desired: TileKeyEntry[], pendi
 // The render cut still considers every resident tile at its ordinary resolution.
 function createTerrainStream(isConstrained = () => false, detailBase = Infinity) {
     const feedback = createTerrainFeedback();
-    const parents = new Map();
+    const parents = new Map<number, { entry: TileKeyEntry; start: number }>();
     let previousPosition: Vector3 | undefined, previousRotation: Quaternion, previousTime: number, previousDistance: number;
     let fastUntil = -Infinity,
         credits = 4,
-        seen = new Map(),
+        seen = new Map<number, number>(),
         timer: ReturnType<typeof setTimeout> | undefined;
     let retreatUntil = -Infinity, lastParent = -Infinity;
     function update(map: import("@xyzmaps/harp-mapview").MapView, desired: TileKeyEntry[], state: (key: import("@xyzmaps/harp-geoutils").TileKey, offset: number) => "ready" | "pending" | undefined, previous: Iterable<Tile>, now = performance.now(), allowParents = true, openingTiles: import("@xyzmaps/harp-geoutils").TileKey[] | undefined) {
@@ -127,7 +127,7 @@ function createTerrainStream(isConstrained = () => false, detailBase = Infinity)
         previousTime = now;
         const fast = now < fastUntil;
         const constrained = isConstrained();
-        const nextSeen = new Map();
+        const nextSeen = new Map<number, number>();
         const canStartParent = allowParents && now < retreatUntil &&
             now - lastParent >= 220 && parents.size < (constrained ? 1 : 2);
         const lastCut = canStartParent ? Array.from(previous) : previous;

@@ -1,4 +1,4 @@
-const assert = require("node:assert/strict")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const size = 1080
 const earth = 6378137
 function align(photo: { subarray: (arg0: number, arg1: number) => ArrayLike<number> }, { distance, focal }: { distance: number; focal: number }, km: number, [cx, cy, limb] = [542, 542, 433]) {
@@ -96,4 +96,6 @@ function compare(photo: ArrayLike<number>, render: ArrayLike<number>, radius: nu
     },
   }
 }
-module.exports = { align, compare }
+const photoDiff = { align, compare }
+export type PhotoDiff = typeof photoDiff
+module.exports = photoDiff

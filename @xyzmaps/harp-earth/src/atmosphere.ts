@@ -224,11 +224,9 @@ vec3 displayColor(vec3 color){
  return pow(color,vec3(1./2.2));
 }
 `;
-function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, options: {surfaceFallback?: boolean; orbitWater?: boolean; orbitalCache?: boolean; backdrop?: boolean; allowWebGPU?: boolean} = {}) {
-    const { ephemeris, direction } = ephemerisModule;
-    const lunarCenter = new THREE.Vector3();
-    const localLights = options.surfaceFallback && map.renderer.capabilities.maxTextures >= 12;
-    const uniforms = {
+export type SkyUniforms = ReturnType<typeof createUniforms>;
+function createUniforms(THREE: typeof import("../three"), localLights: boolean | undefined, options: {surfaceFallback?: boolean; orbitWater?: boolean; orbitalCache?: boolean}) {
+    return {
         ...(localLights ? {
             roadAtlas: { value: null as import("three").Texture | null },
             fallbackRoadUv: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -241,14 +239,14 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
                   fallbackSurface: { value: null as import("three").Texture | null },
                   fallbackPreview: { value: null as import("three").Texture | null },
                   fallbackPage: { value: new THREE.Vector4() },
-                  fallbackLights: { value: null },
+                  fallbackLights: { value: null as import("three").Texture | null },
                   fallbackLightStrength: { value: 0 }, fallbackRegionalNight: { value: 0 }
               }
             : {}),
         sunRadius: { value: 0.00465 },
         moonRadius: { value: 0.00452 },
         lunarFrame: { value: new THREE.Matrix3() },
-        lunarSurface: { value: null },
+        lunarSurface: { value: null as import("three").Texture | null },
         lunarDetail: { value: 0 },
         siderealTurns: { value: 0 },
         moonDirection: { value: new THREE.Vector3() },
@@ -260,6 +258,13 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
         inverseProjection: { value: new THREE.Matrix4() },
         cameraRotation: { value: new THREE.Matrix3() }
     };
+}
+
+function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, options: {surfaceFallback?: boolean; orbitWater?: boolean; orbitalCache?: boolean; backdrop?: boolean; allowWebGPU?: boolean} = {}) {
+    const { ephemeris, direction } = ephemerisModule;
+    const lunarCenter = new THREE.Vector3();
+    const localLights = options.surfaceFallback && map.renderer.capabilities.maxTextures >= 12;
+    const uniforms = createUniforms(THREE, localLights, options);
     const cache = options.orbitalCache
         ? atmosphereCacheModule.createCache(THREE, map, uniforms, glsl)
         : undefined;

@@ -1,6 +1,8 @@
 // Stage the opaque panorama on a GPU-backed canvas. Uploading the decoder's
 // CPU bitmap directly can block the render thread for an entire frame.
-self.onmessage = async ({ data }) => {
+export type SurfaceRequest = Blob;
+export type SurfaceResponse = ImageBitmap | null;
+self.onmessage = async ({ data }: MessageEvent<SurfaceRequest>) => {
     let image;
     try {
         image = await createImageBitmap(data, { colorSpaceConversion: "none" });
@@ -11,9 +13,9 @@ self.onmessage = async ({ data }) => {
         context.scale(1, -1);
         context.drawImage(image, 0, 0);
         const surface = canvas.transferToImageBitmap();
-        postMessage(surface, [surface]);
+        postMessage(surface satisfies SurfaceResponse, [surface]);
     } catch {
-        postMessage(null);
+        postMessage(null satisfies SurfaceResponse);
     } finally {
         image?.close();
     }

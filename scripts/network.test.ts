@@ -41,10 +41,15 @@ test("roof archive reads stay bounded and queued records eventually load", async
     const extra = TileKey.fromRowColumnLevel(0, 80, 0);
     assert.equal(catalog.get(extra), null);
     assert.deepEqual(repairs, []);
-    await Promise.all(records.map(record => record.promise));
+    await Promise.all(records.map(record => {
+        assert.ok(record);
+        return record.promise;
+    }));
     assert.ok(peak <= 4);
     assert.equal(completed, records.length);
-    await catalog.get(extra).promise;
+    const record = catalog.get(extra);
+    assert.ok(record);
+    await record.promise;
     assert.equal(completed, records.length + 1);
 });
 

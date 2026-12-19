@@ -1,5 +1,5 @@
-const { test } = require("node:test")
-const assert = require("node:assert/strict")
+const { test } = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const { sourceRequire, load } = require("./lib/earth-source.cts")
 const THREE = sourceRequire("three")
 const { createCoverage, selectPages, selectBase } = load("imagery-coverage")
@@ -77,13 +77,13 @@ test("base imagery fits the shared page limit and covers every visible mesh", ()
     tiles.map(t => [t, { samples: t === close ? 100 : 1, demand: 15 }]),
   )
   for (const limit of [1, 4, 16, 38]) {
-    const { levels, spare } = selectBase(tiles, coverage, limit)
+    const { levels, spare }: { levels: Map<(typeof tiles)[number], number>; spare: number } = selectBase(tiles, coverage, limit)
     const pages = new Set()
     for (const t of tiles) {
       const level = levels.get(t),
-        tk = t.tileKey,
-        scale = 2 ** (tk.level - level)
-      assert.ok(Number.isInteger(level) && level >= 0 && level <= tk.level)
+        tk = t.tileKey
+      assert.ok(level !== undefined && Number.isInteger(level) && level >= 0 && level <= tk.level)
+      const scale = 2 ** (tk.level - level)
       pages.add(
         [level, Math.floor(tk.column / scale), Math.floor(tk.row / scale)].join(
           "/",
@@ -306,7 +306,7 @@ test("small compressed pages bypass bitmap uniform detection", () => {
 })
 
 test("uniform texture reduction preserves even single-pixel features", () => {
-  const { uniformColor } = load("uniform-color")
+  const { uniformColor } = (load("uniform-color") as typeof import("../@xyzmaps/harp-earth/src/uniform-color.ts"))
   const solid = new Uint8Array([8, 19, 36, 255, 8, 19, 36, 255])
   assert.deepEqual(uniformColor(solid), [8, 19, 36, 255])
   solid[5]++
@@ -478,7 +478,7 @@ test("date-line seam samples the shared edge of the adjacent Mercator world", ()
 })
 
 test("ocean spectra are deterministic, signed and independent", () => {
-  const { makeSlopes, SIZE } = load("ocean-spectrum")
+  const { makeSlopes, SIZE } = (load("ocean-spectrum") as typeof import("../@xyzmaps/harp-earth/src/ocean-spectrum.ts"))
   function generate() {
     const spectrum = makeSlopes()
     let step
@@ -565,7 +565,7 @@ test("an unverified coast limits wave reflections well before its edge", () => {
 })
 
 test("provider deadlines support seconds, HTTP dates and Mapbox epoch resets", () => {
-  const { retryDelay } = load("imagery-backoff"),
+  const { retryDelay } = (load("imagery-backoff") as typeof import("../@xyzmaps/harp-earth/src/imagery-backoff.ts")),
     wall = Date.UTC(2026, 10, 19, 0)
   const retry = (v: string) => new Headers({ "retry-after": v })
   assert.equal(retryDelay(retry("3"), 429, wall), 3000)
@@ -589,7 +589,7 @@ test("provider deadlines support seconds, HTTP dates and Mapbox epoch resets", (
 })
 
 test("one recovery probe resumes its own raster provider", () => {
-  const { createBackoff } = load("imagery-backoff")
+  const { createBackoff } = (load("imagery-backoff") as typeof import("../@xyzmaps/harp-earth/src/imagery-backoff.ts"))
   let time = 0
   const backoff = createBackoff(
     () => {},
@@ -623,7 +623,7 @@ test("one recovery probe resumes its own raster provider", () => {
 })
 
 test("authentication and sustained outages pause the affected source", () => {
-  const { createBackoff } = load("imagery-backoff")
+  const { createBackoff } = (load("imagery-backoff") as typeof import("../@xyzmaps/harp-earth/src/imagery-backoff.ts"))
   const backoff = createBackoff(
     () => {},
     () => 100,
@@ -632,12 +632,12 @@ test("authentication and sustained outages pause the affected source", () => {
     assert.equal(backoff.failed({ key: "c:a" }, { status: 500 }), false)
     assert.equal(backoff.failed({ key: "c:b" }, { status: 502 }), false)
     assert.equal(backoff.failed({ key: "c:c" }, { status: 504 }), true)
-    assert.equal(backoff.state("c:x").reason, "unavailable")
+    assert.equal(backoff.state("c:x")?.reason, "unavailable")
     assert.equal(backoff.canStart("a"), true)
     assert.equal(backoff.failed({ key: "a" }, { status: 401 }), true)
-    assert.equal(backoff.state("b").reason, "authentication")
+    assert.equal(backoff.state("b")?.reason, "authentication")
     backoff.failed({ key: "x" }, { status: 503, retryMs: 8000 })
-    assert.equal(backoff.state("b").reason, "authentication")
+    assert.equal(backoff.state("b")?.reason, "authentication")
   } finally {
     backoff.dispose()
   }
@@ -1000,8 +1000,8 @@ test("local page encoding bounds canceling jobs and releases every caller on fai
 
 test("both checked-in page encoders preserve mip lengths, north-up snapshots and source detail", async () => {
   const { example } = require("./lib/earth-source.cts")
-  const fs = require("node:fs/promises"),
-    path = require("node:path")
+  const fs = (require("node:fs/promises") as typeof import("node:fs/promises")),
+    path = (require("node:path") as typeof import("node:path"))
   const { makeTexture } = load("compressed-pages"),
     { decodeETC2, decodeBC7 } = load("page-snapshot")
   const size = 256,

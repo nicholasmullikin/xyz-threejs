@@ -1,8 +1,8 @@
 // Capture a repeatable on/off comparison and a harbor pan across source tiles.
-const { chromium } = require("playwright")
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
 const {
   installProbe,
   browserErrors,

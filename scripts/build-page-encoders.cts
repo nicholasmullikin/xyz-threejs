@@ -1,9 +1,9 @@
 // Rebuild the checked-in, freestanding WebAssembly cache encoders. Requires
 // clang with the wasm32 target and wasm-ld (also shipped by Rust toolchains).
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
-const { execFileSync, spawnSync } = require("node:child_process");
+const fs: typeof import("node:fs") = require("node:fs");
+const os: typeof import("node:os") = require("node:os");
+const path: typeof import("node:path") = require("node:path");
+const { execFileSync, spawnSync }: typeof import("node:child_process") = require("node:child_process");
 
 function linker() {
     if (process.env.WASM_LD) return process.env.WASM_LD;

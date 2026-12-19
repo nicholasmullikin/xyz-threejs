@@ -1,9 +1,9 @@
 // Opt-in, local only. Capture the two ordinary browser UIs with the same input schedule.
-const assert = require("node:assert/strict")
-const fs = require("node:fs")
-const path = require("node:path")
-const { setTimeout: wait } = require("node:timers/promises")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs") = require("node:fs")
+const path: typeof import("node:path") = require("node:path")
+const { setTimeout: wait }: typeof import("node:timers/promises") = require("node:timers/promises")
+const { chromium }: typeof import("playwright") = require("playwright")
 const { earthDemoUrl } = require("../@xyzmaps/harp-examples/src/earth/embed.cts")
 const {
   browserErrors,
@@ -55,7 +55,7 @@ async function earth(page: import("playwright").Page, [latitude, longitude, alti
   }, solarDate)
   await installProbe(page)
   // Maps rounds to a nearby zoom when loading a link. Read the settled span.
-  const ref = JSON.parse(fs.readFileSync(path.join(folder, scene, "google/capture.json")))
+  const ref = JSON.parse(fs.readFileSync(path.join(folder, scene, "google/capture.json"), "utf8"))
   const [lat, lon, meters] = ref.poses[0][1].split(",")
   assert.ok(+lat === latitude && +lon === longitude && meters.endsWith("m"))
   const distance = parseFloat(meters) / (2 * Math.tan((17.5 * Math.PI) / 180))

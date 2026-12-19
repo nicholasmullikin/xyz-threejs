@@ -1,3 +1,4 @@
+import type { RoadRequest, RoadResponse, RoadResult } from "./road-worker";
 import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
 import type { Sky, Environment } from "./render-types";
 import * as workerUrlModule from "./worker-url.ts";
@@ -19,7 +20,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
     const supported = map.renderer.capabilities.maxTextures >= 9 && typeof Worker !== "undefined";
     const detail = prototypeHeight && regionalLightMeshModule.default.regionalLightMesh(THREE,map,environment,prototypeHeight);
     const view=detail && nightViewModule.default.nightView(THREE,map);
-    const cache = new Map(), pendingWorker = new Map(), boundMaterials = new Map(), stats = { bridgeLights:0, buildingLights:0, roadLights:0, regionalTilesReady:0, lightView: undefined as Record<string, number> | undefined, prototype: !!detail, enabled:false, active:false, supported, requests:0, uploads:0, failures:0, features:0, cache:0 };
+    const cache = new Map<string, RoadResult>(), pendingWorker = new Map<number, { resolve: (value: RoadResult) => void; reject: (reason: unknown) => void }>(), boundMaterials = new Map<import("three").ShaderMaterial, { listener: () => void; key: import("@xyzmaps/harp-geoutils").TileKey; roadSlots?: number }>(), stats = { bridgeLights:0, buildingLights:0, roadLights:0, regionalTilesReady:0, lightView: undefined as Record<string, number> | undefined, prototype: !!detail, enabled:false, active:false, supported, requests:0, uploads:0, failures:0, features:0, cache:0 };
     let disposed=false, worker: Worker | undefined, controller: AbortController | undefined, metadata: string, metadataPromise: Promise<string> | undefined, generation=0, atlas: {texture: import("three").DataTexture; z: number; x: number; y: number; cols: number; rows: number; fine: boolean} | undefined, desired: string | undefined, serial=0, timer: ReturnType<typeof setTimeout> | 0=0, retryAfter=0;
     const roadFade = { value: 0 };
     const roadScale = { value: new THREE.Vector4(1,1,0,0) };
@@ -58,11 +59,11 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
     function getWorker() {
         if (worker) return worker;
         worker=new Worker(new URL(workerUrlModule.earthWorkerUrl("earth-road-worker"),document.baseURI));
-        worker.onmessage=event=>{
+        worker.onmessage=(event: MessageEvent<RoadResponse>)=>{
             const result=event.data, item=pendingWorker.get(result.id);
             if (!item) return;
             pendingWorker.delete(result.id);
-            if (result.error) item.reject(new Error(result.error)); else item.resolve(result);
+            if (result.error !== undefined) item.reject(new Error(result.error)); else item.resolve(result);
         };
         worker.onerror=()=>{
             for (const item of pendingWorker.values()) item.reject(new Error("Road worker failed"));
@@ -76,9 +77,10 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         if (!metadataPromise) metadataPromise=(async()=>{
             const response=await fetch(META_URL,{signal});
             if (!response.ok) throw new Error(`Road metadata HTTP ${response.status}`);
-            const data=await response.json();
-            if (!Array.isArray(data.tiles) || typeof data.tiles[0] !== "string") throw new Error("Invalid road metadata");
-            return (metadata=data.tiles[0]);
+            const data: unknown=await response.json();
+            const tile: unknown=data && typeof data === "object" && "tiles" in data && Array.isArray(data.tiles) ? data.tiles[0] : undefined;
+            if (typeof tile !== "string" || !["{z}", "{x}", "{y}"].every(part=>tile.includes(part))) throw new Error("Invalid road metadata");
+            return (metadata=tile);
         })();
         const promise=metadataPromise;
         try { return await promise; }
@@ -100,14 +102,14 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         }
         const buffer=await response.arrayBuffer();
         if (signal.aborted) throw new Error("Road request cancelled");
-        const id=++serial, result=await new Promise((resolve,reject)=>{
+        const id=++serial, result=await new Promise<RoadResult>((resolve,reject)=>{
             pendingWorker.set(id,{resolve,reject});
-            try { getWorker().postMessage({id,buffer,tile:withPoints ? {z,x,y} : undefined},[buffer]); }
+            try { getWorker().postMessage({id,buffer,tile:withPoints ? {z,x,y} : undefined} satisfies RoadRequest,[buffer]); }
             catch (error) { pendingWorker.delete(id); reject(error); }
         });
         if (signal.aborted) throw new Error("Road request cancelled");
         cache.set(key,result);
-        while(cache.size>(detail?56:CACHE_LIMIT)) cache.delete(cache.keys().next().value);
+        while(cache.size>(detail?56:CACHE_LIMIT)) cache.delete(cache.keys().next().value!);
         stats.cache=cache.size;
         return result;
     }
@@ -123,7 +125,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
             for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++)
                 jobs.push({z:13,x:near!.x+dx,y:near!.y+dy,near:true});
         }
-        const result=new Array(jobs.length); let next=0, failed=false;
+        const result=new Array<RoadResult>(jobs.length); let next=0, failed=false;
         const order=jobs.map((_,i)=>i);
         if(detail){
             // Show the target tile first. Keep the atlas in geographic order.
@@ -143,7 +145,8 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
                     try { result[i]=await tile(p.z??z,p.x,p.y,signal,withPoints); }
                     catch(error) { if(!detail)throw error; failed=true; continue; }
                     if(detail && !signal.aborted && revision===generation){
-                        detail.accept(p,result[i],z);
+                        const {points, appearance} = result[i];
+                        if (points && appearance) detail.accept(p,{points, appearance},z);
                         stats.regionalTilesReady++;
                         map.update();
                     }
@@ -306,7 +309,8 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         const dx=((raw+n/2)%n+n)%n-n/2;
         Object.assign(material.uniforms,shared);
         material.uniforms.roadAtlas.value=atlas.texture;
-        material.uniforms.roadUv.value.set(scale/atlas.cols,-scale/atlas.rows,dx/atlas.cols,((key.row+1)*scale-atlas.y)/atlas.rows);
+        const uv: import("three").Vector4 = material.uniforms.roadUv.value;
+        uv.set(scale/atlas.cols,-scale/atlas.rows,dx/atlas.cols,((key.row+1)*scale-atlas.y)/atlas.rows);
     }
     function visibility() {
         if (document.hidden) stop();

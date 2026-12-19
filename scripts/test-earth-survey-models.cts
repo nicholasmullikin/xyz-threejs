@@ -1,8 +1,8 @@
-const test = require("node:test")
-const assert = require("node:assert/strict")
+const test = (require("node:test") as typeof import("node:test"))
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const THREE = require("three")
 const { load } = require("./lib/earth-source.cts")
-const { surveyTransform, sourceAt } = load("survey-region")
+const { surveyTransform, sourceAt } = (load("survey-region") as typeof import("../@xyzmaps/harp-earth/src/survey-region.ts"))
 const { surveyBudget, surveyErrorTarget } = load("survey-budget")
 const { attachRoofTags, splitRoofTags } = load("roof-tags")
 const { buildRoof, names } = load("roof-shapes")
@@ -177,7 +177,7 @@ test("surveys are selected inside the originating country or a published Japanes
     [49.935, 6.203, "luxembourg"],
     [35.68, 139.767, "plateau"],
     [52.01, 4.36, "3dbag"],
-  ])
+  ] as const)
     assert.equal(sourceAt(lat, lon)?.id, id)
   for (const [lat, lon] of [
     [45.9, 6.13],
@@ -189,7 +189,7 @@ test("surveys are selected inside the originating country or a published Japanes
 })
 
 test("static legacy GLBs retain their binary bytes, node transform and RTC origin", () => {
-  const { upgradePhotoGlb } = load("survey-legacy")
+  const { upgradePhotoGlb } = (load("survey-legacy") as typeof import("../@xyzmaps/harp-earth/src/survey-legacy.ts"))
   const rtc = { center: [125, 480, 130] },
     translate = [2, 4, 5]
   const old = {

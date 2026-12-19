@@ -1,7 +1,7 @@
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const sharp = require("sharp")
-const { firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const sharp: typeof import("sharp") = require("sharp")
+const { firefox }: typeof import("playwright") = require("playwright")
 const reference = process.env.EARTH_REFERENCE_URL || "http://127.0.0.1:8011"
 const candidate = process.env.EARTH_BACKGROUND_URL || "http://127.0.0.1:8012"
 async function main() {
@@ -44,7 +44,7 @@ async function main() {
         [80, 179, 8000000],
       ]) {
         await page.evaluate(
-          async (pose: [number, number, number]) => {
+          async (pose: number[]) => {
             const p = window.probe
             p.map.lookAt({
               target: { latitude: pose[0], longitude: pose[1] },

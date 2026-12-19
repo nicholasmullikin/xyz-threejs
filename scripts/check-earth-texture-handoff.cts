@@ -1,7 +1,7 @@
 // Hold fine elevation until detailed satellite pages cover the coarse mesh.
 // The first refined draw must still sample those pages at the same positions.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   browserErrors,
   installProbe,

@@ -46,7 +46,7 @@ export class TerrainPack {
                 : new URL(`regions/${code % 256}/${Math.floor(code / 256)}.json`, this.url);
         void (async () => {
             try {
-                const data = await withDeadline(controller.signal, 15000, async (signal: AbortSignal) => {
+                const data: unknown = await withDeadline(controller.signal, 15000, async (signal: AbortSignal) => {
                     const response = await fetch(url, {
                         signal,
                         credentials: "omit",
@@ -57,22 +57,22 @@ export class TerrainPack {
                 });
                 if (this.disposed) return;
                 if (code === -1) {
-                    if (data.format !== "harp-3dep-v1" || !Array.isArray(data.regions))
+                    if (!data || typeof data !== "object" || !("format" in data) || data.format !== "harp-3dep-v1" ||
+                        !("regions" in data) || !Array.isArray(data.regions))
                         throw Error("Invalid terrain pack manifest");
+                    const regions = [];
                     for (const key of data.regions) {
                         const parts =
                             typeof key === "string" && key.match(/^(\d{1,3})\/(\d{1,3})$/);
                         if (!parts || +parts[1] > 255 || +parts[2] > 255)
                             throw Error("Invalid terrain pack region");
+                        regions.push(+parts[2] * 256 + +parts[1]);
                     }
-                    const edge = data.edgeDistancePixels ?? 0;
-                    if (!Number.isFinite(edge) || edge < 0 || edge > 1024)
+                    const edge = "edgeDistancePixels" in data ? data.edgeDistancePixels ?? 0 : 0;
+                    if (typeof edge !== "number" || !Number.isFinite(edge) || edge < 0 || edge > 1024)
                         throw Error("Invalid terrain coverage distance");
                     this.edgeDistancePixels = edge;
-                    for (const key of data.regions) {
-                        const [x, y] = key.split("/").map(Number);
-                        this.regions.add(y * 256 + x);
-                    }
+                    for (const region of regions) this.regions.add(region);
                     this.stats.indexedRegions = this.regions.size;
                 } else {
                     if (!Array.isArray(data) || data.length > 16384)

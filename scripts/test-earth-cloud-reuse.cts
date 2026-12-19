@@ -1,8 +1,8 @@
-const { test } = require("node:test"), assert = require("node:assert/strict")
-const { load, sourceRequire } = require("./lib/earth-source.cts")
+const { test } = (require("node:test") as typeof import("node:test")), assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { load, sourceRequire } = require("./lib/earth-source.cts") as import("./lib/earth-source.cts").EarthSource
 test("stationary cloud reuse expires and invalidates for view, light and data changes", () => {
-  const THREE=sourceRequire("three"), { createCloudReuse }=load("cloud-reuse"), reuse=createCloudReuse(120)
-  const state={camera:new THREE.Vector3(1,2,3),rotation:new THREE.Matrix3(),projection:new THREE.Matrix4(),sun:new THREE.Vector3(0,1,0),time:12,preset:10,coverage:new THREE.Texture(),noise:new THREE.Texture(),width:512,height:256,steps:40}
+  const THREE=sourceRequire("three") as typeof import("three"), { createCloudReuse }=load<typeof import("../@xyzmaps/harp-earth/src/cloud-reuse.ts")>("cloud-reuse"), reuse=createCloudReuse(120)
+  const state={camera:new THREE.Vector3(1,2,3),rotation:new THREE.Matrix3(),projection:new THREE.Matrix4(),sun:new THREE.Vector3(0,1,0),time:12,preset:10,lightStep:0,coverage:new THREE.Texture(),noise:new THREE.Texture(),width:512,height:256,steps:40}
   assert.equal(reuse.canReuse(state,100),false);reuse.record(state,100)
   assert.equal(reuse.canReuse({...state,time:12.05},150),true)
   assert.equal(reuse.canReuse({...state,time:12.12},220),false)
@@ -18,7 +18,7 @@ test("stationary cloud reuse expires and invalidates for view, light and data ch
 })
 
 test("night atlas fades refresh stationary clouds without discarding every frame", () => {
-  const {lightStep}=load("cloud-lighting")
+  const {lightStep}=load<typeof import("../@xyzmaps/harp-earth/src/cloud-lighting.ts")>("cloud-lighting")
   const u={lightsEnabled:{value:1}, nightDetailMap:{value:{} as object | null}, nightDetailFade:{value:0}, nightOverlap:{value:{z:0}}}
   const steps=new Set()
   for(let i=0;i<=350;i++){

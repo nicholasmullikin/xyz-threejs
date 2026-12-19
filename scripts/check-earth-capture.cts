@@ -1,9 +1,9 @@
 // Replay an exported diagnostics capture at its recorded camera poses and native
 // resolution. Use the same projected outline metric as the on-screen inspector.
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { example, terrainRequire } = require("./lib/earth-source.cts")
 const {
   installProbe,
@@ -60,7 +60,7 @@ async function main() {
       "diagnostic-surface",
     ]) {
       const file = name === "diagnostic-surface" ? path.join(example, name + ".ts") : terrainRequire.resolve("./" + name + ".ts")
-      const ts = require("typescript")
+      const ts: typeof import("typescript") = require("typescript")
       const js = ts.transpileModule(await fs.readFile(file, "utf8"), {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
       }).outputText

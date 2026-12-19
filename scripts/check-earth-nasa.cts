@@ -1,16 +1,16 @@
 // Exercise the shipped viewer. The references stay local so a new day or a
 // network failure can't silently change the photographs being compared.
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   browserErrors,
   previewURL,
   reportFailure,
 } = require("./lib/earth-browser.cts")
-const sharp = require("sharp")
+const sharp: typeof import("sharp") = require("sharp")
 const { solarUtc } = require("./lib/earth-source.cts").load("ephemeris")
 const { align, compare } = require("./lib/earth-photo-diff.cts")
 const output = path.resolve(process.argv[2] || "/tmp/earth-nasa")
@@ -175,7 +175,7 @@ async function main() {
     for (const view of views) {
       Object.assign(view, {date: view.id.slice(0, 8).replace(/(....)(..)(..)/, "$1-$2-$3")})
       const frame = await capture(browser, view)
-      const raw = { width: 1080, height: 1080, channels: 3 }
+      const raw = { width: 1080, height: 1080, channels: 3 } as const
       const photo = await sharp(
         path.join(__dirname, "fixtures/epic/epic_1b_" + view.id + ".jpg"),
       )

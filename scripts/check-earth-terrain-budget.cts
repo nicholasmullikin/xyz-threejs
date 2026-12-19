@@ -1,6 +1,6 @@
 // Regress the desktop, low-angle views where the old selector discarded distant tiles.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   mapboxToken,
@@ -143,7 +143,7 @@ async function main() {
     for (const [site, latitude, longitude, altitude, heading] of [
       ["coast", 34.402, -119.841, 8, 320],
       ["inland", 27.9, 86.8, 4800, 0],
-    ]) {
+    ] as const) {
       for (const tilt of [80, 82, 84]) {
         await page.evaluate(
           (v: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {

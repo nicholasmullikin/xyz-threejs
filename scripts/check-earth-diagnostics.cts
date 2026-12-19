@@ -1,6 +1,6 @@
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   installProbe,

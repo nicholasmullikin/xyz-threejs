@@ -7,7 +7,7 @@ import { createCloudReuse } from "./cloud-reuse.ts";
 import { densityGLSL, renderBudget, presets, quality, defaultQuality } from "./cloud-model.ts";
 const vertexShader =
     "varying vec2 ndc;void main(){ndc=position.xy;gl_Position=vec4(position.xy,1.,1.);}";
-function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, uniforms: Record<string, import("three").IUniform>, environmentGLSL: string) {
+function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, uniforms: import("./environment").EnvironmentUniforms, environmentGLSL: string) {
     const renderer = map.renderer;
     const orbitalMix = { value: 0 };
     const hasDepth =
@@ -25,6 +25,7 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         draws: 0,
         reused: 0
     };
+    const cloudBounds = new THREE.Vector2(0.35, 14);
     const material = new THREE.ShaderMaterial({
         uniforms: {
             ...sky.uniforms,
@@ -34,7 +35,7 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             cloudStepRefinement: { value: 0 },
             cloudLayerLighting: { value: false },
             cloudPixelAngle: { value: 0 },
-            cloudBounds: { value: new THREE.Vector2(0.35, 14) },
+            cloudBounds: { value: cloudBounds },
             cloudCameraAltitude: { value: 0 }
         },
         transparent: !hasDepth,
@@ -470,7 +471,7 @@ void main(){
             const p = presets.find(p => p.id === (id === -1 ? 0 : Number(id)));
             if (!p) return;
             uniforms.cloudPreset.value = Number(id);
-            material.uniforms.cloudBounds.value.set(p.base, p.top);
+            cloudBounds.set(p.base, p.top);
             reconstruction?.reset();
             reuse.invalidate();
             status.historyFrames = 0;

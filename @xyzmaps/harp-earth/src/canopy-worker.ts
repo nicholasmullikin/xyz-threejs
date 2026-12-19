@@ -1,8 +1,11 @@
-const Lerc = require("lerc");
+import * as Lerc from "lerc";
 import { bounds, sourceTiles, patchInstances, latitudeAt } from "./canopy-grid.ts";
 const source =
     "https://tiledimageservices.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/10m_Tree_Canopy_Height/ImageServer/tile/13/";
-const cache = new Map();
+export interface CanopyRequest { id: number; tile: import("./math").PageAddress; limit: number }
+export type CanopyResponse = { id: number; values: Float32Array; error?: never } | { id: number; error: true; values?: never };
+type Raster = Awaited<ReturnType<typeof fetchRaster>>;
+const cache = new Map<string, Promise<Raster>>();
 let biome;
 async function loadBiome() {
     const response = await fetch("resources/earth/forest-type.png");
@@ -11,7 +14,7 @@ async function loadBiome() {
     try {
         const canvas = new OffscreenCanvas(image.width, image.height),
             ctx = canvas.getContext("2d", { willReadFrequently: true });
-            if (!ctx) throw new Error("Canvas unavailable");
+        if (!ctx) throw new Error("Canvas unavailable");
         ctx.drawImage(image, 0, 0);
         return {
             w: image.width,
@@ -31,6 +34,7 @@ async function fetchRaster(x: number, y: number) {
         if (!response.ok) throw Error("Canopy service unavailable");
         const buffer = await response.arrayBuffer();
         if (buffer.byteLength > 400000) throw Error("Unexpected canopy grid size");
+        await Lerc.load({ locateFile: () => new URL("lerc/lerc-wasm.wasm", import.meta.url).href });
         const r = Lerc.decode(buffer);
         if (
             r.width !== 256 ||
@@ -39,7 +43,7 @@ async function fetchRaster(x: number, y: number) {
             !(r.pixels[0] instanceof Uint8Array)
         )
             throw Error("Unexpected canopy grid");
-        return { heights: r.pixels[0], mask: r.mask };
+        return { heights: r.pixels[0], mask: r.mask ?? undefined };
     } finally {
         clearTimeout(timer);
     }
@@ -54,15 +58,15 @@ function raster(x: number, y: number) {
             throw e;
         });
     cache.set(key, result);
-    if (cache.size > 12) cache.delete(cache.keys().next().value);
+    if (cache.size > 12) cache.delete(cache.keys().next().value!);
     return result;
 }
-self.onmessage = async ({ data }) => {
+self.onmessage = async ({ data }: MessageEvent<CanopyRequest>) => {
     const { tile, limit, id } = data;
     try {
         const box = bounds(tile),
             sources = sourceTiles(box),
-            grids = new Map();
+            grids = new Map<string, Raster>();
         const classification = await (biome ??= loadBiome().catch(() => undefined));
         const n = 2 ** tile.z;
         const t = classification,
@@ -80,8 +84,8 @@ self.onmessage = async ({ data }) => {
             })
         );
         const values = patchInstances(tile, box, grids, limit, fraction);
-        postMessage({ id, values }, [values.buffer]);
+        postMessage({ id, values } satisfies CanopyResponse, [values.buffer]);
     } catch {
-        postMessage({ id, error: true });
+        postMessage({ id, error: true } satisfies CanopyResponse);
     }
 };

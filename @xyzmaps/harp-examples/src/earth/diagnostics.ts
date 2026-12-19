@@ -17,7 +17,7 @@ import {
     side
 } from "./diagnostic-surface.ts";
 import { diagnosticRender } from "./diagnostic-render.ts";
-const { imageLevel } = require("@xyzmaps/harp-earth");
+import { imageLevel } from "@xyzmaps/harp-earth";
 
 type DiagnosticsOptions = NonNullable<EarthTerrainDataSource["diagnostic"]> & {
     hold: boolean; holdImagery: boolean; traceFrame?: number; counts?: Record<string, number>;
@@ -365,7 +365,7 @@ function setupDiagnostics(THREE: typeof import("@xyzmaps/harp-earth/three"), map
         if (pin) map.forEachCachedTile((t) => cached.push(t), source);
         const residents = indexTiles(cached, true);
         const state = owner && earth.diagnosticImagery.state(coordinates(owner));
-        const img = [];
+        const img: [Parameters<typeof imageLevel>[0], number, "base" | "detail"][] = [];
         if (state) {
             if (state.mix < 1) img.push([state.from.entry, 1 - state.mix, "base"]);
             if (state.mix > 0) img.push([state.to.entry, state.mix, "base"]);

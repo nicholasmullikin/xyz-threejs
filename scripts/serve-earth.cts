@@ -1,5 +1,5 @@
 // Match the published example URL without serving anything outside the build.
-const express = require("express")
+const express: typeof import("express") = require("express")
 const app = express()
 app.use("/harp", express.static(require("node:path").resolve(__dirname, "../dist/earth")))
 const port = Number(process.env.PORT || 8011)

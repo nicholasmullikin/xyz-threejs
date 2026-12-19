@@ -1,7 +1,7 @@
 // Exercise the display shader with a known change of photographic tint.
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
-const sharp = require("sharp")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
+const sharp: typeof import("sharp") = require("sharp")
 const {
   previewURL,
   installProbe,

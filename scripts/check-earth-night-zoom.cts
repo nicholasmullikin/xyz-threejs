@@ -1,9 +1,9 @@
 // Repeatable continuous harbor-to-orbit pullback. Save every frame so tile
 // arrivals and layer fades can be inspected between named camera stops.
-const { chromium } = require("playwright")
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
 const {
   installProbe,
   mapboxToken,
@@ -90,7 +90,7 @@ async function main() {
       })
     }
     await fs.writeFile(path.join(out, "frames.json"), JSON.stringify(rows))
-    assert.ok(rows[0].vectors && !rows.at(-1).vectors)
+    assert.ok(rows[0].vectors && !rows.at(-1)!.vectors)
     assert.ok(rows.some(r => r.pilot > 0.9))
     assert.deepEqual(errors, [])
     console.log(rows.length, "frames", rows[0], rows.at(-1))

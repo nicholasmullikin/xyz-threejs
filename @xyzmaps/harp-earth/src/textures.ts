@@ -1,3 +1,4 @@
+import type { SurfaceRequest, SurfaceResponse } from "./surface-worker";
 import type { CompressedTexture, Texture } from "three";
 import { earthWorkerUrl } from "./worker-url.ts";
 import { drawCompressed } from "./page-snapshot.ts";
@@ -44,20 +45,20 @@ function drawRaster(
 async function stageSurface(blob: Blob, signal: AbortSignal) {
     if (typeof OffscreenCanvas === "undefined" || typeof Worker === "undefined") return;
     let worker: Worker | undefined, timeout: ReturnType<typeof setTimeout> | undefined;
-    let fallback: ((event?: Event) => void) | undefined, image: ImageBitmap | undefined;
+    let fallback: ((event?: Event) => void) | undefined, image: ImageBitmap | null | undefined;
     try {
         const surface = new Worker(earthWorkerUrl("earth-surface"));
         worker = surface;
-        image = await new Promise<ImageBitmap | undefined>(resolve => {
+        image = await new Promise<ImageBitmap | null | undefined>(resolve => {
             fallback = event => {
                 event?.preventDefault();
                 resolve(undefined);
             };
             signal.addEventListener("abort", fallback, { once: true });
             surface.onerror = surface.onmessageerror = fallback;
-            surface.onmessage = event => resolve(event.data);
+            surface.onmessage = (event: MessageEvent<SurfaceResponse>) => resolve(event.data);
             timeout = setTimeout(() => fallback?.(), 2500);
-            surface.postMessage(blob);
+            surface.postMessage(blob satisfies SurfaceRequest);
         });
         if (!image || signal.aborted) return;
         // Chromium can invalidate the worker's GPU mailbox on termination.

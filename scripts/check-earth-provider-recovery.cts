@@ -1,8 +1,8 @@
 // Synthetic provider responses exercise the real local renderer without
 // credentials or remote imagery. EARTH_TEST_STALLED=1 adds the real-time
 // zero-byte and decode watchdog cases (at least 15s each).
-const assert = require("node:assert/strict")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   installProbe,

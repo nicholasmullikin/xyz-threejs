@@ -636,7 +636,7 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
             if (child.disposed || child.tileKey.level < 9) continue;
             const id = child.tileKey.parent().mortonCode();
             let group = families.get(id);
-            if (!group) families.set(id, group = new Map());
+            if (!group) families.set(id, group = new Map<number, Tile>());
             group.set(child.tileKey.mortonCode(), child);
         }
         const next = new Map<Tile, { parent: Tile; start: number }>();

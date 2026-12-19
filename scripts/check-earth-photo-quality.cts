@@ -4,10 +4,10 @@
 import { WithImplicitCoercion } from "buffer"
 
 // Usage: EARTH_PREVIEW_URL=... node scripts/check-earth-photo-quality.cts [output-directory]
-const assert = require("node:assert/strict")
-const fs = require("node:fs/promises")
-const path = require("node:path")
-const { chromium } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const path: typeof import("node:path") = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright")
 const {
   installProbe,
   configurePhotoTest,
@@ -16,7 +16,7 @@ const {
   previewURL,
   reportFailure,
 } = require("./lib/earth-browser.cts")
-const sharp = require("sharp")
+const sharp: typeof import("sharp") = require("sharp")
 const landscapePoses = [
   {
     name: "rainier",

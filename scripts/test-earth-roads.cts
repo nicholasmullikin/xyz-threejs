@@ -1,4 +1,4 @@
-const { test } = require("node:test"), assert = require("node:assert/strict"), path = require("node:path"), { pathToFileURL } = require("node:url")
+const { test } = (require("node:test") as typeof import("node:test")), assert: typeof import("node:assert/strict") = require("node:assert/strict"), path = (require("node:path") as typeof import("node:path")), { pathToFileURL } = (require("node:url") as typeof import("node:url"))
 const { source, sourceRequire, load } = require("./lib/earth-source.cts")
 async function raster() { return import(pathToFileURL(path.join(source, "road-raster.ts")).href) }
 async function fixture() {
@@ -233,4 +233,42 @@ test("city roads keep the local mask aligned across the date line within the tex
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(uniforms.roadAtlas.value!.image.height,1536)
   assert.equal(uniforms.nearRoadScale.value.x,0)
+})
+
+test("roads reject incomplete TileJSON templates and retry metadata", async (t: import("node:test").TestContext) => {
+  const THREE = sourceRequire("three"), { createRoads } = load("roads")
+  const previous = { Worker: global.Worker, fetch: global.fetch, document: global.document }
+  let now = 100, metadata: unknown, metadataCalls = 0, tileCalls = 0
+  t.mock.method(performance, "now", () => now)
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  ;(global as Record<string, unknown>).document = { hidden: false, baseURI: "https://example.test/earth.html" }
+  ;(global as Record<string, unknown>).Worker = class {
+    declare onmessage: (e: unknown) => void
+    postMessage({ id }: {id: number}) { queueMicrotask(() => this.onmessage({ data: { id, mask: new Uint8Array(256*256), features: 1 } })) }
+    terminate() {}
+  }
+  ;(global as Record<string, unknown>).fetch = async (url: string) => {
+    if (url.endsWith("/planet")) { metadataCalls++; return Response.json(metadata) }
+    tileCalls++
+    return new Response(new ArrayBuffer(1))
+  }
+  const map = { target: { latitude: 0, longitude: 0 }, camera: {position: new THREE.Vector3(6380137,0,0)}, renderer: {capabilities: {maxTextures:16,maxTextureSize:2048}}, update(){} }
+  const roads = createRoads(THREE,map,{uniforms:{sunDirection:{value:new THREE.Vector3(-1,0,0)}}},{uniforms:{lightsEnabled:{value:1}}})
+  t.after(() => { roads.dispose(); for (const [k,v] of Object.entries(previous)) if (v === undefined) delete (global as Record<string, unknown>)[k]; else (global as Record<string, unknown>)[k] = v })
+  roads.setEnabled(true)
+  for (const tile of ["https://tiles.test/{z}/{x}", "https://tiles.test/{z}/{y}", "https://tiles.test/{x}/{y}", {}, ""]) {
+    metadata = { tiles: [tile] }
+    roads.update("a")
+    await new Promise(resolve => setImmediate(resolve))
+    now += 10001
+    t.mock.timers.tick(10000)
+    assert.equal(tileCalls, 0)
+    assert.equal(roads.stats.failures, metadataCalls)
+  }
+  metadata = { tiles: ["https://tiles.test/{z}/{x}/{y}"] }
+  roads.update("a")
+  for (let i = 0; i < 20 && !roads.stats.active; i++) await new Promise(resolve => setImmediate(resolve))
+  assert.equal(metadataCalls, 6)
+  assert.equal(tileCalls, 9)
+  assert.equal(roads.stats.active, true)
 })

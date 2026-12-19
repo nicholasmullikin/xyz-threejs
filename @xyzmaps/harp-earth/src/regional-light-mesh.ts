@@ -5,7 +5,7 @@ import type { Environment } from "./render-types";
 // One depth-tested point batch per vector tile. Keep shared tiles alive across
 // atlas moves, and let entering/leaving batches crossfade independently.
 function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, environment: Environment, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"]) {
-    const cells = new Map(),
+    const cells = new Map<string, ReturnType<typeof create>>(),
         world = new THREE.Vector3();
     function create(cell: import("./math").PageAddress, tile: LightData) {
         const n = 2 ** cell.z,
@@ -44,12 +44,13 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
         geometry.setAttribute("quadrant", new THREE.Float32BufferAttribute(quadrants, 1));
         geometry.setAttribute("tone", new THREE.Float32BufferAttribute(tones, 1));
         geometry.setAttribute("appearance", new THREE.Float32BufferAttribute(tile.appearance, 2));
+        const coverageFade = new THREE.Vector4();
         const mat = new THREE.ShaderMaterial({
             defines: cell.z < 13 ? { REGIONAL_COARSE: 1 } : {},
             uniforms: {
                 lights: environment.uniforms.nightMap,
                 buildingBlend: environment.uniforms.buildingLightBlend,
-                facadeCoverage: { value: new THREE.Vector4() },
+                facadeCoverage: { value: coverageFade },
                 fade: { value: 0 },
                 viewport: { value: new THREE.Vector4() },
                 nearOrigin: { value: nearOrigin },
@@ -165,7 +166,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
             }
             attribute.needsUpdate = true;
         }
-        return { mesh, wanted: true, refreshGround, cell };
+        return { mesh, wanted: true, refreshGround, cell, coverageFade };
     }
     function remove(key: string, c: ReturnType<typeof create>) {
         map.mapAnchors.remove(c.mesh);
@@ -182,7 +183,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
             n = 2 ** level;
         return [level, ((job.x % n) + n) % n, job.y].join("/");
     }
-    const coverage = new Map();
+    const coverage = new Map<number, number>();
     let last = 0,
         groundAt = 0;
     return {
@@ -200,7 +201,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
                 n = 2 ** level;
             if (!cells.has(key))
                 cells.set(key, create({ z: level, x: ((job.x % n) + n) % n, y: job.y }, result));
-            cells.get(key).wanted = true;
+            cells.get(key)!.wanted = true;
         },
         update(darkness: number, rendered?: ReadonlyMap<number, Tile>) {
             if (!cells.size) return;
@@ -226,12 +227,12 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
                 // A regional z13 cell overlaps four independently streaming facade tiles.
                 for (let i = 0; i < 4; i++) {
                     const key = (2 * c.cell.y + (i >> 1)) * 16384 + 2 * c.cell.x + (i & 1);
-                    const current = u.facadeCoverage.value.getComponent(i),
+                    const current = c.coverageFade.getComponent(i),
                         goal = c.cell.z === 13 ? coverage.get(key) || 0 : 0;
                     const next =
                         current +
                         Math.sign(goal - current) * Math.min(step, Math.abs(goal - current));
-                    u.facadeCoverage.value.setComponent(i, next);
+                    c.coverageFade.setComponent(i, next);
                     if (next !== goal) map.update();
                 }
 

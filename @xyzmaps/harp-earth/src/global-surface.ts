@@ -43,9 +43,9 @@ function createGlobalSurface(THREE: typeof import("../three"), loader: ReturnTyp
     const stageSurface = options.stageSurface && !custom && (globalThis.navigator?.deviceMemory ?? 0) >= 8 &&
         !globalThis.navigator.connection?.saveData;
     const streamed = !!token && !options.orbital && !options.baseUrl;
-    const loaded = new Map(),
-        pending = new Map(),
-        failed = new Set();
+    const loaded = new Map<number, import("three").Texture>(),
+        pending = new Map<number, { cancel?: () => void }>(),
+        failed = new Set<number>();
     let small: ReturnType<typeof createSurfacePreview> | undefined = createSurfacePreview(THREE),
         wanted: number,
         displayed = 0,
@@ -55,11 +55,11 @@ function createGlobalSurface(THREE: typeof import("../three"), loader: ReturnTyp
         retryTimer: string | number | NodeJS.Timeout | undefined,
         mayRelease = false,
         disposed = false;
-    const base = { texture: small, z: -1, x: 0, y: 0, key: "earth", last: 0, readyAt: 0 };
+    const base = { texture: small as import("three").Texture, z: -1, x: 0, y: 0, key: "earth", last: 0, readyAt: 0 };
     function display(size: number) {
         if (size === displayed) return;
         displayed = size;
-        base.texture = loaded.get(size);
+        base.texture = loaded.get(size)!;
         small?.dispose();
         small = undefined;
         changed();

@@ -1,6 +1,6 @@
 // A stationary fullscreen city must stop requesting evicted ancestor imagery.
-const { firefox } = require("playwright"),
-  assert = require("node:assert/strict")
+const { firefox }: typeof import("playwright") = require("playwright"),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const {
   previewURL,
   mapboxToken,

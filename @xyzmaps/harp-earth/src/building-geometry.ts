@@ -219,12 +219,12 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
                 const finish = Math.imul(feature.id || i + 1, 0x9e3779b1) >>> 30;
                 const wallTint = tag?.wallColor || taggedColor ||
                     (wallFamily === 2 ? glazing[finish] : masonry[finish]);
-                const metresPerUnit = tag && TAU * R / (2 ** z * extent * Math.cosh(Math.PI * (1 - 2 * (y + center[1]) / 2 ** z)));
                 // A clipped outline has lost the position of its ridge. Buffered
                 // outlines wholly inside the MVT remain suitable across tile edges.
                 const complete = tag && minX > -extent / 128 && minY > -extent / 128 &&
                     maxX < extent * (1 + 1 / 128) && maxY < extent * (1 + 1 / 128);
-                const shaped = complete && roofShapes.buildRoof(tag,rings,points,indices,top,bottom,metresPerUnit);
+                const shaped = complete && roofShapes.buildRoof(tag, rings, points, indices, top, bottom,
+                    TAU * R / (2 ** z * extent * Math.cosh(Math.PI * (1 - 2 * (y + center[1]) / 2 ** z))));
                 if (shaped) {
                     shapedRoofs++;
                     for (const face of shaped.faces) {
@@ -278,7 +278,7 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
                     for (let j = 0; j < ring.length; j++) {
                         const a = ring[j],
                             b = ring[(j + 1) % ring.length];
-                        const ha=shaped?a.z:top,hb=shaped?b.z:top;
+                        const ha = shaped && "z" in a ? a.z : top, hb = shaped && "z" in b ? b.z : top;
                         const qa = shaped ? world(a.x,a.y,z,x,y,extent,ha) : roof[ringOffset + j],
                             qb = shaped ? world(b.x,b.y,z,x,y,extent,hb) : roof[ringOffset + ((j + 1) % ring.length)],
                             pa = qa.map(v => v * ((R+bottom)/(R+ha))),

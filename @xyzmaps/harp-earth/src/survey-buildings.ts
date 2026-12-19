@@ -19,7 +19,10 @@ function surveyRoofStyle(THREE: typeof import("../three"), map: import("@xyzmaps
         sl = Math.sin(midLon);
     const up = new THREE.Vector3(c * cl, c * sl, s),
         center = up.clone().multiplyScalar(6378137);
-    const u: Record<string, import("three").IUniform> = {
+    const u: Record<`surveyMap${number}`, import("three").IUniform<import("three").Texture | null>> &
+        Record<`surveyWeight${number}`, import("three").IUniform<number>> &
+        Record<`surveyUv${number}`, import("three").IUniform<import("three").Vector4>> &
+        Record<string, import("three").IUniform<unknown>> & { surveyEye: import("three").IUniform<import("three").Vector3> } = {
         surveyEye: { value: new THREE.Vector3() },
         surveyEast: { value: new THREE.Vector3(-sl, cl, 0) },
         surveyNorth: { value: new THREE.Vector3(-s * cl, -s * sl, c) },
@@ -30,9 +33,9 @@ function surveyRoofStyle(THREE: typeof import("../three"), map: import("@xyzmaps
     const slots = photo ? 0 : Math.min(5, Math.max(1, map.renderer.capabilities.maxTextures - 6));
     const indices = Array.from({ length: slots }, (_, i) => i);
     for (const i of indices) {
-        u["surveyMap" + i] = { value: null };
-        u["surveyUv" + i] = { value: new THREE.Vector4() };
-        u["surveyWeight" + i] = { value: 0 };
+        u[`surveyMap${i}`] = { value: null };
+        u[`surveyUv${i}`] = { value: new THREE.Vector4() };
+        u[`surveyWeight${i}`] = { value: 0 };
     }
     function attach(shader: import("three").Shader) {
         Object.assign(shader.uniforms, u);
@@ -108,12 +111,12 @@ vec3 sampleRoof(vec3 base,sampler2D photo,vec4 tr,float weight,vec2 uv){
             local = surfacePages(tile);
         for (const i of indices) {
             const page = i === 0 ? coarse : i === 1 ? local.base : local.details[i - 2];
-            u["surveyMap" + i].value = page?.texture ?? null;
-            u["surveyWeight" + i].value = page
+            u[`surveyMap${i}`].value = page?.texture ?? null;
+            u[`surveyWeight${i}`].value = page
                 ? page.fade * Math.max(0, Math.min(1, (page.z - 11) / 3))
                 : 0;
             if (!page) continue;
-            const tr = u["surveyUv" + i].value.fromArray(page.uv);
+            const tr = u[`surveyUv${i}`].value.fromArray(page.uv);
             if (i === 0) {
                 tr.z += ((x % 4) / 4) * tr.x;
                 tr.w += ((3 - (y % 4)) / 4) * tr.y;
@@ -123,7 +126,7 @@ vec3 sampleRoof(vec3 base,sampler2D photo,vec4 tr,float weight,vec2 uv){
         }
     }
     function release() {
-        for (const i of indices) u["surveyMap" + i].value = null;
+        for (const i of indices) u[`surveyMap${i}`].value = null;
     }
     return { attach, bind, release };
 }

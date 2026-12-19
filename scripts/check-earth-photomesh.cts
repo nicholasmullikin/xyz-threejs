@@ -1,7 +1,7 @@
 // Read the same stencil bit that suppresses native terrain and footprints.
 // A loaded tile can be entirely transparent; only drawn survey pixels count.
-const assert = require("node:assert/strict")
-const { chromium, firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const {
   previewURL,
   mapboxToken,
@@ -144,6 +144,7 @@ async function check(engine: string) {
         initial = await page.evaluate(measureCoverage, { checkElevation: true })
         if (initial.coverage >= 0.8 && initial.elevationSamples > 0) break
       }
+      assert.ok(initial)
       const start = initial.coverage
       assert.ok(
         start >= 0.8,
@@ -154,7 +155,7 @@ async function check(engine: string) {
           initial.elevationMismatches / initial.elevationSamples < 0.05,
         name + " displayed elevation disagrees with the survey stencil",
       )
-      await page.evaluate((p: number[]) => {
+      await page.evaluate((p: readonly number[]) => {
         const m = window.probe.map
         m.lookAt({
           target: { latitude: p[0], longitude: p[1], altitude: p[2] },
@@ -167,7 +168,7 @@ async function check(engine: string) {
       const measurements = []
       for (let i = 0; i < 12; i++) {
         await page.waitForTimeout(2000)
-        const row = await page.evaluate(measureCoverage)
+        const row = await page.evaluate(measureCoverage, {})
         assert.equal(row.gl, 0)
         measurements.push(row.coverage)
       }

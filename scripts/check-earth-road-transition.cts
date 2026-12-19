@@ -1,7 +1,7 @@
 // Live night road LOD check. Run with a Mapbox token and a local Earth preview.
-const { chromium, firefox } = require("playwright"),
-    fs = require("node:fs/promises"),
-    assert = require("node:assert/strict")
+const { chromium, firefox }: typeof import("playwright") = require("playwright"),
+    fs: typeof import("node:fs/promises") = require("node:fs/promises"),
+    assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const {
     installProbe,
     browserErrors,
@@ -9,7 +9,7 @@ const {
     reportFailure,
     previewURL
 } = require("./lib/earth-browser.cts")
-const sharp = require("sharp")
+const sharp: typeof import("sharp") = require("sharp")
 ;(async () => {
     for (const engine of ["chromium", "firefox"]) {
         const b =
@@ -62,6 +62,7 @@ const sharp = require("sharp")
             // Hold vector requests while the new camera and base imagery settle.
             await p.waitForTimeout(3200)
             const next = await p.evaluate(() => window.probe.map.earth.roads.stats.lightView)
+            assert.ok(prev && next)
             assert.notEqual(prev.z, next.z)
             await p.evaluate(() => {
                 const m = window.probe.map
@@ -94,7 +95,7 @@ const sharp = require("sharp")
             let changed = 0,
                 total = 0
             for (let j = 0; j < frames[0].length; j++) {
-                const diff = Math.abs(frames[0][j] - frames.at(-1)[j])
+                const diff = Math.abs(frames[0][j] - frames.at(-1)![j])
                 if (diff <= 5) continue
                 changed++
                 total += diff

@@ -1,5 +1,5 @@
-const fs = require("node:fs"),
-    path = require("node:path");
+const fs: typeof import("node:fs") = require("node:fs"),
+    path: typeof import("node:path") = require("node:path");
 const source = path.resolve(__dirname, "../@xyzmaps/harp-earth/src");
 function build() {
     const { width, height, data } = require(path.join(source, "atmosphere-lut.ts")).generate();

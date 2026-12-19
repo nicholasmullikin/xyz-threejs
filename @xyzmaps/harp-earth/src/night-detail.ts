@@ -13,7 +13,7 @@ function scalarFormat(THREE: typeof import("../three"), renderer: import("three"
     texture.format = renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
     texture.needsUpdate = true;
 }
-function createNightDetail(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: Record<string, import("three").IUniform>, status: import("./environment").EnvironmentStatus) {
+function createNightDetail(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: import("./environment").EnvironmentUniforms, status: import("./environment").EnvironmentStatus) {
     type NightPage = {key: string; x: number; y: number; texture: import("three").Texture};
     let displayed: NightPage | undefined,
         next: NightPage | undefined,

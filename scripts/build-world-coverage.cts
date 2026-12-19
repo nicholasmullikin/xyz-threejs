@@ -1,7 +1,7 @@
 // Refresh from Mapterhorn's published directory. No elevation imagery is downloaded.
-const assert = require("node:assert/strict")
-const fs = require("node:fs")
-const path = require("node:path")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs") = require("node:fs")
+const path: typeof import("node:path") = require("node:path")
 const { PMTiles, zxyToTileId } = require("./lib/earth-source.cts").sourceRequire("pmtiles")
 
 async function main() {

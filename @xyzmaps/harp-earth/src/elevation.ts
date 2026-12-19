@@ -8,10 +8,13 @@ interface Survey {
     pickFinished(ray: import("three").Ray, x: number, y: number, hit?: (value: Hit) => void): Vector3 | undefined;
     masksTerrain(point: Vector3): boolean | undefined;
 }
-type Hit = { tile: Tile; mesh: Mesh };
-type Candidate = Hit & { identity: ReturnType<typeof elevationSource>; priority: number; u: number; v: number };
-type GroundRecord = Hit & import("@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample").TerrainSurface & {
-    lastVisible: number;
+export type Hit = { tile: { tileKey: { level: number } }; mesh: Mesh };
+type Candidate = { tile: Tile; mesh: Mesh } & { identity: ReturnType<typeof elevationSource>; priority: number; u: number; v: number };
+type GroundRecord = { tile: Tile; mesh: Mesh } & import("@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample").TerrainSurface & {
+    lastVisible?: number;
+    version: number;
+    morphFactor?: number;
+    offsetVersion?: number;
     scale: number;
     matrix: Matrix4;
     position: BufferAttribute;
@@ -26,8 +29,8 @@ import { createTerrainPicker } from "./terrain-picking.ts";
 import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import { R } from "./math.ts";
 function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, source: import("./terrain-data-source").EarthTerrainDataSource) {
-    const groundCache = new Map(),
-        watchedRegions = new Map();
+    const groundCache = new Map<number, GroundRecord>(),
+        watchedRegions = new Map<number, { left: number; right: number; top: number; bottom: number; version: number; previous?: number; dirty?: number; measured?: number }>();
     const vector = new THREE.Vector3();
     let survey: Survey | undefined, collision: { requested: number; applied: Vector3; time: number } | undefined,
         lastGroundSample: {latitude: number; longitude: number; height: number} | null = null,
@@ -59,7 +62,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 const y1 = Math.min(3, Math.floor((record.bottom - region.top) * step));
                 if (x0 <= x1) {
                     const row = (2 << x1) - (1 << x0);
-                    for (let y = y0; y <= y1; y++) region.dirty |= row << (4 * y);
+                    for (let y = y0; y <= y1; y++) region.dirty = (region.dirty ?? 0) | (row << (4 * y));
                 }
             }
         }
@@ -201,7 +204,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 version: ++epoch
             };
             if (watchedRegions.size >= 256)
-                watchedRegions.delete(watchedRegions.keys().next().value);
+                watchedRegions.delete(watchedRegions.keys().next().value!);
         } else watchedRegions.delete(id);
         watchedRegions.set(id, region);
         const measured=survey?.regionRevision(x,y,level);
@@ -259,8 +262,8 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             elevationRay.direction.set(Math.cos(angle) * Math.cos(azimuth), Math.cos(angle) * Math.sin(azimuth), Math.sin(angle));
             elevationRay.origin.copy(elevationRay.direction).multiplyScalar(R + 100000);
             elevationRay.direction.negate();
-            let record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile} | undefined;
-            const setHit = (value: { mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile; } | undefined) => { record = value; };
+            let record: Hit | undefined;
+            const setHit = (value: Hit | undefined) => { record = value; };
             const point = mode === "source" ? survey?.pickFinished?.(elevationRay, x, y, setHit) :
                 mode === "displayed" ? pickRendered(elevationRay, setHit) : undefined;
             if (point && record && point.dot(elevationRay.direction) < 0) {
@@ -282,7 +285,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             }
             return lastTarget?.clone();
         },
-        getTilingScheme: () => require("@xyzmaps/harp-geoutils").webMercatorTilingScheme,
+        getTilingScheme: () => source.getTilingScheme(),
         clearCache,
         // Earth samples its terrain meshes directly and never publishes displacement maps.
         getHeight: (geo: import("@xyzmaps/harp-geoutils").GeoCoordinates) => terrainHeight(geo),

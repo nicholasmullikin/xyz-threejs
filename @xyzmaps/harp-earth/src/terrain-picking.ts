@@ -12,7 +12,7 @@ import { getTerrainMorph, getNativeTerrainSurface, readNativeVertex } from "@xyz
 // frame. Return the first actual surface intersection without collecting UVs
 // or normals for every farther hit in every tile.
 function createTerrainPicker(THREE: typeof import("../three"), native = false) {
-    const spatial = new WeakMap();
+    const spatial = new WeakMap<import("three").BufferGeometry, Parameters<typeof refreshBounds>[0]>();
     const local = new THREE.Ray(),
         near = new THREE.Vector3(),
         hit = new THREE.Vector3();

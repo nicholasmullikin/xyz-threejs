@@ -1,5 +1,5 @@
-const path = require("node:path"),
-  { ESLint } = require("eslint"),
+const path: typeof import("node:path") = require("node:path"),
+  { ESLint }: typeof import("eslint") = require("eslint"),
   globals = require("globals"),
   { source, example, root, terrainRequire } = require("./lib/earth-source.cts")
 async function main() {
@@ -31,7 +31,18 @@ async function main() {
           ],
         },
       },
-
+      {
+        ignores: ["**/*.d.ts"],
+        files: ["@xyzmaps/harp-earth/src/**/*.{ts,cts}"],
+        languageOptions: { parserOptions: { project: "./tsconfig.json", tsconfigRootDir: root } },
+        rules: {
+          "@typescript-eslint/no-unsafe-call": "error",
+          "@typescript-eslint/no-unsafe-assignment": "warn",
+          "@typescript-eslint/no-unsafe-member-access": "warn",
+          "@typescript-eslint/no-unsafe-argument": "warn",
+          "@typescript-eslint/no-unsafe-return": "warn",
+        },
+      },
     ],
   })
   const results = await eslint.lintFiles([
@@ -40,8 +51,13 @@ async function main() {
     path.join(path.dirname(terrainRequire.resolve("./index.ts")), "../{geomorph,raster}/*.ts"),
   ])
   const formatter = await eslint.loadFormatter("stylish")
-  process.stdout.write(formatter.format(results))
-  if (results.some((r: {errorCount: number}) => r.errorCount)) process.exitCode = 1
+  const warnings = results.reduce((sum, file) => sum + file.warningCount, 0)
+  const verbose = process.argv.includes("--warnings")
+  if (warnings && !verbose)
+    console.warn(`${warnings} type warnings. Run yarn lint:earth --warnings for locations.`)
+  const errors = ESLint.getErrorResults(results)
+  process.stdout.write(await formatter.format(verbose ? results : errors))
+  if (errors.length) process.exitCode = 1
 }
 main().catch(e => {
   console.error(e.message)

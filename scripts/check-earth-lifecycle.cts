@@ -1,8 +1,8 @@
 const { openControls } = require("./lib/earth-browser.cts")
-const { chromium } = require("playwright"),
-  assert = require("node:assert/strict"),
-  fs = require("node:fs/promises"),
-  path = require("node:path")
+const { chromium }: typeof import("playwright") = require("playwright"),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict"),
+  fs: typeof import("node:fs/promises") = require("node:fs/promises"),
+  path: typeof import("node:path") = require("node:path")
 const {
   previewURL,
   mapboxToken,

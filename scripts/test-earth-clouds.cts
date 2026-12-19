@@ -1,17 +1,17 @@
-const test = require("node:test"),
-  assert = require("node:assert/strict")
-const { load } = require("./lib/earth-source.cts")
-const noise = load("cloud-noise"),
-  { renderBudget } = load("cloud-model")
+const test = (require("node:test") as typeof import("node:test")),
+  assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const { load } = (require("./lib/earth-source.cts") as import("./lib/earth-source.cts").EarthSource)
+const noise = load<typeof import("../@xyzmaps/harp-earth/src/cloud-noise.ts")>("cloud-noise"),
+  { renderBudget } = load<typeof import("../@xyzmaps/harp-earth/src/cloud-model.ts")>("cloud-model")
 test("cloud volume is periodic across all three axes", () => {
   for (const fn of [noise.value, noise.worley])
     for (const p of [
       [0.13, 1.89, 3.07],
       [-0.25, 2.13, 0.41],
-    ]) {
-      const expected = fn(...p, 4)
+    ] as const) {
+      const expected = fn(p[0], p[1], p[2], 4)
       for (let axis = 0; axis < 3; axis++) {
-        const wrapped = [...p]
+        const wrapped: [number, number, number] = [...p]
         wrapped[axis] += 4
         assert.ok(Math.abs(fn(...wrapped, 4) - expected) < 1e-10)
       }

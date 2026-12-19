@@ -1,10 +1,10 @@
 // Exercise a close view with large windows. Hashing an interpolated seed without
 // restoring its 16-bit value produces thousands of pixel-sized holes in panes.
-const assert = require("node:assert/strict")
-const fs = require("node:fs")
-const path = require("node:path")
-const sharp = require("sharp")
-const { firefox } = require("playwright")
+const assert: typeof import("node:assert/strict") = require("node:assert/strict")
+const fs: typeof import("node:fs") = require("node:fs")
+const path: typeof import("node:path") = require("node:path")
+const sharp: typeof import("sharp") = require("sharp")
+const { firefox }: typeof import("playwright") = require("playwright")
 const { browserErrors, mapboxToken, installProbe, previewURL, reportFailure } = require("./lib/earth-browser.cts")
 async function main() {
   const browser = await firefox.launch({ firefoxUserPrefs: { "webgl.enable-webgl2": false } })
@@ -17,6 +17,7 @@ async function main() {
       await context.route("**/harp/*.js*", (route: import("playwright").Route) => {
         let name = new URL(route.request().url()).pathname.split("/").pop()
         if (name!.startsWith("earth-shared.")) name = shared
+        if (!name) throw Error("Missing Earth asset name")
         const file = path.join(assets, name)
         return fs.existsSync(file)
           ? route.fulfill({ path: file, contentType: "application/javascript" })
