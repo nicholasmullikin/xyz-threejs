@@ -522,3 +522,14 @@ test("the browser probe catches an unlinked shader even when Chromium only warns
   warning(message)
   assert.deepEqual(errors, [message])
 })
+
+test("shadow lighting overrides match the installed Three shader calls", () => {
+  const { simpleLightingShadowChunk } = require("../@xyzmaps/harp-materials/lib/ShaderChunks/ShadowChunks.ts")
+  for (const fn of ["RE_Direct", "RE_IndirectDiffuse", "RE_IndirectSpecular"]) {
+    const args = new RegExp(fn + "_Map\\(([^)]+)\\)").exec(simpleLightingShadowChunk)![1]
+    const names = args.split(",").map(arg => arg.trim().split(/\s+/).pop())
+    assert.equal(new Set(names).size, names.length)
+    const calls = THREE.ShaderChunk.lights_fragment_begin + THREE.ShaderChunk.lights_fragment_end
+    assert.equal(names.length, new RegExp(fn + "\\s*\\(([^)]+)\\)").exec(calls)![1].split(",").length)
+  }
+})

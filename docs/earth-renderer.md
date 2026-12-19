@@ -13,19 +13,22 @@ Open [the viewer](http://127.0.0.1:8011/harp/rendering_globe-atmosphere.html) or
 
 The public helper `resources/earth/embed.js` exports `earthDemoUrl(options)` and ships with TypeScript declarations. It returns a relative URL. The host supplies the URL prefix, credentials and page preferences. Host pages may use the lightweight preview via `resources/earth/opening-preview.js`.
 
-## Experimental WebGL 2 preview
+## Release with WebGL 1 fallback
 
-Three r187 requires WebGL 2. To exercise the fallback, build the stable branch in a separate checkout with `yarn build:earth`, then run the following in the r187 checkout. Use a new output directory for each preview.
+Three r187 requires WebGL 2. For the website, build a paired release. Keep the WebGL 1 checkout pinned to the verified revision below. Use fresh output directories. The standalone modern build is useful for development.
 
 ```sh
+git worktree add --detach ../earth-webgl1 37af0a4c343aeaf55403cc2cad0cc6ee51699cfb
+(cd ../earth-webgl1 && yarn install --immutable && yarn build:earth && yarn verify:earth)
 yarn build:earth
-node scripts/stage-earth-pair.cts dist/earth ../photoreal-map/dist/earth dist/pair
-node -e "const e=require('express');e().use('/harp',e.static('dist/pair')).listen(8011,'127.0.0.1')"
+node scripts/stage-earth-pair.cts dist/earth ../earth-webgl1/dist/earth dist/release
+yarn verify:earth dist/release/earth-build.json ../earth-webgl1/dist/earth
+yarn serve:earth dist/release
 ```
 
-With the server running and `MAPBOX_TOKEN` available, run `node scripts/check-earth-pair.cts` in a second shell. It checks the viewer and background with normal WebGL 2, disabled WebGL 2 and a refused WebGL 2 context. The fallback stays on the same origin and preserves the camera, credentials and fragment. A browser without either WebGL version still needs the host's failure UI.
+Run `node scripts/check-earth-pair.cts` with `MAPBOX_TOKEN` in a second shell. It checks both pages with normal WebGL 2, disabled WebGL 2 and a refused context. The alternate documents preserve the query and fragment. Browsers without either WebGL version require the host failure UI. For a repeatable mobile emulation run use `EARTH_PREVIEW_URL=http://127.0.0.1:8011 EARTH_FLIGHT_MOBILE=1 EARTH_FLIGHT_ROUTE=city-descent node scripts/check-earth-navigation.cts dist/mobile-run`.
 
-This preview keeps separate worker and resource paths for each renderer. Staging validates asset hashes and omits source maps. The paired directory duplicates shared data and has no single release manifest. Keep the individual builds for release verification.
+Import `dist/release` through the site's existing Earth importer. The release shares identical data, keeps versioned scripts for both engines, uses separate Draco paths and omits source maps. To update the fallback, verify its source first, then pin its revision and the SHA-256 of the JSON array of non-map asset entries in `scripts/stage-earth-pair.cts`. Any differing shared resource needs a separate URL. To roll back, reimport the previous verified distribution.
 
 ## Validation and release
 

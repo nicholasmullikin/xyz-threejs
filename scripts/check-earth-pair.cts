@@ -23,7 +23,7 @@ async function check(mode: "modern" | "disabled" | "failed") {
       url.searchParams.set("view", "40.751,-73.986,20,2580,48,0")
       url.searchParams.set("mapbox_token", await mapboxToken())
       url.hash = "retained"
-      const expected = mode === "modern" ? url.pathname : "/harp/webgl1/" + name
+      const expected = mode === "modern" ? url.pathname : "/harp/webgl1-" + name
       const errors: string[] = []
       page.on("pageerror", e => errors.push(e.message))
       await page.goto(url.href, { waitUntil: "commit" })

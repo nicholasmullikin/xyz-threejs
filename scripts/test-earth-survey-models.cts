@@ -302,3 +302,34 @@ test("photomesh parents reuse resident geometry and yield the stencil to finer s
   )
   assert.equal(parent.engineData.scene.children[0].renderOrder, -10)
 })
+
+test("survey texture resizing preserves shared sources and reduces the tracked image size", () => {
+  const { resizeTextures } = load("survey-textures") as typeof import("../@xyzmaps/harp-earth/src/survey-textures.ts")
+  const draws: unknown[][] = []
+  class Canvas {
+    width = 1024
+    height = 512
+    getContext() {
+      return { drawImage: (...args: unknown[]) => draws.push(args) }
+    }
+  }
+  const globals = globalThis as unknown as Record<string, unknown>
+  const savedCanvas = globals.HTMLCanvasElement, savedDocument = globals.document
+  globals.HTMLCanvasElement = Canvas
+  globals.document = { createElement: () => new Canvas() }
+  try {
+    const original = new Canvas(), texture = new THREE.Texture(original), sibling = texture.clone()
+    const geometry = new THREE.BufferGeometry(), material = new THREE.MeshBasicMaterial({ map: texture })
+    const scene = new THREE.Group()
+    scene.add(new THREE.Mesh(geometry, material), new THREE.Mesh(geometry, material))
+    resizeTextures(scene, 384)
+    assert.deepEqual(draws, [[original, 0, 0, 384, 192]])
+    assert.equal(texture.image.width, 384)
+    assert.equal(texture.image.height, 192)
+    assert.equal(sibling.image, original)
+    assert.notEqual(texture.source, sibling.source)
+  } finally {
+    globals.HTMLCanvasElement = savedCanvas
+    globals.document = savedDocument
+  }
+})

@@ -6,7 +6,7 @@ export interface SurveyTile extends Tile {
     engineData: {
         boundingVolume: { distanceToPoint(point: import("three").Vector3): number; getSphere(sphere: import("three").Sphere): void };
         scene?: import("three").Group; photoBounds?: import("three").Sphere; hasPhoto?: boolean;
-        textures: import("three").Texture[];
+        textures?: import("three").Texture[];
     };
 }
 export interface SurveySource {id: string; title: string; credit: string; url: string; photo?: boolean; legacy?: boolean; continuous?: boolean; orthometric?: boolean}
@@ -86,7 +86,13 @@ export class SurveyRenderer extends SurveyBase {
         this.downloadQueue = new DownloadPriorityQueue();
         this.parseQueue = new PriorityQueue();
         this.loadSiblings = false;
-        this.addEventListener("dispose-model", ({tile}) => this.models.delete(tile as SurveyTile));
+        this.addEventListener("dispose-model", ({tile}) => {
+            const model = tile as SurveyTile;
+            this.models.delete(model);
+            delete model.engineData.textures;
+            delete model.engineData.hasPhoto;
+            delete model.engineData.photoBounds;
+        });
         this.meanModelBytes = 512 * 1024;
         this.networkBytes = 0;
         for (const queue of [this.downloadQueue, this.parseQueue]) {
@@ -172,34 +178,6 @@ export class SurveyRenderer extends SurveyBase {
         }
     }
 }
-function resizeTextures(scene: import("three").Object3D, maxSide: number) {
-    const seen = new Set<import("three").Texture>();
-    scene.traverse(object => {
-        const obj = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
-        if (!obj.isMesh) return;
-        for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
-            const tex = mat.map;
-            if (!tex || seen.has(tex)) continue;
-            seen.add(tex);
-            const original: unknown = tex.image;
-            if (!photoTextures.photoImage(original)) continue;
-            const image = original;
-            if (Math.max(image.width, image.height) > maxSide) {
-                const scale = maxSide / Math.max(image.width, image.height),
-                    canvas = document.createElement("canvas");
-                canvas.width = Math.max(1, Math.round(image.width * scale));
-                canvas.height = Math.max(1, Math.round(image.height * scale));
-                const ctx = canvas.getContext("2d");
-                if (ctx) {
-                    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-                    tex.image = canvas;
-                    tex.needsUpdate = true;
-                    if ("close" in image) image.close();
-                }
-            }
-        }
-    });
-}
 export function createSurveyMesh(
     THREE: typeof import("../three"),
     map: import("@xyzmaps/harp-mapview").MapView,
@@ -229,7 +207,7 @@ export function createSurveyMesh(
     cache.maxBytesSize = (small ? 84 : 155) * 1024 * 1024;
     const abort = new AbortController();
     tiles.fetchOptions = { signal: abort.signal };
-    const draco = new DRACOLoader().setDecoderPath("resources/earth/draco/").setWorkerLimit(1);
+    const draco = new DRACOLoader().setDecoderPath("resources/earth/draco-r187/").setWorkerLimit(1);
     const loader = new GLTFLoader(tiles.manager)
         .setDRACOLoader(draco)
         .setMeshoptDecoder(MeshoptDecoder);
@@ -276,18 +254,25 @@ export function createSurveyMesh(
     tiles.surveyWake = wake;
     for (const event of ["needs-update", "load-model", "tile-visibility-change", "tiles-load-end"])
         tiles.addEventListener(event, wake);
+    tiles.registerPlugin({
+        name: "EARTH_survey_texture_size",
+        processTileModel(scene: import("three").Object3D, tile: SurveyTile) {
+            tile.engineData.boundingVolume.getSphere(sphere);
+            const info = tiles.cameraInfo[0];
+            const distance = sphere.center.distanceTo(info.position);
+            const pixels = (2 * sphere.radius) / (Math.max(10, distance) * info.sseDenominator);
+            const side = Math.min(
+                small ? 384 : 512,
+                Math.max(64, 2 ** Math.ceil(Math.log2(Math.max(1, pixels))))
+            );
+            photoTextures.resizeTextures(scene, side);
+        }
+    });
     tiles.addEventListener("load-model", event => {
         const scene = event.scene, tile = event.tile as SurveyTile;
         tile.engineData.boundingVolume.getSphere(sphere);
         if (photos) tile.engineData.photoBounds = sphere.clone();
-        const info = tiles.cameraInfo[0];
-        const distance = sphere.center.distanceTo(info.position);
-        const pixels = (2 * sphere.radius) / (Math.max(10, distance) * info.sseDenominator);
-        const side = Math.min(
-            small ? 384 : 512,
-            Math.max(64, 2 ** Math.ceil(Math.log2(Math.max(1, pixels))))
-        );
-        resizeTextures(scene, side);
+        const maps = new Set<import("three").Texture>();
         tiles.models.add(tile);
         const roofStyle = source.continuous
             ? undefined
@@ -310,6 +295,7 @@ export function createSurveyMesh(
                 mesh.onAfterRender = roofStyle.release;
             }
             for (const m of materials) {
+                if (m.map) maps.add(m.map);
                 const data = m.userData as { earthSurvey?: boolean };
                 if (data.earthSurvey) continue;
                 data.earthSurvey = true;
@@ -357,6 +343,7 @@ export function createSurveyMesh(
                 if (!source.photo && !m.map) m.color?.setHex(0xcdbea8);
             }
         });
+        if (photos) tile.engineData.textures = [...maps];
     });
     let lastTraversalTime = 0,
         settleTimer: string | number | NodeJS.Timeout | undefined,

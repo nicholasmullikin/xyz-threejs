@@ -149,9 +149,9 @@ webpack(configs, (error: Error | null, stats: import("webpack").MultiStats) => {
     fs.copyFileSync(req.resolve("laz-perf/lib/web/laz-perf.wasm"),path.join(destination,"resources/earth/laz-perf.wasm"));
     fs.copyFileSync(path.join(aliases.three, "LICENSE"), path.join(destination, "resources/earth/three-LICENSE.txt"));
     const dracoDir = path.join(aliases.three,"examples/jsm/libs/draco/gltf");
-    fs.mkdirSync(path.join(destination,"resources/earth/draco"), {recursive:true});
+    fs.mkdirSync(path.join(destination,"resources/earth/draco-r187"), {recursive:true});
     for(const file of ["draco_decoder.wasm","draco_wasm_wrapper.js","draco_decoder.js"])
-        fs.copyFileSync(path.join(dracoDir,file),path.join(destination,"resources/earth/draco",file));
+        fs.copyFileSync(path.join(dracoDir,file),path.join(destination,"resources/earth/draco-r187",file));
     execFileSync(process.execPath, [
         path.join(root, "scripts/build-earth-environment.cts"),
         path.join(source, "resources"),

@@ -4,7 +4,8 @@ const { createHash }: typeof import("node:crypto") = require("node:crypto")
 const fs: typeof import("node:fs") = require("node:fs")
 const path: typeof import("node:path") = require("node:path")
 const { root } = require("./lib/earth-source.cts")
-const manifest = require(path.resolve(process.argv[2] || "dist/earth/earth-build.json"))
+const manifestPath = path.resolve(process.argv[2] || "dist/earth/earth-build.json")
+const manifest = require(manifestPath)
 const hash = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex")
 const revision = execFileSync("git", ["rev-parse", "HEAD"], {
   cwd: root,
@@ -53,13 +54,20 @@ try {
     cwd: root,
     stdio: "inherit",
   })
-  const rebuilt = JSON.parse(
-    fs.readFileSync(path.join(output, "earth-build.json"), "utf8"),
-  )
+  let candidate = output
+  if (manifest.webgl1) {
+    const legacy = process.argv[3]
+    if (!legacy) throw Error("Supply the verified WebGL 1 build directory after the release manifest")
+    candidate = path.join(output, "paired")
+    require("./stage-earth-pair.cts").stage(output, legacy, candidate)
+  }
+  const rebuilt = JSON.parse(fs.readFileSync(path.join(candidate, "earth-build.json"), "utf8"))
+  if (JSON.stringify(rebuilt.webgl1) !== JSON.stringify(manifest.webgl1))
+    throw Error("WebGL 1 release provenance differs")
   if (rebuilt.inputHash !== inputHash)
     throw Error("Renderer input inventory differs from the pinned build")
   for (const [name, digest] of Object.entries(rebuilt.assets)) {
-    if (manifest.assets[name] !== digest)
+    if (manifest.assets[name] !== digest || hash(fs.readFileSync(path.join(path.dirname(manifestPath), name))) !== digest)
       throw Error("Rebuilt renderer differs from shipped asset: " + name)
   }
   // A rollout may also ship the previous version's hashed scripts.

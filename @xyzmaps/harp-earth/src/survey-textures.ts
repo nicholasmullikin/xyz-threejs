@@ -8,6 +8,34 @@ function photoImage(value: unknown): value is PhotoImage {
         (typeof HTMLImageElement !== "undefined" && value instanceof HTMLImageElement) ||
         (typeof OffscreenCanvas !== "undefined" && value instanceof OffscreenCanvas);
 }
+export function resizeTextures(scene: import("three").Object3D, maxSide: number) {
+    const seen = new Set<import("three").Texture>();
+    scene.traverse(object => {
+        const obj = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
+        if (!obj.isMesh) return;
+        for (const mat of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+            const tex = mat.map;
+            if (!tex || seen.has(tex)) continue;
+            seen.add(tex);
+            const original: unknown = tex.image;
+            if (!photoImage(original)) continue;
+            const image = original;
+            if (Math.max(image.width, image.height) > maxSide) {
+                const scale = maxSide / Math.max(image.width, image.height),
+                    canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.round(image.width * scale));
+                canvas.height = Math.max(1, Math.round(image.height * scale));
+                const ctx = canvas.getContext("2d");
+                if (ctx) {
+                    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+                    // Tile loaders can share the original source across textures and tiles.
+                    tex.source = new (tex.source.constructor as typeof import("three").Source)(canvas);
+                    tex.needsUpdate = true;
+                }
+            }
+        }
+    });
+}
 function embeddedImage(json: unknown, id: number) {
     if (!Number.isInteger(id) || id < 0 || !json || typeof json !== "object" || !("textures" in json) || !Array.isArray(json.textures) ||
         !("images" in json) || !Array.isArray(json.images)) return;

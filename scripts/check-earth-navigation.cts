@@ -126,11 +126,15 @@ async function main() {
   let b, context
   try {
     const video = process.env.EARTH_RECORD_VIDEO === "1"
+    const mobile = process.env.EARTH_FLIGHT_MOBILE === "1"
+    const viewport = mobile ? { width: 390, height: 844 } : { width: 960, height: 720 }
     const options = {
-      viewport: { width: 960, height: 720 },
-      deviceScaleFactor: Number(process.env.EARTH_FLIGHT_DPR || 1),
+      viewport,
+      isMobile: mobile,
+      hasTouch: mobile,
+      deviceScaleFactor: Number(process.env.EARTH_FLIGHT_DPR || (mobile ? 2 : 1)),
       ...(video
-        ? { recordVideo: { dir: out, size: { width: 960, height: 720 } } }
+        ? { recordVideo: { dir: out, size: viewport } }
         : {}),
     }
     if (profile) {

@@ -39,7 +39,6 @@ export const simpleLightingShadowChunk = `
     }
 
     void RE_IndirectSpecular_Map( const in vec3 radiance,
-        const in vec3 irradiance,
         const in vec3 irradiance, const in vec3 clearcoatRadiance,
         const in vec3 geometryPosition, const in vec3 geometryNormal,
         const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal,
