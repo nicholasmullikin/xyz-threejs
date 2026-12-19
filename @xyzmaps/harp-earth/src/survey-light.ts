@@ -64,7 +64,9 @@ function createSurveyTerrainMask(THREE: typeof import("../three"), camera: impor
         if (forwardCosine <= 0) return false;
         maskRay.near = camera.near / forwardCosine;
         maskRay.far = camera.far / forwardCosine;
-        maskRay.intersectObject(group, true, maskHits);
+        // TilesGroup.raycast only visits active tiles. The stencil also includes
+        // resident parents attached by our photomesh fallback.
+        maskRay.intersectObjects(group.children, true, maskHits);
         const masked = maskHits.some(hit => {
             const mesh = hit.object as import("three").Mesh;
             let object: Object3D | null = mesh;

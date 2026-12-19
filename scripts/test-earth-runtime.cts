@@ -468,6 +468,8 @@ test("only visible photo triangles that write the terrain mask hide displayed el
   camera.position.set(1000, 2000, 3000)
   camera.updateMatrixWorld()
   const group = new THREE.Group()
+  // TilesGroup stops recursive raycasts before they reach fallback children.
+  group.raycast = () => false
   const material = new THREE.MeshBasicMaterial({ stencilWrite: true, stencilRef: 64 })
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), material)
   mesh.position.z = -40
