@@ -1,21 +1,42 @@
+import type { Tile } from "@xyzmaps/harp-mapview";
+import type { Mesh, BufferAttribute } from "three";
+interface Survey {
+    groundAt(x: number, y: number): number | undefined;
+    regionRevision(x: number, y: number, level: number): number | undefined;
+    readonly groundRevision?: number;
+    pick(ray: import("three").Ray, hit?: (value: Hit) => void): Vector3 | undefined;
+    pickFinished(ray: import("three").Ray, x: number, y: number, hit?: (value: Hit) => void): Vector3 | undefined;
+    masksTerrain(point: Vector3): boolean | undefined;
+}
+type Hit = { tile: Tile; mesh: Mesh };
+type Candidate = Hit & { identity: ReturnType<typeof elevationSource>; priority: number; u: number; v: number };
+type GroundRecord = Hit & import("@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample").TerrainSurface & {
+    lastVisible: number;
+    scale: number;
+    matrix: Matrix4;
+    position: BufferAttribute;
+    left: number; right: number; top: number; bottom: number;
+};
+import type { DataSourceTileList } from "@xyzmaps/harp-mapview";
+import type { Matrix4, Vector3 } from "three";
 import { getTerrainMorph, terrainTopology, samplePosition } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
 import { sampleNativeTerrain } from "@xyzmaps/harp-terrain-datasource/geomorph/index.ts";
 import { elevationSource, providerOf, sourcePriority } from "./terrain-providers.ts";
 import { createTerrainPicker } from "./terrain-picking.ts";
 import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import { R } from "./math.ts";
-function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, source: any) {
+function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, source: import("./terrain-data-source").EarthTerrainDataSource) {
     const groundCache = new Map(),
         watchedRegions = new Map();
     const vector = new THREE.Vector3();
-    let survey: any,collision: any,
-        lastGroundSample: any = null,
+    let survey: Survey | undefined, collision: { requested: number; applied: Vector3; time: number } | undefined,
+        lastGroundSample: {latitude: number; longitude: number; height: number} | null = null,
         epoch = 0,
         maxScale = 0, minScale = Infinity;
     // Each level occupies a disjoint integer range in the bounded DEM pyramid.
     const key = (n: number, x: number, y: number) => n * n + y * n + x;
     let geometryRevision = 0;
-    function invalidate(record: any) {
+    function invalidate(record: { left: number; right: number; top: number; bottom: number; }) {
         geometryRevision++;
         for (const region of watchedRegions.values()) {
             if (region.version === epoch && region.dirty === 0xffff) continue;
@@ -43,13 +64,13 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             }
         }
     }
-    const visibleRecords: any[] = [];
+    const visibleRecords: GroundRecord[] = [];
     let renderFrame = 0;
-    function sampledHeight(record: any, u: number, v: number) {
+    function sampledHeight(record: GroundRecord, u: number, v: number) {
         samplePosition(record, u, v, vector);
         return vector.applyMatrix4(record.matrix).length() - R;
     }
-    let lastRecord: any;
+    let lastRecord: GroundRecord | undefined;
     function heightAtMercator(mx: number, my: number) {
         mx -= Math.floor(mx);
         if (
@@ -96,10 +117,10 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         }
         return fallback ? sampledHeight(fallback, fallbackU!, fallbackV!) : undefined;
     }
-    function bestSurfaceAt(mx: number, my: number, ray?: any) {
+    function bestSurfaceAt(mx: number, my: number, ray?: import("three").Ray) {
         if (!source) return;
-        let best;
-        const alternatives = ray && [];
+        let best: Candidate | undefined;
+        const alternatives: Candidate[] | undefined = ray && [];
         for (let level = source.maxDataLevel; level >= 0; level--) {
             const n = 2 ** level, x = mx * n, y = my * n;
             const col = Math.floor(x), row = Math.floor(y);
@@ -108,7 +129,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 for (let tx = col; tx >= col - Number(x === col); tx--) {
                     const tile = source.getCachedElevationTile(ty, (tx + n) % n, level);
                     if (!tile || tile.disposed) continue;
-                    const mesh = tile.objects.find((object: any) => object.isMesh);
+                    const mesh = tile.objects.find((object): object is typeof object & Mesh => "isMesh" in object && !!object.isMesh);
                     if (!mesh?.geometry.index) continue;
                     const identity = elevationSource(mesh, level);
                     const priority = sourcePriority(providerOf(mesh), identity.sourceLevel, source.usesOpenBase);
@@ -120,7 +141,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 }
             }
         }
-        if (alternatives) {
+        if (ray && alternatives) {
             alternatives.sort(compareSurfaces);
             for (const { tile, mesh, identity } of alternatives) {
                 const matrix = tile.boundingBox.getRotationMatrix().setPosition(tile.center);
@@ -134,12 +155,12 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             return { ...identity, height: vector.applyMatrix4(tile.boundingBox.getRotationMatrix().setPosition(tile.center)).length() - R };
         }
     }
-    function compareSurfaces(a: any, b: any) {
+    function compareSurfaces(a: Candidate, b: Candidate) {
         return b.identity.sourceLevel - a.identity.sourceLevel || b.priority - a.priority ||
             Number(b.tile.tileKey.level === b.identity.sourceLevel) -
             Number(a.tile.tileKey.level === a.identity.sourceLevel);
     }
-    function terrainHeight(geo: any, cameraFallback = false) {
+    function terrainHeight(geo: {longitude: number; latitude: number}, cameraFallback = false) {
         if (!Number.isFinite(geo.latitude) || !Number.isFinite(geo.longitude)) return 0;
         const sampled = surfaceHeightAt(
             (geo.longitude + 180) / 360,
@@ -164,9 +185,9 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         return surface;
     }
     function surfaceHeightAt(x: number,y: number){return survey?.groundAt(x,y)??heightAtMercator(x,y);}
-    terrainHeight.atMercator=(x: any,y: any)=>surfaceHeightAt(x,y)??0;
-    terrainHeight.nativeAtMercator=(x: any,y: any)=>heightAtMercator(x,y)??0;
-    terrainHeight.sourceAtMercator=(x: number,y: any)=>bestSurfaceAt(x - Math.floor(x), y)?.height ?? heightAtMercator(x,y) ?? 0;
+    terrainHeight.atMercator=(x: number,y: number)=>surfaceHeightAt(x,y)??0;
+    terrainHeight.nativeAtMercator=(x: number,y: number)=>heightAtMercator(x,y)??0;
+    terrainHeight.sourceAtMercator=(x: number,y: number)=>bestSurfaceAt(x - Math.floor(x), y)?.height ?? heightAtMercator(x,y) ?? 0;
     terrainHeight.revisionForTile = (x: number, y: number, level: number) => {
         const n = 2 ** level,
             id = key(n, x, y);
@@ -192,7 +213,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         return region.version;
     };
     // A tile contains 4 × 4 dirty cells. Missed revisions need a full refresh.
-    terrainHeight.dirtyCells = ({ level, column, row }: any, previous: any) => {
+    terrainHeight.dirtyCells = ({ level, column, row }: import("@xyzmaps/harp-geoutils").TileKey, previous: number) => {
         const region = watchedRegions.get(key(2 ** level, column, row));
         return region && region.previous === previous ? region.dirty : 0xffff;
     };
@@ -210,12 +231,12 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
     const pickVisible = createTerrainPicker(THREE);
     const pickNative = createTerrainPicker(THREE, true);
     const centerRay = new THREE.Ray(), lastOrigin = new THREE.Vector3(), lastDirection = new THREE.Vector3();
-    let centerRevision=-1, surveyRevision: any, lastTarget: any;
-    function pickRendered(ray: any, onHit?: any){
-        let record, measuredRecord;
-        const native=pickVisible(ray,visibleRecords, onHit && ((r: any) => { record = r; }));
-        const measured=survey?.pick(ray, onHit && ((r: any) => { measuredRecord = r; }));
-        function result(point: any, selected: any) {
+    let centerRevision=-1, surveyRevision: number | undefined, lastTarget: Vector3 | undefined;
+    function pickRendered(ray: import("three").Ray, onHit?: (value: Hit) => void){
+        let record: Hit | undefined, measuredRecord: Hit | undefined;
+        const native=pickVisible(ray,visibleRecords, onHit && ((r) => { record = r; }));
+        const measured=survey?.pick(ray, onHit && ((r) => { measuredRecord = r; }));
+        function result(point: Vector3 | undefined, selected: Hit | undefined) {
             if (selected) onHit?.(selected);
             return point;
         }
@@ -223,11 +244,11 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         if(!native||measured.distanceToSquared(ray.origin)<native.distanceToSquared(ray.origin))return result(measured, measuredRecord);
         const geo=map.projection.unprojectPoint(native);
         const x=(geo.longitude+180)/360,y=(1-Math.asinh(Math.tan(geo.latitude*Math.PI/180))/Math.PI)/2;
-        return survey.groundAt(x,y)===undefined ? result(native, record) : result(measured, measuredRecord);
+        return survey?.groundAt(x,y)===undefined ? result(native, record) : result(measured, measuredRecord);
     }
     const elevationRay = new THREE.Ray();
     const elevationProvider = {
-        queryElevation(geoPoint: any, mode: string) {
+        queryElevation(geoPoint: {latitude: number; longitude: number}, mode: string) {
             const { latitude, longitude } = geoPoint;
             if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90)
                 return;
@@ -239,7 +260,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             elevationRay.origin.copy(elevationRay.direction).multiplyScalar(R + 100000);
             elevationRay.direction.negate();
             let record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile} | undefined;
-            const setHit = (value: any) => { record = value; };
+            const setHit = (value: { mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile; } | undefined) => { record = value; };
             const point = mode === "source" ? survey?.pickFinished?.(elevationRay, x, y, setHit) :
                 mode === "displayed" ? pickRendered(elevationRay, setHit) : undefined;
             if (point && record && point.dot(elevationRay.direction) < 0) {
@@ -248,7 +269,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             }
             if (mode === "source") return bestSurfaceAt(x, Math.max(0, Math.min(1, y)), elevationRay);
         },
-        getCameraTarget(camera: any) {
+        getCameraTarget(camera: import("three").PerspectiveCamera) {
             if (!visibleRecords.length || camera.position.length() - R > 100000) return;
             centerRay.origin.copy(camera.position);
             camera.getWorldDirection(centerRay.direction);
@@ -264,8 +285,8 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         getTilingScheme: () => require("@xyzmaps/harp-geoutils").webMercatorTilingScheme,
         clearCache,
         // Earth samples its terrain meshes directly and never publishes displacement maps.
-        getHeight: (geo: any) => terrainHeight(geo),
-        sampleHeight: (geo: any) => terrainHeight(geo),
+        getHeight: (geo: import("@xyzmaps/harp-geoutils").GeoCoordinates) => terrainHeight(geo),
+        sampleHeight: (geo: import("@xyzmaps/harp-geoutils").GeoCoordinates) => terrainHeight(geo),
         getDisplacementMap: () => undefined,
         rayCast(x: number, y: number) {
             const rect = map.canvas.getBoundingClientRect();
@@ -305,11 +326,11 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
     }
 
     return {
-        setSurvey(value: any){survey=value;},
+        setSurvey(value: Survey){survey=value;},
         terrainHeight,
         protectCamera,
         elevationProvider,
-        update(entry: any) {
+        update(entry: DataSourceTileList) {
             epoch++;
             renderFrame++;
             if (visibleRecords.length !== entry.renderedTiles.size) geometryRevision++;
@@ -318,11 +339,11 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 const { level, column, row } = tile.tileKey,
                     n = 2 ** level,
                     id = key(n, column, row);
-                const mesh = tile.objects.find((o: any) => o.isMesh);
-                const position = mesh?.geometry.attributes.position;
+                const mesh = tile.objects.find((o): o is typeof o & Mesh => "isMesh" in o && !!o.isMesh);
+                const position = mesh?.geometry.attributes.position as BufferAttribute | undefined;
                 let record = groundCache.get(id);
                 if (record) groundCache.delete(id);
-                if (!position || tile.disposed) {
+                if (!mesh || !position || tile.disposed) {
                     if (record) invalidate(record);
                     continue;
                 }
@@ -360,7 +381,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 }
                 const morph = getTerrainMorph(mesh.geometry);
                 const morphFactor = morph?.factor ?? 0;
-                const offsetVersion = morph && mesh.geometry.attributes.terrainSourceOffset?.version;
+                const offsetVersion = morph && (mesh.geometry.attributes.terrainSourceOffset as BufferAttribute | undefined)?.version;
                 if (record.morph !== morph || record.morphFactor !== morphFactor || record.offsetVersion !== offsetVersion) {
                     record.offsetVersion = offsetVersion;
                     record.morph = morph;

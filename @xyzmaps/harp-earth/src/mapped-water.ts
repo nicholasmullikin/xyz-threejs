@@ -1,3 +1,4 @@
+import type { Texture } from "three";
 import * as waterFetchModule from "./water-fetch.ts";
 import { SIDE, WATER_BYTES } from "./water-mask.ts";
 const GRID = 4,
@@ -5,7 +6,7 @@ const GRID = 4,
     WIDTH = GRID * SIDE;
 import { SIZE, makeSlopes } from "./ocean-spectrum.ts";
 const HEIGHT = WIDTH + SIZE + 2;
-function expand(bits: any, data: number[], x: number, y: number, stride = WIDTH) {
+function expand(bits: Uint8Array, data: Uint8ClampedArray, x: number, y: number, stride = WIDTH) {
     for (let row = 0; row < SIDE; row++)
         for (let byte = 0; byte < SIDE / 8; byte++) {
             const v = bits[(row * SIDE) / 8 + byte],
@@ -15,7 +16,7 @@ function expand(bits: any, data: number[], x: number, y: number, stride = WIDTH)
             else for (let j = 0; j < 8; j++) data[i + j] = v & (1 << j) ? 255 : 0;
         }
 }
-function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=false, offshore=false) {
+function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, fetchEnabled=false, offshore=false) {
     const supported = map.renderer.capabilities.maxTextures >= 16;
     const stats = {
         supported,
@@ -26,11 +27,11 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         uploads: 0,
         uploadBytes: 0
     };
-    let data: any,
-        workTimer: any,
+    let data: Uint8Array<ArrayBuffer> | undefined,
+        workTimer: string | number | NodeJS.Timeout | undefined,
         disposed = false,
-        slopes: any;
-    let tilePatch: any, slopePatch: any, fetchPatch: any;
+        slopes: Uint8Array | undefined;
+    let tilePatch: import("three").DataTexture | undefined, slopePatch: Texture | undefined, fetchPatch: Texture | undefined;
     const fetchWidth=waterFetchModule.SIDE;
     const fetchX=4*(SIZE+2);
     const offset = new THREE.Vector2();
@@ -58,7 +59,7 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
                         }
                 workTimer = undefined;
                 if (texture) {
-                    const bottom=data.subarray(WIDTH*WIDTH);
+                    const bottom=data!.subarray(WIDTH*WIDTH);
                     for(let row=0;row<SIZE+2;row++)
                         bottom.set(slopes.subarray(row*WIDTH,row*WIDTH+fetchX),row*WIDTH);
                     slopePatch = new THREE.DataTexture(bottom, WIDTH, SIZE + 2, format);
@@ -73,8 +74,8 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         }
         workTimer = setTimeout(advance, 0);
     }
-    let texture: any,
-        previous: any[] = [],
+    let texture: import("three").DataTexture | undefined,
+        previous: (Uint8Array | undefined)[] = [],
         x0: number | undefined,
         y0: number | undefined,
         serial = 0,
@@ -99,8 +100,8 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         births.clear();
         x0 = y0 = undefined;
     }
-    function update(entries: any, mode: string) {
-        const entry = entries.find((e: any) => e.dataSource.name === "buildings");
+    function update(entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[], mode: string) {
+        const entry = entries.find((e) => e.dataSource.name === "buildings");
         if (!stats.enabled || !entry || mode !== "a" || map.zoomLevel < 13.1) {
             if (texture) release();
             return;
@@ -112,7 +113,7 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
             sameOrigin = x0 === left && y0 === top;
         let count = 0;
         for (const tile of entry.renderedTiles.values()) {
-            const bits = tile.waterMask;
+            const bits = (tile as typeof tile & {waterMask?: Uint8Array}).waterMask;
             if (!bits) continue;
             const x = mod(tile.tileKey.column - left),
                 y = tile.tileKey.row - top;
@@ -157,7 +158,7 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         if (same) return;
         if (!data) {
             data = new Uint8Array(WIDTH * HEIGHT);
-            if (slopes) data.set(slopes, WIDTH * WIDTH);
+            if (slopes) data!.set(slopes, WIDTH * WIDTH);
             else if (workTimer === undefined) fillSlopes();
             tilePatch = new THREE.DataTexture(new Uint8Array(SIDE * SIDE), SIDE, SIDE, format);
         }
@@ -169,26 +170,26 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         for (const i of changed) {
             const x = (i % GRID) * SIDE,
                 y = Math.floor(i / GRID) * SIDE,
-                bytes = tilePatch.image.data;
+                bytes = tilePatch!.image.data;
             bytes.fill(0);
             if (masks[i]) expand(masks[i], bytes, 0, 0, SIDE);
             for (let row = 0; row < SIDE; row++)
-                data.set(bytes.subarray(row * SIDE, (row + 1) * SIDE), (y + row) * WIDTH + x);
+                data!.set(bytes.subarray(row * SIDE, (row + 1) * SIDE), (y + row) * WIDTH + x);
             if (partial) {
-                map.renderer.copyTextureToTexture(offset.set(x, y), tilePatch, texture);
+                map.renderer.copyTextureToTexture(offset.set(x, y), tilePatch!, texture!);
                 stats.uploadBytes += bytes.length;
             }
         }
         // Both scalar fields share the scratch patch and unused space next to the waves.
-        function updateField(column: number, fill: any) {
+        function updateField(column: number, fill: typeof import("./water-fetch").fillFetch) {
             fetchPatch??=new THREE.DataTexture(new Uint8Array(fetchWidth*fetchWidth),fetchWidth,fetchWidth,format);
             const patch=fetchPatch.image.data;
             const metres=Math.cos(lat)*40075016.7/N*GRID/fetchWidth;
-            fill(data, WIDTH, masks, metres, patch);
+            fill(data!, WIDTH, masks, metres, patch);
             for(let row=0;row<fetchWidth;row++)
-                data.set(patch.subarray(row*fetchWidth,(row+1)*fetchWidth),(WIDTH+row+1)*WIDTH+column);
+                data!.set(patch.subarray(row*fetchWidth,(row+1)*fetchWidth),(WIDTH+row+1)*WIDTH+column);
             if(partial){
-                map.renderer.copyTextureToTexture(offset.set(column,WIDTH+1),fetchPatch,texture);
+                map.renderer.copyTextureToTexture(offset.set(column,WIDTH+1),fetchPatch,texture!);
                 stats.uploadBytes+=patch.length;
             }
         }
@@ -213,7 +214,7 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         stats.active = true;
         serial++;
     }
-    function bind(mat: any, key: any) {
+    function bind(mat: import("three").ShaderMaterial, key: import("@xyzmaps/harp-geoutils").TileKey) {
         const d = mat.defines;
         if (!stats.active) {
             if (d.EARTH_MAPPED_WATER) {
@@ -246,13 +247,14 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         stats,
         update,
         bind,
-        nearbyLevel(target: any,elevation: any,sample: any) {
+        nearbyLevel(target: { longitude: number; latitude: number; },elevation: import("./render-types").TerrainHeight,sample: import("three").Vector2) {
             if(!stats.active)return;
             const x=(target.longitude+180)/360*N, y=(1-Math.asinh(Math.tan(target.latitude*Math.PI/180))/Math.PI)*.5*N;
             let best=Infinity, level: [number, number] | undefined;
             // Sample interiors of classified water polygons. A camera focused
             // on a hillside can still see a lake hundreds of metres below it.
             previous.forEach((bits,i)=>{
+                if (!bits) return;
                 const left=x0!+i%4, top=y0!+Math.floor(i/4);
                 for(let v=8;v<SIDE;v+=16)for(let u=8;u<SIDE;u+=16){
                     if(!(bits[(v*SIDE+u)>>3]&(1<<(u&7))))continue;
@@ -268,7 +270,7 @@ function mappedWater(THREE: typeof import("../three"), map: any, fetchEnabled=fa
         get revision() {
             return serial;
         },
-        setEnabled(on: any) {
+        setEnabled(on: boolean) {
             stats.enabled = !!on && supported;
             map.update();
         },

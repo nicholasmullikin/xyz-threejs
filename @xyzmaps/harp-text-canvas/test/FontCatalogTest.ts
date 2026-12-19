@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Font, UnicodeBlock, FontCatalogJson, FontBlockJson } from "../lib/rendering/FontCatalog";
 import { getTestResourceUrl } from "@xyzmaps/harp-test-utils";
 import { assert } from "chai";
 import * as sinon from "sinon";
@@ -18,7 +19,7 @@ async function loadTexture(url: string): Promise<THREE.Texture> {
     });
 }
 
-async function loadJSON(url: string): Promise<any> {
+async function loadJSON<T>(url: string): Promise<T> {
     const response = await fetch(url);
     if (!response.ok) {
         throw new Error(`${url} Status Text:  ${response.statusText}`);
@@ -35,10 +36,10 @@ function createFontCatalogStub(
     stub_maxWidth: number,
     stub_maxHeight: number,
     stub_distanceRange: number,
-    stub_fonts: any[],
-    stub_unicodeBlocks: any[],
+    stub_fonts: Font[],
+    stub_unicodeBlocks: UnicodeBlock[],
     stub_maxCodePointCount: number,
-    stub_replacementJson: any,
+    stub_replacementJson: FontBlockJson,
     stub_replacementTexture: THREE.Texture
 ): FontCatalog {
     const replacementFont = stub_fonts.find(font => font.name === "Extra");
@@ -58,7 +59,7 @@ function createFontCatalogStub(
         replacementFont!
     );
 
-    return ({
+    return {
         url: stub_url,
         name: stub_name,
         type: stub_type,
@@ -85,10 +86,10 @@ function createFontCatalogStub(
                 return;
             }
         },
-        m_loadingJson: new Map<string, Promise<any>>(),
+        m_loadingJson: new Map<string, Promise<unknown>>(),
         m_loadingPages: new Map<string, Promise<THREE.Texture>>(),
         m_loadingGlyphs: new Map<string, Promise<GlyphData>>(),
-        m_loadedJson: new Map<string, any>(),
+        m_loadedJson: new Map<string, unknown>(),
         m_loadedPages: new Map<string, THREE.Texture>(),
         m_loadedGlyphs: new Map<string, Map<number, GlyphData>>(),
         dispose: FontCatalog.prototype.dispose,
@@ -103,11 +104,11 @@ function createFontCatalogStub(
         getGlyph: FontCatalog.prototype.getGlyph,
         getGlyphs: FontCatalog.prototype.getGlyphs,
         getFont: FontCatalog.prototype.getFont,
-        createReplacementGlyph: (FontCatalog.prototype as any).createReplacementGlyph,
-        loadAssets: (FontCatalog.prototype as any).loadAssets,
-        loadPage: (FontCatalog.prototype as any).loadPage,
-        getAssetsPath: (FontCatalog.prototype as any).getAssetsPath
-    } as any) as FontCatalog;
+        createReplacementGlyph: FontCatalog.prototype["createReplacementGlyph"],
+        loadAssets: FontCatalog.prototype["loadAssets"],
+        loadPage: FontCatalog.prototype["loadPage"],
+        getAssetsPath: FontCatalog.prototype["getAssetsPath"]
+    } as unknown as FontCatalog;
 }
 
 const textSamples = [
@@ -151,10 +152,10 @@ describe("FontCatalog", () => {
     const textRenderStyle = new TextRenderStyle();
     let fontCatalog: FontCatalog;
     it("Creates an instance successfully.", async () => {
-        const catalogJson = await loadJSON(
+        const catalogJson = await loadJSON<FontCatalogJson>(
             getTestResourceUrl("@xyzmaps/harp-fontcatalog", "resources/Default_FontCatalog.json")
         );
-        const replacementJson = await loadJSON(
+        const replacementJson = await loadJSON<FontBlockJson>(
             getTestResourceUrl(
                 "@xyzmaps/harp-fontcatalog",
                 "resources/Default_Assets/Extra/Specials.json"
@@ -234,7 +235,7 @@ describe("FontCatalog", () => {
             // Make this glyph a replacement, which should lead to the glyph not being rendered on
             // production. Normally, the property `isReplacement` is only true for the replacement
             // glyph, the "<?>".
-            (glyph as any).isReplacement = true;
+            (glyph as { isReplacement: boolean }).isReplacement = true;
             fontCatalog.showReplacementGlyphs = false;
 
             // should be undefined in production...
@@ -247,7 +248,7 @@ describe("FontCatalog", () => {
             assert.strictEqual(fontCatalog.getGlyphs(char, renderStyle)!.length, 1);
             assert.strictEqual(fontCatalog.getGlyphs(char, renderStyle)![0], glyph);
         } finally {
-            (glyph as any).isReplacement = false;
+            (glyph as { isReplacement: boolean }).isReplacement = false;
         }
     });
 

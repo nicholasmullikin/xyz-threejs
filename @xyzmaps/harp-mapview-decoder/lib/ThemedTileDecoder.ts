@@ -64,7 +64,7 @@ export abstract class ThemedTileDecoder implements ITileDecoder {
             this.languages = options.languages;
         }
         if (customOptions !== undefined && customOptions.storageLevelOffset !== undefined) {
-            this.m_storageLevelOffset = customOptions.storageLevelOffset;
+            this.m_storageLevelOffset = customOptions.storageLevelOffset as number;
         }
     }
 

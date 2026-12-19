@@ -208,7 +208,7 @@ export function getShaderMaterialDefine(
  * @see setShaderMaterialDefine.
  */
 export function setShaderDefine(
-    defines: { [key: string]: any },
+    defines: { [key: string]: unknown },
     key: string,
     value: boolean | number
 ): boolean {
@@ -235,7 +235,7 @@ export function setShaderDefine(
  * @param defines - The `defines` map.
  * @param key - The identifier of the _define_.
  */
-export function getShaderDefine(defines: { [key: string]: any }, key: string): boolean | number {
+export function getShaderDefine(defines: { [key: string]: unknown }, key: string): boolean | number {
     const currentValue = defines[key];
     const semanticValue =
         currentValue === DEFINE_BOOL_FALSE
@@ -243,5 +243,5 @@ export function getShaderDefine(defines: { [key: string]: any }, key: string): b
             : currentValue === DEFINE_BOOL_TRUE
             ? true
             : currentValue;
-    return semanticValue;
+    return semanticValue as boolean | number;
 }

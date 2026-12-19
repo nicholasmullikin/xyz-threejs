@@ -51,7 +51,7 @@ export class Env {
      *
      * @param object - The object to test.
      */
-    static isEnv(object: any): object is Env {
+    static isEnv(object: unknown): object is Env {
         return object instanceof Env;
     }
 
@@ -119,7 +119,7 @@ export class MapEnv extends Env {
      * @override
      */
     unmap(): ValueMap {
-        const obj: any = this.parent ? this.parent.unmap() : {};
+        const obj: ValueMap = this.parent ? this.parent.unmap() : {};
         for (const key in this.entries) {
             if (this.entries.hasOwnProperty(key)) {
                 obj[key] = this.entries[key];

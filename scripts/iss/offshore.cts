@@ -1,5 +1,5 @@
 // Installed by the ISS recorder only. Both flights are fully dark, with clouds disabled.
-module.exports = function installOffshore(samples: any) {
+module.exports = function installOffshore(samples: number[][]) {
   const {map, THREE} = window.probe
   const geometry = new THREE.BufferGeometry()
   const positions = [], weights = []
@@ -39,7 +39,7 @@ module.exports = function installOffshore(samples: any) {
   points.frustumCulled = false
   scene.add(points)
   const render = window.pose
-  window.pose = (pose: any) => {
+  window.pose = (pose: number[][]) => {
     render(pose)
     window.beforeOffshore = map.canvas.toDataURL('image/jpeg',.96)
     const renderer = map.renderer

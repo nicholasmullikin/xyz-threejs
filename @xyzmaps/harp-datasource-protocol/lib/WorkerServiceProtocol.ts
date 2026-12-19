@@ -43,12 +43,13 @@ export namespace WorkerServiceProtocol {
     /**
      * Type guard to check if an object is a signal message from worker.
      */
-    export function isInitializedMessage(message: any): message is InitializedMessage {
+    export function isInitializedMessage(message: unknown): message is InitializedMessage {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message &&
-            typeof message.service === "string" &&
-            typeof message.type === "string" &&
-            message.type === ServiceMessageName.Initialized
+            !!candidate &&
+            typeof candidate.service === "string" &&
+            typeof candidate.type === "string" &&
+            candidate.type === ServiceMessageName.Initialized
         );
     }
 
@@ -123,18 +124,19 @@ export namespace WorkerServiceProtocol {
     export interface RequestMessage extends ServiceMessage {
         type: ServiceMessageName.Request;
         messageId: number;
-        request: any;
+        request: unknown;
     }
 
     /**
      * Type guard to check if an object is a request message sent to a worker.
      */
-    export function isRequestMessage(message: any): message is RequestMessage {
+    export function isRequestMessage(message: unknown): message is RequestMessage {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message &&
-            typeof message.service === "string" &&
-            typeof message.type === "string" &&
-            message.type === ServiceMessageName.Request
+            !!candidate &&
+            typeof candidate.service === "string" &&
+            typeof candidate.type === "string" &&
+            candidate.type === ServiceMessageName.Request
         );
     }
 
@@ -153,12 +155,13 @@ export namespace WorkerServiceProtocol {
     /**
      * Type guard to check if an object is a request message sent to a worker.
      */
-    export function isResponseMessage(message: any): message is ResponseMessage {
+    export function isResponseMessage(message: unknown): message is ResponseMessage {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message &&
-            typeof message.service === "string" &&
-            typeof message.type === "string" &&
-            message.type === ServiceMessageName.Response
+            !!candidate &&
+            typeof candidate.service === "string" &&
+            typeof candidate.type === "string" &&
+            candidate.type === ServiceMessageName.Response
         );
     }
 }

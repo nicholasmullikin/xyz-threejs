@@ -52,9 +52,9 @@ describe("Interpolation", function () {
 
         assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, -Infinity), 0);
         assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 0), 0);
-        assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 2.5), 0);
+        assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 2.5) as number, 0);
         assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 5), 100);
-        assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 7.5), 100);
+        assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 7.5) as number, 100);
         assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, 10), 500);
         assert.strictEqual(evaluateInterpolatedPropertyZoom(numberProperty, Infinity), 500);
 
@@ -88,9 +88,9 @@ describe("Interpolation", function () {
 
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, -Infinity), 0);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 0), 0);
-        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 2.5), 50);
+        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 2.5) as number, 50);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 5), 100);
-        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 7.5), 300);
+        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 7.5) as number, 300);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 10), 500);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, Infinity), 500);
 
@@ -110,9 +110,9 @@ describe("Interpolation", function () {
 
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, -Infinity), 0);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 0), 0);
-        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 2.5), 31.25);
+        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 2.5) as number, 31.25);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 5), 100);
-        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 7.5), 281.25);
+        assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 7.5) as number, 281.25);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 10), 500);
         assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, Infinity), 500);
 
@@ -133,9 +133,9 @@ describe("Interpolation", function () {
 
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, -Infinity), 0);
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 0), 0);
-            assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 2.5), 50);
+            assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 2.5) as number, 50);
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 5), 100);
-            assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 7.5), 300);
+            assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 7.5) as number, 300);
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 10), 500);
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, Infinity), 500);
 
@@ -157,13 +157,13 @@ describe("Interpolation", function () {
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, -Infinity), 0);
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 0), 0);
             assert.approximately(
-                evaluateInterpolatedPropertyZoom(numberProperty, 2.5),
+                evaluateInterpolatedPropertyZoom(numberProperty, 2.5) as number,
                 15.022,
                 eps
             );
             assert.equal(evaluateInterpolatedPropertyZoom(numberProperty, 5), 100);
             assert.approximately(
-                evaluateInterpolatedPropertyZoom(numberProperty, 7.5),
+                evaluateInterpolatedPropertyZoom(numberProperty, 7.5) as number,
                 160.088,
                 eps
             );

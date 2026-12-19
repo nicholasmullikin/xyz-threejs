@@ -1429,7 +1429,7 @@ export class VectorTileDataEmitter {
                 if (colorValue === undefined) {
                     colorValue = 0x000000;
                 }
-                tmpColor.set(colorValue as any);
+                tmpColor.set(colorValue as THREE.ColorRepresentation);
 
                 color = tmpColor;
             }

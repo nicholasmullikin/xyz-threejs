@@ -56,7 +56,7 @@ export namespace ThreejsAddAnimatedObject {
 
     let figure: MapAnchor<THREE.Group> | undefined;
     let mixer: THREE.AnimationMixer | undefined;
-    const onLoad = (object: any) => {
+    const onLoad = (object: THREE.Group) => {
         mixer = new THREE.AnimationMixer(object);
 
         const action = mixer.clipAction(object.animations[0]);

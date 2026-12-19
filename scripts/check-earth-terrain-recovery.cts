@@ -46,9 +46,9 @@ async function main() {
     await page.waitForFunction(
       () => {
         const m = window.probe.map,
-          source = m.getDataSourceByName("terrain"),
+          source = m.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource,
           entry = m.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource === source,
+            (e: import("@xyzmaps/harp-mapview").DataSourceTileList) => e.dataSource === source,
           )
         return (
           source.terrainHealth.fallbackTiles > 0 && entry?.allVisibleTileLoaded
@@ -61,19 +61,19 @@ async function main() {
       .match(/\/(\d+)\/(\d+)\/(\d+)\.pngraw$/)!
       .slice(1)
       .map(Number)
-    const fallback = await page.evaluate(([z, x, y]: any) => {
+    const fallback = await page.evaluate(([z, x, y]: number[]) => {
       const m = window.probe.map,
         e = m.visibleTileSet.dataSourceTileList.find(
-          (e: any) => e.dataSource.name === "terrain",
+          (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
         )
-      const failedTile = [...e.renderedTiles.values()].find(
+      const failedTile = [...e!.renderedTiles.values()].find(
         ({ tileKey: k }) => k.level === z && k.column === x && k.row === y,
       )
       return {
-        geometry: failedTile?.objects.find((o: any) => o.isMesh)?.geometry.uuid,
-        health: { ...e.dataSource.terrainHealth },
-        levels: [...e.renderedTiles.values()].map(t => t.tileKey.level),
-        allCovered: e.visibleTiles.every((t: any) => e.renderedTiles.has(t.uniqueKey)),
+        geometry: failedTile?.objects.find((o): o is import("three").Mesh => (o as import("three").Mesh).isMesh)?.geometry.uuid,
+        health: { ...(e!.dataSource as import("@xyzmaps/harp-earth").EarthTerrainDataSource).terrainHealth },
+        levels: [...e!.renderedTiles.values()].map(t => t.tileKey.level),
+        allCovered: e!.visibleTiles.every((t: import("@xyzmaps/harp-mapview").Tile) => e!.renderedTiles.has(t.uniqueKey)),
       }
     }, coordinates)
     assert.ok(fallback.geometry)
@@ -86,26 +86,26 @@ async function main() {
     fail = false
     // Exercise the real delayed repair, retaining the drawable child throughout.
     await page.waitForResponse(
-      (response: any) =>
+      (response: { url: () => string | URL; status: () => number }) =>
         new URL(response.url()).pathname === path && response.status() === 200,
       { timeout: 70000 },
     )
     await page.waitForFunction(
-      ([z, x, y, original]: any) => {
+      ([z, x, y, original]: [number, number, number, string]) => {
         const m = window.probe.map,
           e = m.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )
-        const repaired = [...e.renderedTiles.values()]
+        const repaired = [...e!.renderedTiles.values()]
           .find(
             ({ tileKey: k }) => k.level === z && k.column === x && k.row === y,
           )
-          ?.objects.find((o: any) => o.isMesh)?.geometry.uuid
+          ?.objects.find((o): o is import("three").Mesh => (o as import("three").Mesh).isMesh)?.geometry.uuid
         return (
           repaired &&
           repaired !== original &&
-          e.allVisibleTileLoaded &&
-          e.dataSource.terrainHealth.repairAttempts > 0
+          e!.allVisibleTileLoaded &&
+          (e!.dataSource as import("@xyzmaps/harp-earth").EarthTerrainDataSource).terrainHealth.repairAttempts > 0
         )
       },
       [...coordinates, fallback.geometry],

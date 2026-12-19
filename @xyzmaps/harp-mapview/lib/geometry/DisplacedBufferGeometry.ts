@@ -20,7 +20,7 @@ function getCompatibleAttribute(
     // GLBufferAttribute is not compatible, convert to BufferAttribute if possible
     // GLBufferAttribute has isGLBufferAttribute === true
     // BufferAttribute and InterleavedBufferAttribute have isBufferAttribute / isInterleavedBufferAttribute
-    if ((attr as any).isGLBufferAttribute) {
+    if ((attr as THREE.GLBufferAttribute).isGLBufferAttribute) {
         // Convert to BufferAttribute by cloning (may lose GPU buffer, but needed for CPU ops)
         // @ts-expect-error: .clone() exists on BufferAttribute
         return attr.clone() as THREE.BufferAttribute | THREE.InterleavedBufferAttribute;

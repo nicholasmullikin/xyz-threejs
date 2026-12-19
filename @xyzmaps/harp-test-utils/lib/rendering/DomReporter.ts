@@ -56,10 +56,10 @@ export class DomReporter {
         group1.style.flex = "1";
         group1.appendChild(document.createTextNode("Actual"));
         const actualImg = createImgElement(actual);
-        actualImg.style.width = "100%" as any;
+        actualImg.style.width = "100%";
         actualImg.style.height = "auto";
         actualImg.style.border = "1px solid grey";
-        (actualImg.style as any).imageRendering = "pixelated";
+        (actualImg.style).imageRendering = "pixelated";
         actualImg.className = "actual";
         group1.appendChild(actualImg);
 
@@ -68,10 +68,10 @@ export class DomReporter {
         group2.appendChild(document.createTextNode("Reference"));
         const expectedImg = expected ? createImgElement(expected) : document.createElement("img");
         expectedImg.className = "expected";
-        expectedImg.style.width = "100%" as any;
+        expectedImg.style.width = "100%";
         expectedImg.style.height = "auto";
         expectedImg.style.border = "1px solid grey";
-        (expectedImg.style as any).imageRendering = "pixelated";
+        (expectedImg.style).imageRendering = "pixelated";
         group2.appendChild(expectedImg);
 
         const group3 = document.createElement("div");
@@ -79,10 +79,10 @@ export class DomReporter {
         group3.appendChild(document.createTextNode("Difference"));
         const diffImg = diff ? createImgElement(diff) : document.createElement("img");
         diffImg.className = "diff";
-        diffImg.style.width = "100%" as any;
+        diffImg.style.width = "100%";
         diffImg.style.height = "auto";
         diffImg.style.border = "1px solid grey";
-        (diffImg.style as any).imageRendering = "pixelated";
+        (diffImg.style).imageRendering = "pixelated";
         group3.appendChild(diffImg);
 
         parent.appendChild(group1);

@@ -1,3 +1,6 @@
+import type { TileKey, GeoBox } from "@xyzmaps/harp-geoutils";
+import type { DecodedTile } from "@xyzmaps/harp-datasource-protocol";
+import type { TerrainTile } from "../../src/terrain-tile.ts";
 /*
  * Copyright © 2017-2019 HERE Europe B.V.
  * Licensed under Apache 2.0, see full license in LICENSE
@@ -17,7 +20,7 @@ import {
 const textureLoader = new THREE.TextureLoader()
 textureLoader.crossOrigin = ''
 
-function getTileTextureUrl (tile: any) {
+function getTileTextureUrl (tile: { tileKey: TileKey; geoBox: GeoBox }) {
   const textureTileKey = mercatorTilingScheme.getTileKey(tile.geoBox.center, tile.tileKey.level)
   if (!textureTileKey) throw new Error("Terrain tile falls outside texture coverage")
   const shard = Math.round(Math.random() * 3) + 1
@@ -25,7 +28,7 @@ function getTileTextureUrl (tile: any) {
   return `https://${shard}.aerial.maps.api.here.com/maptile/2.1/basetile/newest/satellite.day/${textureTileKey.level}/${textureTileKey.column}/${textureTileKey.rowCount() - textureTileKey.row - 1}/512/png?app_id=${config.APP_ID}&app_code=${config.APP_CODE}`
 }
 
-function fetchTileTexture (tile: any) {
+function fetchTileTexture (tile: { tileKey: TileKey; geoBox: GeoBox }) {
   const textureUrl = getTileTextureUrl(tile)
 
   return new Promise<THREE.Texture>((resolve, reject) => {
@@ -59,7 +62,7 @@ const defaultColorSteps = [
 const defaultLighting = new THREE.Vector3(0.7, 0, 0.5)
 const cesiumLighting = new THREE.Vector3(0, -1, 0)
 
-export default function getTileMaterial (mapTile: any, decodedTile: any, options: any) {
+export default function getTileMaterial (mapTile: TerrainTile | { tileKey: TileKey; geoBox: GeoBox; }, decodedTile: DecodedTile, options: { style: string; dataset?: string; }) {
   switch (options.style) {
     // Elevation Styling
     case stylesList[0]: {

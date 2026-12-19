@@ -213,7 +213,7 @@ export class FeaturesDataSource extends VectorTileDataSource {
     private addFeature(feature: MapViewFeature) {
         // Check if the feature is not already in there.
         const hasFeature = this.m_featureCollection.features.some(
-            _feature => _feature.properties.__mapViewUuid === feature.uuid
+            _feature => (_feature.properties as { __mapViewUuid: string }).__mapViewUuid === feature.uuid
         );
         if (hasFeature) {
             return;
@@ -223,7 +223,7 @@ export class FeaturesDataSource extends VectorTileDataSource {
         const geometry: FeatureGeometry = {
             type: feature.type,
             coordinates: feature.coordinates
-        } as any;
+        } as FeatureGeometry;
         const geojsonFeature: Feature = {
             type: "Feature",
             geometry,
@@ -238,7 +238,7 @@ export class FeaturesDataSource extends VectorTileDataSource {
     private removeFeature(feature: MapViewFeature) {
         // Remove geojson feature from the root FeatureCollection.
         const index = this.m_featureCollection.features.findIndex(
-            _feature => _feature.properties.__mapViewUuid === feature.uuid
+            _feature => (_feature.properties as { __mapViewUuid: string }).__mapViewUuid === feature.uuid
         );
 
         if (index === -1) {

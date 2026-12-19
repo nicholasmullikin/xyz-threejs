@@ -22,13 +22,13 @@ async function main() {
     const counts = await page.evaluate(() => {
       const map = window.probe.map
       map.earth.environment.setClouds(false)
-      const intersection = map.visibleTileSet.m_frustumIntersection,
+      const intersection = map.visibleTileSet["m_frustumIntersection"],
         compute = intersection.compute
       const source = map.visibleTileSet.dataSourceTileList.find(
-        (x: any) => x.dataSource.name === "terrain",
-      ).dataSource
+        (x: { dataSource: { name: string } }) => x.dataSource.name === "terrain",
+      )!.dataSource
       let count = 0
-      intersection.compute = function (...args: any[]) {
+      intersection.compute = function (...args) {
         count++
         return compute.apply(this, args)
       }
@@ -46,7 +46,7 @@ async function main() {
         })
         render()
         const stationary = Array.from({ length: 4 }, render)
-        source.stationaryTileSelectionRevision++
+        source.stationaryTileSelectionRevision!++
         const revised = render(),
           afterRevision = render()
         map.resize(480, 260)

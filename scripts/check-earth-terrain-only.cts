@@ -36,11 +36,11 @@ async function main() {
         const { map, terrain } = window.viewer
         const cut = map.getDataSourceTiles(terrain)
         return (
-          cut?.renderedTiles.size > 0 &&
-          [...cut.renderedTiles.values()].some(t =>
+          (cut?.renderedTiles.size ?? 0) > 0 &&
+          [...cut!.renderedTiles.values()].some(t =>
             t.objects.some(
-              (o: any) =>
-                o.geometry?.userData.attributeMetadata?.position?.maxHeight >
+              (o) =>
+                (o as import("three").Mesh).geometry?.userData.attributeMetadata?.position?.maxHeight >
                 7500,
             ),
           )
@@ -50,9 +50,9 @@ async function main() {
       const result = await page.evaluate(() => {
         const { map, terrain } = window.viewer,
           cut = map.getDataSourceTiles(terrain)
-        const meshes = [...cut.renderedTiles.values()]
+        const meshes = [...cut!.renderedTiles.values()]
           .flatMap(t => t.objects)
-          .filter(o => o.isMesh)
+          .filter((o): o is import("three").Mesh => (o as import("three").Mesh).isMesh)
         const meta = meshes.map(
           o => o.geometry.userData.attributeMetadata.position,
         )
@@ -69,7 +69,7 @@ async function main() {
           meshes: meshes.length,
           max: Math.max(...meta.map(m => m.maxHeight)),
           providers: [...new Set(meta.map(m => m.terrainProvider))],
-          earth: !!map.earth,
+          earth: !!(map as Partial<ProbeMap>).earth,
         }
       })
       console.log(result)

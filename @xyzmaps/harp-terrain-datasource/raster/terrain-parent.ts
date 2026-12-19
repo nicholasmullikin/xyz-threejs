@@ -1,8 +1,18 @@
+import type { TileKey, OrientedBox3 } from "@xyzmaps/harp-geoutils";
+import type { TerrainSurface } from "../geomorph/terrain-sample.ts";
+export interface ParentTerrainSurface extends TerrainSurface {
+    level: number;
+    column: number;
+    row: number;
+    matrix: ArrayLike<number>;
+}
 import { samplePosition } from "../geomorph/terrain-sample.ts";
 import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid.ts";
 
-const templates = new Map();
-function parentPatchLayout(parent: any, child: any) {
+export type TerrainParentPayload = (ParentTerrainSurface & { kind: "parent-terrain-surface" }) | { kind: "sea-level-fallback" };
+
+const templates = new Map<number, { width: number; diagonal: number; uv: Uint16Array; index: Uint16Array | Uint32Array; skirtVertices: number }>();
+function parentPatchLayout(parent: ParentTerrainSurface, child: TileKey) {
     const scale = 2 ** (child.level - parent.level),
         cells = (parent.width - 1) / scale;
     let diagonal = parent.topology ? 1 : parent.diagonal || 0;
@@ -14,7 +24,7 @@ function parentPatchLayout(parent: any, child: any) {
     if ((x + y) % 2) diagonal = -diagonal;
     const width = Math.max(1, Math.ceil(cells)) + 1;
     const id = width * 3 + diagonal;
-    if (templates.has(id)) return templates.get(id);
+    if (templates.has(id)) return templates.get(id)!;
     const count = width * width,
         n = width - 1,
         edge = perimeterIndices(width);
@@ -66,7 +76,7 @@ function parentPatchLayout(parent: any, child: any) {
 
 // Crop a resident ancestor's actual triangulated surface into a missing child's
 // tangent frame. Shared vertices stay on the same triangles at any zoom gap.
-function cropParentSurface(parent: any, child: any, frame: any, width: number, radius: number, skirtVertices = 0) {
+function cropParentSurface(parent: ParentTerrainSurface, child: TileKey, frame: { xAxis: { x: number; y: number; z: number; }; yAxis: { x: number; y: number; z: number; }; zAxis: { x: number; y: number; z: number; }; position: { x: number; y: number; z: number; }; extents: { x: number; y: number; z: number; }; } | OrientedBox3, width: number, radius: number, skirtVertices = 0) {
     const scale = 2 ** (child.level - parent.level);
     const offsetX = child.column - parent.column * scale,
         offsetY = child.row - parent.row * scale;

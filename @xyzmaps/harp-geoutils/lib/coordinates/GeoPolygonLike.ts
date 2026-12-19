@@ -25,13 +25,13 @@ export interface GeoPolygonLike {
  *
  * @beta, @internal
  */
-export function isGeoPolygonLike(object: any): object is GeoPolygonLike {
-    if (!object || (!Array.isArray(object.coordinates) && object.coordinates.length > 2)) {
+export function isGeoPolygonLike(object: unknown): object is GeoPolygonLike {
+    if (typeof object !== "object" || object === null || !("coordinates" in object) || !Array.isArray(object.coordinates) || object.coordinates.length < 3) {
         return false;
     }
     let isValid: boolean = true;
     //TODO: this might take a while, not sure this should be that extensive
-    object.coordinates.forEach((coord: any) => {
+    object.coordinates.forEach((coord: unknown) => {
         if (!isGeoCoordLike(object)) {
             isValid = false;
         }

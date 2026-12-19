@@ -89,7 +89,7 @@ export class MapTileCuller {
      */
     private getFrustumCorners(): THREE.Vector3[] {
         const frustumCorners = this.m_frustumCorners;
-        const invProjMatrix = (this.m_camera as any).projectionMatrixInverse as THREE.Matrix4;
+        const invProjMatrix = this.m_camera.projectionMatrixInverse as THREE.Matrix4;
 
         let cornerIndex = 0;
 

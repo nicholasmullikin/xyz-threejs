@@ -18,7 +18,7 @@ const ITALIC_ASSETS_PATH = "_ItalicAssets/";
 const BOLD_ITALIC_ASSETS_PATH = "_BoldItalicAssets/";
 const REPLACEMENT_PATH = "_Assets/Extra/";
 
-interface SrcGlyphData {
+export interface SrcGlyphData {
     id: number;
     x: number;
     y: number;
@@ -79,6 +79,22 @@ export interface UnicodeBlock {
  * resource, which can be sampled to render all currently loaded glyphs.
  *
  */
+export interface FontCatalogJson {
+    name: string;
+    type: string;
+    size: number;
+    maxWidth: number;
+    maxHeight: number;
+    distanceRange: number;
+    fonts: Font[];
+    supportedBlocks: UnicodeBlock[];
+}
+
+export interface FontBlockJson {
+    chars: SrcGlyphData[];
+    pages: string[];
+}
+
 export class FontCatalog {
     /**
      * Loads a `FontCatalog`.
@@ -91,10 +107,10 @@ export class FontCatalog {
      */
     static async load(path: string, maxCodePointCount: number): Promise<FontCatalog> {
         const url = new URL(path, window.location.href);
-        const fontCatalog = await FontCatalog.loadJSON(url.href);
+        const fontCatalog = await FontCatalog.loadJSON<FontCatalogJson>(url.href);
 
         const replacementDirUrl = new URL(`${fontCatalog.name}${REPLACEMENT_PATH}`, url);
-        const replacementJson = await FontCatalog.loadJSON(
+        const replacementJson = await FontCatalog.loadJSON<FontBlockJson>(
             replacementDirUrl.href + "Specials.json"
         );
         const replacementTexture = await FontCatalog.loadTexture(
@@ -145,7 +161,7 @@ export class FontCatalog {
         });
     }
 
-    static async loadJSON(url: string): Promise<any> {
+    static async loadJSON<T = unknown>(url: string): Promise<T> {
         const response = await fetch(url);
         if (!response.ok) {
             throw new Error(`${url} Status Text:  ${response.statusText}`);
@@ -156,10 +172,10 @@ export class FontCatalog {
 
     private readonly m_glyphTextureCache: GlyphTextureCache;
 
-    private readonly m_loadingJson: Map<string, Promise<any>>;
+    private readonly m_loadingJson: Map<string, Promise<FontBlockJson>>;
     private readonly m_loadingPages: Map<string, Promise<THREE.Texture>>;
     private readonly m_loadingGlyphs: Map<string, Promise<GlyphData>>;
-    private readonly m_loadedJson: Map<string, any>;
+    private readonly m_loadedJson: Map<string, FontBlockJson>;
     private readonly m_loadedPages: Map<string, THREE.Texture>;
     private readonly m_loadedGlyphs: Map<string, Map<number, GlyphData>>;
 
@@ -205,10 +221,10 @@ export class FontCatalog {
             this.maxHeight + 1
         );
 
-        this.m_loadingJson = new Map<string, Promise<any>>();
+        this.m_loadingJson = new Map<string, Promise<FontBlockJson>>();
         this.m_loadingPages = new Map<string, Promise<THREE.Texture>>();
         this.m_loadingGlyphs = new Map<string, Promise<GlyphData>>();
-        this.m_loadedJson = new Map<string, any>();
+        this.m_loadedJson = new Map<string, FontBlockJson>();
         this.m_loadedPages = new Map<string, THREE.Texture>();
         this.m_loadedGlyphs = new Map<string, Map<number, GlyphData>>();
     }
@@ -292,7 +308,7 @@ export class FontCatalog {
         font: Font,
         fontStyle: FontStyle,
         loadPages?: boolean
-    ): Promise<any> {
+    ): Promise<FontBlockJson | undefined> {
         const assetsPath = this.getAssetsPath(fontStyle, font);
         const jsonPath = `${assetsPath}/${block.name.replace(/ /g, "_")}.json`;
         let json = this.m_loadedJson.get(jsonPath);
@@ -300,7 +316,7 @@ export class FontCatalog {
             let jsonPromise = this.m_loadingJson.get(jsonPath);
             if (jsonPromise === undefined) {
                 try {
-                    jsonPromise = FontCatalog.loadJSON(jsonPath);
+                    jsonPromise = FontCatalog.loadJSON<FontBlockJson>(jsonPath);
                     this.m_loadingJson.set(jsonPath, jsonPromise);
                     json = await jsonPromise;
                     this.m_loadingJson.delete(jsonPath);
@@ -317,7 +333,7 @@ export class FontCatalog {
 
         const pagePromises: Array<Promise<THREE.Texture>> = [];
         if (loadPages === true) {
-            for (const page of json.pages) {
+            for (const page of json!.pages) {
                 pagePromises.push(this.loadPage(`${assetsPath}/${page}`));
             }
         }
@@ -339,7 +355,7 @@ export class FontCatalog {
         const jsonPath = `${assetsPath}/${block.name.replace(/ /g, "_")}.json`;
         const json = this.m_loadedJson.get(jsonPath);
         if (json !== undefined) {
-            for (const page of json.pages) {
+            for (const page of json!.pages) {
                 const pagePath = `${assetsPath}/${page}`;
                 this.m_loadingPages.delete(pagePath);
                 this.m_loadedPages.delete(pagePath);
@@ -542,11 +558,11 @@ export class FontCatalog {
 
     private createReplacementGlyph(codePoint: number, char: string, font: Font): GlyphData {
         const replacementGlyph = this.m_replacementGlyph.clone();
-        (replacementGlyph as any).codePoint = codePoint;
-        (replacementGlyph as any).character = char;
-        (replacementGlyph as any).font = font;
+        (replacementGlyph as { codePoint: number; character: string; font: Font; isReplacement: boolean }).codePoint = codePoint;
+        (replacementGlyph as { codePoint: number; character: string; font: Font; isReplacement: boolean }).character = char;
+        (replacementGlyph as { codePoint: number; character: string; font: Font; isReplacement: boolean }).font = font;
         // Glyphs for ASCII control characters and such are not really replacement glyphs.
-        (replacementGlyph as any).isReplacement = UnicodeUtils.isPrintable(codePoint);
+        (replacementGlyph as { codePoint: number; character: string; font: Font; isReplacement: boolean }).isReplacement = UnicodeUtils.isPrintable(codePoint);
         return replacementGlyph;
     }
 

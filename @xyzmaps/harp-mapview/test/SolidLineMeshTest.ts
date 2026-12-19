@@ -175,7 +175,7 @@ class SolidLineMeshBuilder {
     private static readonly DEFAULT_MATERIAL = new SolidLineMaterial({
         lineWidth: 1,
         outlineWidth: 1,
-        rendererCapabilities: { isWebGL2: false } as any
+        rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
     });
 
     readonly geometryBuilder: SolidLineGeometryBuilder;
@@ -535,7 +535,7 @@ describe("SolidLineMesh", function () {
                 2,
                 new SolidLineMaterial({
                     lineWidth: 5,
-                    rendererCapabilities: { isWebGL2: false } as any
+                    rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
                 })
             )
             .build();

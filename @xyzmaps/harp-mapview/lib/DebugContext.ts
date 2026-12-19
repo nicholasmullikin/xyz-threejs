@@ -51,7 +51,7 @@ class DebugOption extends THREE.EventDispatcher {
      *
      * @param value - The value of the option.
      */
-    constructor(public value: any) {
+    constructor(public value: unknown) {
         super();
     }
 
@@ -61,7 +61,7 @@ class DebugOption extends THREE.EventDispatcher {
      * @param value - The new value for the option.
      * @param name - The name of the option to set.
      */
-    set(value: any, name: string) {
+    set(value: unknown, name: string) {
         this.value = value;
         this.dispatchEvent({ type: DebugOption.SET_EVENT_TYPE, name, value });
     }
@@ -96,7 +96,7 @@ export class DebugContext {
      * @param name - Name of the option.
      * @param value - Value of the option.
      */
-    setValue(name: string, value: any): void {
+    setValue(name: string, value: unknown): void {
         let opt = this.m_optionsMap.get(name);
         if (!opt) {
             opt = new DebugOption(value);
@@ -111,7 +111,7 @@ export class DebugContext {
      *
      * @param name - Name of option.
      */
-    getValue(name: string): any {
+    getValue(name: string): unknown {
         const opt = this.m_optionsMap.get(name);
         return opt ? opt.value : undefined;
     }
@@ -174,7 +174,7 @@ export class DebugContext {
      * Provides access to the options map. This method is useful for creating an automatic
      * browser GUI.
      */
-    get options(): Map<string, any> {
+    get options(): Map<string, unknown> {
         return this.m_optionsMap;
     }
 

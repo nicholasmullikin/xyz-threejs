@@ -12,7 +12,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-const fields = [
+const fieldsForSurvey = [
   // mode 0 is an individual packed-noise channel, 1 a local cloud column,
   // and 2 the automatic regional column with constant geographic coverage.
   {
@@ -105,7 +105,7 @@ const fields = [
   },
 ]
 
-function survey({ noiseGLSL, densityGLSL, fields }: any) {
+function survey({ noiseGLSL, densityGLSL, fields }: {noiseGLSL: string; densityGLSL: string; fields: (typeof fieldsForSurvey)}) {
   const { THREE, map } = window.probe
   const width = 256,
     pixelsPerPeriod = 32
@@ -193,8 +193,8 @@ function survey({ noiseGLSL, densityGLSL, fields }: any) {
       const gl = renderer.getContext()
       if (
         gl.isContextLost() ||
-        renderer.info.programs.some(
-          (p: any) => !gl.getProgramParameter(p.program, gl.LINK_STATUS),
+        renderer.info.programs!.some(
+          (p: {program: WebGLProgram}) => !gl.getProgramParameter(p.program, gl.LINK_STATUS),
         )
       )
         throw Error("Cloud diagnostic shader failed")
@@ -303,7 +303,7 @@ async function main() {
       const rows = await page.evaluate(survey, {
         noiseGLSL,
         densityGLSL,
-        fields,
+        fields: fieldsForSurvey,
       })
       console.log(version, JSON.stringify(rows))
       for (const row of rows) {

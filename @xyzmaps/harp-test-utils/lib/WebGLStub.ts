@@ -41,7 +41,7 @@ export function getWebGLRendererStub(sandbox: sinon.SinonSandbox, clearColorStub
         info: { autoReset: true, reset: () => undefined },
         debug: { checkShaderErrors: true },
         capabilities: { isWebGL2: false },
-        setOpaqueSort: (a: any, b: any) => undefined,
+        setOpaqueSort: (a: unknown, b: unknown) => undefined,
         domElement: {
             addEventListener: () => {},
             removeEventListener: () => {}

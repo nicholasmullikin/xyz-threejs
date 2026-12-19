@@ -20,7 +20,7 @@ export namespace GeoJsonCustomShaderExample {
          */
         bbox?: [number, number, number, number];
 
-        [name: string]: any;
+        [name: string]: unknown;
     }
 
     const getGeoBox = () => {
@@ -126,7 +126,7 @@ export namespace GeoJsonCustomShaderExample {
 
         private addEvRange() {
             const datasource = new VectorTileDataSource({
-                dataProvider: new GeoJsonDataProvider("geojson", geojson as any),
+                dataProvider: new GeoJsonDataProvider("geojson", geojson as import("@xyzmaps/harp-datasource-protocol").GeoJson),
                 styleSetName: "geojson",
                 addGroundPlane: false
             });

@@ -38,7 +38,7 @@ const DefinesLineCapsMapping: { [key: number]: LineCaps } = Object.keys(
     const defineValue: number = LineCapsDefinesMapping[defineKey];
     r[defineValue] = defineKey;
     return r;
-}, ({} as any) as { [key: number]: LineCaps });
+}, ({} as unknown) as { [key: number]: LineCaps });
 
 export enum LineDashesModes {
     DASHES_SQUARE = 0,
@@ -59,7 +59,7 @@ const DefinesLineDashesMapping: { [key: number]: LineDashes } = Object.keys(
     const defineValue: number = LineDashesDefinesMapping[defineKey];
     r[defineValue] = defineKey;
     return r;
-}, ({} as any) as { [key: number]: LineDashes });
+}, ({} as unknown) as { [key: number]: LineDashes });
 
 /**
  * The vLength contains the actual line length, it's needed for the creation of line caps by
@@ -438,7 +438,7 @@ export class SolidLineMaterial
         FadingFeature.patchGlobalShaderChunks();
 
         // Setup default defines.
-        const defines: { [key: string]: any } = {
+        const defines: { [key: string]: unknown } = {
             CAPS_MODE: LineCapsModes.CAPS_ROUND,
             DASHES_MODE: LineDashesModes.DASHES_SQUARE
         };
@@ -533,11 +533,11 @@ export class SolidLineMaterial
         // Apply initial parameter values.
         if (params) {
             if (params.color !== undefined) {
-                tmpColor.set(params.color as any);
+                tmpColor.set(params.color as THREE.ColorRepresentation);
                 this.color = tmpColor;
             }
             if (params.outlineColor !== undefined) {
-                tmpColor.set(params.outlineColor as any);
+                tmpColor.set(params.outlineColor as THREE.ColorRepresentation);
                 this.outlineColor = tmpColor;
             }
             if (params.lineWidth !== undefined) {
@@ -577,7 +577,7 @@ export class SolidLineMaterial
                 this.dashes = params.dashes;
             }
             if (params.dashColor !== undefined) {
-                tmpColor.set(params.dashColor as any);
+                tmpColor.set(params.dashColor as THREE.ColorRepresentation);
                 this.dashColor = tmpColor;
             }
             if (params.dashSize !== undefined) {

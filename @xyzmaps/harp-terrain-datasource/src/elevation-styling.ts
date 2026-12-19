@@ -1,3 +1,4 @@
+import type { DecodedTile } from "@xyzmaps/harp-datasource-protocol";
 /*
  * Copyright © 2017-2019 HERE Europe B.V.
  * Licensed under Apache 2.0, see full license in LICENSE
@@ -27,11 +28,11 @@ const stylingOptionsDefaults = {
 }
 
 export class ElevationMaterial extends THREE.ShaderMaterial {
-  constructor (decodedTile: any, stylingOptions?: any) {
+  constructor (decodedTile: DecodedTile | undefined, stylingOptions?: { colorSteps: { color: THREE.Vector3; altitude: number; }[]; lightVector: THREE.Vector3; }) {
     const options = Object.assign({}, stylingOptionsDefaults, stylingOptions)
-    const sortedColorSteps = options.colorSteps.slice().sort((a: any, b: any) => a.altitude - b.altitude)
-    const colors = sortedColorSteps.map((item: any) => item.color)
-    const altitudes = sortedColorSteps.map((item: any) => item.altitude)
+    const sortedColorSteps = options.colorSteps.slice().sort((a, b) => a.altitude - b.altitude)
+    const colors = sortedColorSteps.map((item) => item.color)
+    const altitudes = sortedColorSteps.map((item) => item.altitude)
 
     const uniforms = THREE.UniformsUtils.merge([
       {
@@ -57,12 +58,12 @@ export class ElevationMaterial extends THREE.ShaderMaterial {
     })
   }
 
-  static containsOctNormals (decodedTile: any) {
+  static containsOctNormals (decodedTile: DecodedTile | undefined) {
     return this.containsAttribute(decodedTile, 'octNormal')
   }
 
-  static containsAttribute (decodedTile: any, name: string) {
-    const geometry = decodedTile.geometries[0]
-    return geometry && geometry.vertexAttributes && geometry.vertexAttributes.some((attribute: any) => attribute.name === name)
+  static containsAttribute (decodedTile: DecodedTile | undefined, name: string) {
+    const geometry = decodedTile?.geometries[0]
+    return geometry && geometry.vertexAttributes && geometry.vertexAttributes.some((attribute) => attribute.name === name)
   }
 }

@@ -26,7 +26,7 @@ async function main() {
       observations = { maxCacheBytes: 0, maxPending: 0, maxCache: 0, requestsAtOrbit: 0 }
     await installProbe(page)
     let injected = false
-    await page.route("**/planet/**/*.pbf", async (r: any) => {
+    await page.route("**/planet/**/*.pbf", async (r: import("playwright").Route) => {
       if (!injected) {
         injected = true
         await r.abort("failed")
@@ -45,7 +45,7 @@ async function main() {
     )
     await page.evaluate(() => {
       window.layerSamples = []
-      window.layerTimer = setInterval(
+      window.layerTimer = window.setInterval(
         () =>
           window.layerSamples.push({
             ...window.probe.map.earth.buildings.stats,
@@ -66,7 +66,7 @@ async function main() {
           const map = window.probe.map,
             stats = map.earth.buildings.stats
           const entry = map.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "buildings",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "buildings",
           )
           return (
             stats.pending === 0 &&
@@ -91,7 +91,8 @@ async function main() {
       geometryCount: window.probe.map.renderer.info.memory.geometries,
       buildingVertices: (() => {
         let count = 0
-        window.probe.map.scene.traverse((o: any) => {
+        window.probe.map.scene.traverse(object => {
+          const o = object as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
           if (o.material?.userData?.earthBuilding)
             count += o.geometry.attributes.position.count
         })
@@ -162,7 +163,7 @@ async function main() {
     const dark = await shot("orbit-night-unlit")
     await openControls(page, "Environment")
     await page.getByRole("button", { name: "Lights", exact: true }).click()
-    const diff = async (a: any, b: any) => {
+    const diff = async (a: Buffer, b: Buffer) => {
       const aa = await sharp(a).raw().toBuffer(),
         bb = await sharp(b).raw().toBuffer()
       let sum = 0,
@@ -202,10 +203,10 @@ async function main() {
       clearInterval(window.layerTimer)
       return window.layerSamples
     })
-    observations.maxPending = Math.max(...samples.map((s: any) => s.pending))
-    observations.maxCache = Math.max(...samples.map((s: any) => s.cache))
+    observations.maxPending = Math.max(...samples.map((s: {pending: number; cache: number; cacheBytes: number}) => s.pending))
+    observations.maxCache = Math.max(...samples.map((s: {pending: number; cache: number; cacheBytes: number}) => s.cache))
     observations.maxCacheBytes = Math.max(
-      ...samples.map((s: any) => s.cacheBytes || 0),
+      ...samples.map((s: {pending: number; cache: number; cacheBytes: number}) => s.cacheBytes || 0),
     )
     assert.ok(observations.maxPending <= 4)
     for (const state of samples)

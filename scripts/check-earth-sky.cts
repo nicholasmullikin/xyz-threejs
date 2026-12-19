@@ -14,9 +14,9 @@ const pw = require("playwright"),
         const { map, THREE, background } = window.probe
         background.setPaused(true)
         const sky = map.scene.children.find(
-          (o: any) =>
+          (o: ProbeNode) =>
             o.material?.uniforms?.transmittanceLut && o.renderOrder === 10000,
-        )
+        ) as ProbeMesh
         const scene = new THREE.Scene()
         scene.add(sky)
         const c = new THREE.PerspectiveCamera(35, 1, 0.1, 1000)

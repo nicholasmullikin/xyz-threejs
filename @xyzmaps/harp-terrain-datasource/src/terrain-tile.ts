@@ -1,3 +1,6 @@
+import type { TileKey, GeoCoordinates } from "@xyzmaps/harp-geoutils";
+import type { DecodedTile } from "@xyzmaps/harp-datasource-protocol";
+import type { TileObject } from "@xyzmaps/harp-mapview/lib/Tile";
 /*
  * Copyright © 2017-2019 HERE Europe B.V.
  * Licensed under Apache 2.0, see full license in LICENSE
@@ -5,7 +8,7 @@
  */
 
 import * as THREE from 'three'
-import { Tile, registerTileObject } from '@xyzmaps/harp-mapview'
+import { DataSource, Tile, registerTileObject } from '@xyzmaps/harp-mapview'
 
 import { ElevationMaterial } from './elevation-styling.ts'
 
@@ -20,13 +23,13 @@ export class TerrainTile extends Tile {
   private materialRequest?: MaterialRequest
   declare readonly dataSource: import("./index").TerrainDataSource
 
-  constructor (dataSource: any, tileKey: any) {
+  constructor (dataSource: DataSource, tileKey: TileKey) {
     super(dataSource, tileKey, 0, true)
   }
 
-  acceptTileUpdate (decodedTile: any) {
+  acceptTileUpdate (decodedTile: DecodedTile) {
     for (const geometry of decodedTile?.geometries ?? []) {
-      const position = geometry.vertexAttributes?.find((attr: any) => attr.name === 'position')
+      const position = geometry.vertexAttributes?.find((attr) => attr.name === 'position')
       if (!position?.metadata?.terrainNormalized) continue
 
       const { minHeight, maxHeight } = position.metadata
@@ -53,7 +56,7 @@ export class TerrainTile extends Tile {
         positions[i + 2] = worldPoint.dot(zAxis)
         elevations[i / 3] = elevation
       }
-      geometry.vertexAttributes.push({
+      geometry.vertexAttributes!.push({
         name: 'terrainElevation',
         type: 'float',
         buffer: elevations.buffer,
@@ -64,7 +67,7 @@ export class TerrainTile extends Tile {
     return true
   }
 
-  updateGeometry (...args: any[]) {
+  updateGeometry (...args: Parameters<Tile["updateGeometry"]>) {
     const { decodedTile } = this
     const { getTileMaterial } = this.dataSource.options
     if (getTileMaterial && decodedTile && decodedTile.geometries.length > 0 &&
@@ -138,7 +141,7 @@ export class TerrainTile extends Tile {
     super.dispose()
   }
 
-  calculateLocalDisplacement (geoCoordinates: any) {
+  calculateLocalDisplacement (geoCoordinates: GeoCoordinates) {
     const geometry = (this.objects.find(object => (object as THREE.Mesh).isMesh) as THREE.Mesh | undefined)?.geometry
     const position = geometry?.getAttribute('position')
     const index = geometry?.index
@@ -173,7 +176,7 @@ export class TerrainTile extends Tile {
     return displacement.applyMatrix4(rotation)
   }
 
-  addObject (geoCoordinates: any, object: any) {
+  addObject (geoCoordinates: GeoCoordinates, object: TileObject) {
     if (!this.disposed && this.geoBox.contains(geoCoordinates)) {
       object.displacement = this.calculateLocalDisplacement(geoCoordinates)
       registerTileObject(this, object, undefined)

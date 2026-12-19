@@ -1,6 +1,7 @@
+import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
 // Bound the detailed light atlas by the visible ground. Rows above the limb
 // contribute their far endpoint so the footprint also covers rays just below it.
-function atlasForGround(samples: any, longitude: number) {
+function atlasForGround(samples: GeoCoordinates[], longitude: number) {
     let left = Infinity,
         right = -Infinity,
         top = Infinity,
@@ -30,7 +31,7 @@ function nightView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-
         point = new THREE.Vector3();
     const matrix = new THREE.Matrix4(),
         projection = new THREE.Matrix4();
-    let previous: any, elevation: any;
+    let previous: { z: number; x: number; y: number; width: number; height: number; } | undefined, elevation: number;
     return () => {
         const camera = map.camera,
             target = map.target;

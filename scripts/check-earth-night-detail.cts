@@ -42,9 +42,9 @@ async function main() {
       await p.waitForFunction(
         () => window.probe?.map.earth.environment.status.nightReady,
       )
-      const setView = ([latitude, longitude, night]: any) =>
+      const setView = ([latitude, longitude, night]: [number, number, boolean]) =>
         p.evaluate(
-          ({ latitude, longitude, night }: any) => {
+          ({ latitude, longitude, night }: {latitude: number; longitude: number; night: boolean}) => {
             const m = window.probe.map
             m.earth.environment.setClouds(false)
             m.earth.setSunHour(

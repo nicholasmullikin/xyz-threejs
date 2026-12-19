@@ -1,9 +1,9 @@
 import { unpack } from "./building-coordinates.ts";
 // Query the interiors of the actual triangulated footprint, including its
 // courtyards. Count each airborne grid cell once even on very narrow triangles.
-function observedRoof(geometry: any, start: number, end: number, sample: any, ground: number, previous = 0) {
-    const roof = geometry.attributes.uv,
-        xy = geometry.attributes.tileUv,
+function observedRoof(geometry: import("three").BufferGeometry, start: number, end: number, sample: (x: number, y: number) => {id: number; value: number} | undefined, ground: number, previous = 0) {
+    const roof = geometry.attributes.uv as import("three").BufferAttribute,
+        xy = geometry.attributes.tileUv as import("three").BufferAttribute,
         index = geometry.index?.array;
     if (!index || roof.getY(start) !== -0.5) return;
     let last = start;

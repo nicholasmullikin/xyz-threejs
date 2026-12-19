@@ -1,11 +1,11 @@
 // Inlined into the host page and the iframe, ahead of both bundles.
-function drawOpeningSphere(surface: any, atlas: any, openingPose: any, cameraPose: any) {
+function drawOpeningSphere(surface: HTMLElement | null, atlas: { rows: string[]; palette: string }, openingPose: typeof import("./opening-pose.ts").openingPose, cameraPose: typeof import("@xyzmaps/harp-earth").cameraPose) {
     if (!surface) return;
     const hostCanvas = surface.tagName === "CANVAS";
-    const canvas = hostCanvas ? surface : document.createElement("canvas");
+    const canvas = hostCanvas ? surface as HTMLCanvasElement : document.createElement("canvas");
     const size = 224;
     canvas.width = canvas.height = size;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d")!;
     if (!ctx) return;
     const width = atlas.rows[0].length, height = atlas.rows.length;
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -40,13 +40,13 @@ function drawOpeningSphere(surface: any, atlas: any, openingPose: any, cameraPos
     const frame = ctx.createImageData(size, size);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     // Only the host of this iframe can hand over an opening flight.
-    const previous = hostCanvas ? canvas : frameElement?.parentElement?.querySelector("canvas[data-earth-opening]");
+    const previous = hostCanvas ? canvas : frameElement?.parentElement?.querySelector<HTMLCanvasElement>("canvas[data-earth-opening]");
     let elapsed = target ? 0 : Number(previous?.dataset.flightMs) || 0;
 
-    function paint(source?: any) {
+    function paint(source?: HTMLCanvasElement | null) {
         // The host can reserve space for navigation above the iframe.
-        const w = canvas.parentElement.clientWidth || innerWidth;
-        const h = canvas.parentElement.clientHeight || innerHeight;
+        const w = canvas.parentElement!.clientWidth || innerWidth;
+        const h = canvas.parentElement!.clientHeight || innerHeight;
         const { distance: d, tilt, eased, halfView } = openingPose(elapsed, w / Math.max(1, h));
         const pixels = Math.min(w, h) / (2 * halfView);
         const angle = fixedSun ? ((hour - 12) * 15 + longitude / radians + 112.15) * radians
@@ -68,8 +68,8 @@ function drawOpeningSphere(surface: any, atlas: any, openingPose: any, cameraPos
         if (!target && !fixedSun && (hostCanvas || source)) {
             const pose = [elapsed, w, h, Math.floor(now.getTime() / 86400000)].join();
             if (hostCanvas) canvas.dataset.flightPose = pose;
-            else if (source.dataset.flightPose === pose && source.width === size && source.height === size) {
-                ctx.drawImage(source, 0, 0);
+            else if (source!.dataset.flightPose === pose && source!.width === size && source!.height === size) {
+                ctx.drawImage(source!, 0, 0);
                 return;
             }
         }
@@ -137,7 +137,7 @@ function drawOpeningSphere(surface: any, atlas: any, openingPose: any, cameraPos
 
     let last = performance.now();
     let frameId = 0;
-    function message(event: any) {
+    function message(event: MessageEvent<{ type: string; active: boolean }>) {
         if (event.source !== parent || event.origin !== location.origin ||
             event.data?.type !== "earth-background-active") return;
         if (!event.data.active) {

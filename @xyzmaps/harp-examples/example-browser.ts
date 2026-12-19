@@ -77,8 +77,8 @@ function exampleBrowser(exampleDefinitions: ExampleDefinitions) {
                     href: "#" + pageUrl,
                     className: "link"
                 });
-                (linkElement as any).nameWithCategory = linkName;
-                (linkElement as any).nameWithoutCategory = visibleText;
+                (linkElement as HTMLAnchorElement & { nameWithCategory: string; nameWithoutCategory: string }).nameWithCategory = linkName;
+                (linkElement as HTMLAnchorElement & { nameWithCategory: string; nameWithoutCategory: string }).nameWithoutCategory = visibleText;
                 categories[linkSubMenu].push(linkElement);
                 elements.push(linkElement);
             });
@@ -117,7 +117,7 @@ function exampleBrowser(exampleDefinitions: ExampleDefinitions) {
         document.getElementById("magnifier-placeholder")!.style.cssText = "display:none;";
         document.getElementById("clearFilterButton")!.style.cssText = "";
         elements.forEach(anchor => {
-            anchor.innerText = (anchor as any).nameWithCategory;
+            anchor.innerText = (anchor as HTMLAnchorElement & { nameWithCategory: string; nameWithoutCategory: string }).nameWithCategory;
         });
         isSearching = true;
     }
@@ -130,7 +130,7 @@ function exampleBrowser(exampleDefinitions: ExampleDefinitions) {
         document.getElementById("clearFilterButton")!.style.cssText = "display:none;";
         elements.forEach(anchor => {
             anchor.classList.remove("filtered");
-            anchor.innerText = (anchor as any).nameWithoutCategory;
+            anchor.innerText = (anchor as HTMLAnchorElement & { nameWithCategory: string; nameWithoutCategory: string }).nameWithoutCategory;
         });
         (document.getElementById("filterInput") as HTMLInputElement).value = "";
         isSearching = false;
@@ -230,7 +230,7 @@ function exampleBrowser(exampleDefinitions: ExampleDefinitions) {
     }
 
     function createDomElement<T = HTMLElement>(name: string, options?: DomElementProps): T {
-        const element = (document.createElement(name) as any) as T;
+        const element = (document.createElement(name) as unknown) as T;
         if (options !== undefined) {
             // @ts-ignore
             Object.assign(element, options);

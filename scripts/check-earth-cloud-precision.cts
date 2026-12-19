@@ -11,7 +11,7 @@ const {
 } = require("./lib/earth-browser.cts")
 // One shell has two visible crossings when a ray grazes above the terrain.
 // Round-trip both through the same 16-bit normalized format as the depth texture.
-function checkGrazingDepth(cloudDepthGLSL: any) {
+function checkGrazingDepth(cloudDepthGLSL: string) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const radius = 6378.137
@@ -92,8 +92,8 @@ async function checkMovingCloudBank(mode: string) {
     height = 176
   const target = new THREE.WebGLRenderTarget(width, height)
   const render = renderer.render
-  let scene, directMaterial
-  renderer.render = function (current: any, camera: any) {
+  let scene: import("three").Object3D | undefined, directMaterial: import("three").ShaderMaterial | undefined
+  renderer.render = function (current: import("three").Object3D, camera: import("three").Camera) {
     if (current.userData.earthPass === "cloudVolume") scene = current
     return render.call(this, current, camera)
   }
@@ -148,13 +148,13 @@ async function checkMovingCloudBank(mode: string) {
       })
       await new Promise<void>(done => {
         function rendered() {
-          map.removeEventListener("didrender", rendered)
+          map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, rendered)
           done()
         }
-        map.addEventListener("didrender", rendered)
+        map.addEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, rendered)
         map.update()
       })
-      const mesh = scene!.children[0]
+      const mesh = scene!.children[0] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
       const material = mesh.material
       if (regional && !directMaterial) {
         // Keep the march and lighting identical. Only bypass the column interpolation.
@@ -177,11 +177,11 @@ async function checkMovingCloudBank(mode: string) {
         let current
         for (const reference of [false, true]) {
           if (checkMip) {
-            fixture.minFilter = reference ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter
-            fixture.needsUpdate = true
+            fixture!.minFilter = reference ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter
+            fixture!.needsUpdate = true
           } else if (reference && regional) {
-            directMaterial.uniforms = material.uniforms
-            mesh.material = directMaterial
+            directMaterial!.uniforms = material.uniforms
+            mesh.material = directMaterial!
           } else if (reference) {
             // Balanced adaptive sampling can already reach 160. Use a distinct grid.
             cloudSteps.value = 251
@@ -189,7 +189,7 @@ async function checkMovingCloudBank(mode: string) {
           }
           renderer.setRenderTarget(target)
           renderer.clear()
-          render.call(renderer, scene, map.camera)
+          render.call(renderer, scene!, map.camera)
           const pixels = new Uint8Array(width * height * 4)
           renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels)
           if (!reference) {
@@ -268,9 +268,9 @@ async function main() {
       const map = window.probe.map,
         renderer = map.renderer,
         render = renderer.render
-      renderer.render = function (scene: any, camera: any) {
+      renderer.render = function (scene: import("three").Object3D, camera: import("three").Camera) {
         if (scene.userData.earthPass === "cloudVolume")
-          window.cloudVolumeMaterial = scene.children[0].material
+          window.cloudVolumeMaterial = (scene.children[0] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>).material
         return render.call(this, scene, camera)
       }
       map.lookAt({

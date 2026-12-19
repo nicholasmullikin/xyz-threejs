@@ -110,7 +110,7 @@ test("indexed elevations use the finest local mesh and invalidate affected build
   const sample = (longitude: number, latitude = 30) =>
     e.terrainHeight({ latitude, longitude })
   const rev = (x: number, y: number) => e.terrainHeight.revisionForTile(x, y, 4)
-  const update = (...tiles: any[]) =>
+  const update = (...tiles: ReturnType<typeof tile>[]) =>
     e.update({ renderedTiles: new Map(tiles.map((t, i) => [i, t])) })
   const coarse = tile(0, 0, 0, 10),
     local = tile(2, 0, 1, 75),
@@ -282,7 +282,7 @@ test("solar and lunar position and apparent diameter agree with JPL Horizons", (
   const degrees = 180 / Math.PI
   for (const [date, sra, sdec, sdia, mra, mdec, mdia] of samples) {
     const { sun, moon } = ephemeris(Date.parse(date))
-    const ra = (b: any) => (b.ra * degrees + 360) % 360
+    const ra = (b: { ra: number }) => (b.ra * degrees + 360) % 360
     assert.ok(Math.hypot(ra(sun) - sra, sun.dec * degrees - sdec) < 0.01)
     assert.ok(Math.hypot(ra(moon) - mra, moon.dec * degrees - mdec) < 0.05)
     assert.ok(Math.abs(7200 * degrees * sun.radius - sdia) < 2)
@@ -340,7 +340,7 @@ test("explicit elevation separates the displayed mesh from the accepted source",
   const { createElevation } = require("./lib/earth-source.cts").load("elevation")
   const { createTerrainPicker } = require("./lib/earth-source.cts").load("terrain-picking")
   const cache = new Map()
-  const source: Record<string, any> = {
+  const source: {maxDataLevel: number; getCachedElevationTile(row: string, column: string, level: string): unknown; usesOpenBase?: boolean} = {
     maxDataLevel: 17,
     getCachedElevationTile: (row: string, column: string, level: string) => cache.get(level + "/" + column + "/" + row),
   }
@@ -353,7 +353,7 @@ test("explicit elevation separates the displayed mesh from the accepted source",
   const matrix = new THREE.Matrix4().makeBasis(east, up.clone().cross(east), up)
   const ray = new THREE.Ray(up.clone().multiplyScalar(R + 100000), up.clone().negate())
   const pick = createTerrainPicker(THREE)
-  function add(z: any, x: any, y: any, height: number, provider: number, metadata = {}) {
+  function add(z: string | number, x: string | number, y: string | number, height: number, provider: number, metadata = {}) {
     const geometry = new THREE.PlaneGeometry(32, 32, 2, 2).translate(0, 0, height)
     geometry.userData.attributeMetadata = { position: { terrainProvider: provider, ...metadata } }
     const mesh = new THREE.Mesh(geometry)
@@ -367,7 +367,7 @@ test("explicit elevation separates the displayed mesh from the accepted source",
     return tile
   }
   const coarse = add(level, column, row, 0, 2)
-  const draw = (tile?: any) => update({ renderedTiles: new Map(tile ? [[0, tile]] : []) })
+  const draw = (tile?: ReturnType<typeof add>) => update({ renderedTiles: new Map(tile ? [[0, tile]] : []) })
   const height = (mode: string) => query.queryElevation(geo, mode)
   draw(coarse)
   assert.equal(query.getDisplacementMap(geo), undefined)

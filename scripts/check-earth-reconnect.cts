@@ -51,10 +51,10 @@ async function main() {
     const sample = () =>
       page.evaluate(() => {
         const m = window.probe.map,
-          ds = m.getDataSourceByName("terrain"),
+          ds = m.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth/src/terrain-data-source").EarthTerrainDataSource,
           e = m.earth
         const shown = m.visibleTileSet.dataSourceTileList.find(
-          (d: any) => d.dataSource === ds,
+          (d: import("@xyzmaps/harp-mapview").DataSourceTileList) => d.dataSource === ds,
         )
         return {
           online: navigator.onLine,

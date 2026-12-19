@@ -1,6 +1,6 @@
 // Terrain normals are area-weighted face normals in the tile's tangent space.
 // Skirts use copies of the surface normals and do not contribute to its lighting.
-function accumulate(positions: number[], index: any, offset: number, normal: any, mask: number) {
+function accumulate(positions: ArrayLike<number>, index: Uint16Array | Uint32Array, offset: number, normal: Float32Array<ArrayBuffer>, mask: number) {
     const a = 3 * index[offset],
         b = 3 * index[offset + 1],
         c = 3 * index[offset + 2];
@@ -38,7 +38,7 @@ function accumulator(length: number) {
     return scratch;
 }
 
-function normalize(normal: any, i: number, output = normal, scale = 1) {
+function normalize(normal: Float32Array, i: number, output: Float32Array | Int16Array = normal, scale = 1) {
     const x = normal[i],
         y = normal[i + 1],
         z = normal[i + 2];
@@ -54,7 +54,7 @@ function normalize(normal: any, i: number, output = normal, scale = 1) {
     }
 }
 
-function surfaceNormals(positions: any, index: any, surfaceCount: number, end: number, existing: any) {
+function surfaceNormals(positions: ArrayLike<number>, index: Uint16Array | Uint32Array, surfaceCount: number, end: number, existing?: Int16Array | Float32Array) {
     const output = existing ?? new Float32Array(positions.length);
     const packed = output instanceof Int16Array;
     const sums = packed ? accumulator(3 * surfaceCount) : output;
@@ -71,12 +71,12 @@ function edgeMask(j: number, length: number) {
 
 // Keep one immutable plan per common grid size. Equal triangle counts alone
 // cannot identify alternating diagonals or the order of vertices on a seam.
-const grids = new Map();
-function matches(source: any, expected: any) {
+const grids = new Map<number, { index: Uint16Array | Uint32Array; perimeter: number[]; plan: ReturnType<typeof buildPlan> }>();
+function matches(source: ArrayLike<number>, expected: ArrayLike<number>) {
     for (let i = 0; i < expected.length; i++) if (source[i] !== expected[i]) return false;
     return true;
 }
-function boundaryFaces(index: any, surfaceCount: number, end: number, perimeter: any) {
+function boundaryFaces(index: Uint16Array | Uint32Array, surfaceCount: number, end: number, perimeter: number[]) {
     const cells = perimeter.length / 4;
     if (cells > 64 || (cells & (cells - 1)) || surfaceCount !== (cells + 1) ** 2 ||
         end !== 6 * cells * cells) {
@@ -92,7 +92,7 @@ function boundaryFaces(index: any, surfaceCount: number, end: number, perimeter:
 // When a seam moves, only the corners of triangles touching that seam change
 // normal. Include every incident triangle at those corners to preserve the exact
 // area weighting, including triangles one ring farther into the tile.
-function buildPlan(index: any, surfaceCount: number, end: number, perimeter: any) {
+function buildPlan(index: Uint16Array | Uint32Array, surfaceCount: number, end: number, perimeter: number[]) {
     const edge = new Uint8Array(surfaceCount);
     for (let j = 0; j < perimeter.length; j++) edge[perimeter[j]] = edgeMask(j, perimeter.length);
     const affected = new Uint8Array(surfaceCount);
@@ -116,7 +116,7 @@ function buildPlan(index: any, surfaceCount: number, end: number, perimeter: any
             faceMasks.push(a, b, c);
         }
     }
-    function masks(indices: any) {
+    function masks(indices: number[]) {
         const result = new Uint8Array(indices.length);
         for (let i = 0; i < indices.length; i++) result[i] = affected[indices[i]];
         return result;
@@ -130,7 +130,7 @@ function buildPlan(index: any, surfaceCount: number, end: number, perimeter: any
     };
 }
 
-function refreshBoundaryNormals(positions: any, index: any, normals: any, plan: any, dirty = 255) {
+function refreshBoundaryNormals(positions: ArrayLike<number>, index: Uint16Array | Uint32Array, normals: Float32Array | Int16Array, plan: ReturnType<typeof buildPlan>, dirty = 255) {
     const { vertices, faces, faceMasks, vertexMasks } = plan;
     const sums = accumulator(3 * (1 + vertices[vertices.length - 1]));
     const scale = normals instanceof Int16Array ? 32767 : 1;

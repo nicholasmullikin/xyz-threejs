@@ -7,7 +7,7 @@
 
 import { assert } from "chai";
 
-declare const global: any;
+declare const global: { self?: unknown; setTimeout: typeof setTimeout | ((callback: () => void, timeout: number) => ReturnType<typeof setTimeout>); setInterval: typeof setInterval | ((callback: () => void, timeout: number) => ReturnType<typeof setInterval>) };
 
 //    lots of stubs are needed which are just placeholders and are empty
 
@@ -22,7 +22,8 @@ export class FakeWebWorker {
     dispatchEvent() {}
 }
 
-type Listener = EventListener | EventListenerObject;
+type FakeEvent = { type: string; data?: unknown; message?: unknown };
+type Listener = ((event: Event) => void) | EventListenerObject;
 
 /**
  * Simple message queue that holds messages until some listener is registered.
@@ -32,9 +33,9 @@ type Listener = EventListener | EventListenerObject;
  */
 class MessageQueue {
     listeners: Listener[] = [];
-    messageQueue: any[] = [];
+    messageQueue: FakeEvent[] = [];
 
-    dispatchEvent(message: any) {
+    dispatchEvent(message: FakeEvent) {
         this.messageQueue.push(message);
         if (this.listeners.length > 0) {
             this.processPendingMessages();
@@ -55,9 +56,9 @@ class MessageQueue {
             const event = this.messageQueue.shift();
             this.listeners.forEach(listener => {
                 if (typeof listener === "function") {
-                    listener(event);
+                    listener(event as unknown as Event);
                 } else {
-                    listener.handleEvent(event);
+                    listener.handleEvent(event as unknown as Event);
                 }
             });
         }
@@ -89,7 +90,7 @@ export interface LimitedWorkerScope {
     onmessage?: (event: MessageEvent) => void;
     onerror?: (event: ErrorEvent) => void;
 
-    postMessage(message: any): void;
+    postMessage(message: unknown): void;
 }
 
 /**
@@ -114,10 +115,11 @@ export interface LimitedWorkerScope {
  * @param workerScript -  fake worker script to be executed
  */
 export function willExecuteWorkerScript(
-    workerConstructorStub: any,
+    workerConstructorStub: ReturnType<typeof import("@xyzmaps/harp-test-utils").stubGlobalConstructor>,
     workerScript: (self: LimitedWorkerScope, scriptUrl: string) => void
 ) {
-    workerConstructorStub.callsFake(function (this: FakeWorkerData, scriptUrl: string) {
+    workerConstructorStub.callsFake(function (this: FakeWorkerData, ...args: unknown[]) {
+        const scriptUrl = args[0] as string;
         const intListeners: ListenerMap = {
             message: new MessageQueue(),
             error: new MessageQueue()
@@ -130,13 +132,13 @@ export function willExecuteWorkerScript(
         this.extListeners = extListeners;
 
         const workerSelf: LimitedWorkerScope = {
-            set onmessage(listener: any) {
-                intListeners.message.addListener(listener);
+            set onmessage(listener: (event: MessageEvent) => void) {
+                intListeners.message.addListener(listener as EventListener);
             },
-            set onerror(listener: any) {
-                intListeners.error.addListener(listener);
+            set onerror(listener: (event: ErrorEvent) => void) {
+                intListeners.error.addListener(listener as EventListener);
             },
-            postMessage(message: any) {
+            postMessage(message: unknown) {
                 extListeners.message.dispatchEvent({ type: "message", data: message });
             }
         };
@@ -156,7 +158,7 @@ export function willExecuteWorkerScript(
 
     workerConstructorStub.prototype.postMessage.callsFake(function (
         this: FakeWorkerData,
-        message: any
+        message: unknown
     ) {
         this.intListeners.message.dispatchEvent({ type: "message", data: message });
     });
@@ -181,17 +183,17 @@ export function willExecuteWorkerScript(
 
     workerConstructorStub.prototype.dispatchEvent.callsFake(function (
         this: FakeWorkerData,
-        event: any
+        event: FakeEvent
     ) {
         this.extListeners.message.dispatchEvent(event);
     });
 }
 
 class FakeWorkerSelf {
-    static originalSelf: any;
+    static originalSelf: unknown;
     static shouldRestoreSelf: boolean = false;
-    static originalSetTimeout: any;
-    static originalSetInterval: any;
+    static originalSetTimeout: typeof setTimeout;
+    static originalSetInterval: typeof setInterval;
 
     /**
      * Sets new `self` to be used.

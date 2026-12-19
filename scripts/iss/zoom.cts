@@ -22,7 +22,7 @@ async function main() {
     const errors = browserErrors(page)
     await installProbe(page)
     await page.clock.setFixedTime(new Date("2018-10-06T00:00:00Z"))
-    await page.route("**/*", (r: any) => new URL(r.request().url()).origin === url.origin ? r.continue() : r.abort())
+    await page.route("**/*", (r: import("playwright").Route) => new URL(r.request().url()).origin === url.origin ? r.continue() : r.abort())
     await page.goto(url.href)
     await page.waitForFunction(() => window.probe?.map.earth.environment.status.nightReady)
     await page.waitForTimeout(1700)

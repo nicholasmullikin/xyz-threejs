@@ -22,7 +22,7 @@ async function loadBiome() {
         image.close();
     }
 }
-async function fetchRaster(x: string, y: string) {
+async function fetchRaster(x: number, y: number) {
     const controller = new AbortController(),
         timer = setTimeout(() => controller.abort(), 10000);
     try {
@@ -44,7 +44,7 @@ async function fetchRaster(x: string, y: string) {
         clearTimeout(timer);
     }
 }
-function raster(x: any, y: any) {
+function raster(x: number, y: number) {
     const key = x + "/" + y;
     let result = cache.get(key);
     if (result) cache.delete(key);

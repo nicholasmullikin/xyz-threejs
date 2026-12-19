@@ -254,7 +254,7 @@ export type JsonExprReference = ["ref", string];
  *
  * @param value - The value of a technique property.
  */
-export function isJsonExprReference(value: any): value is JsonExprReference {
+export function isJsonExprReference(value: unknown): value is JsonExprReference {
     return (
         Array.isArray(value) &&
         value.length === 2 &&
@@ -562,10 +562,10 @@ export interface NoneStyle
     extends BaseStyle<
         "none",
         {
-            [name: string]: any;
+            [name: string]: unknown;
         }
     > {
-    [name: string]: any;
+    [name: string]: unknown;
 }
 
 /**

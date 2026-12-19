@@ -50,7 +50,7 @@ async function main() {
         maxFar: 0,
         logDepth: window.probe.map.renderer.capabilities.logarithmicDepthBuffer,
       }
-      window.sampling = setInterval(() => {
+      window.sampling = window.setInterval(() => {
         const { map } = window.probe,
           o = window.observations,
           s = map.earth.stats
@@ -62,9 +62,9 @@ async function main() {
         for (const e of map.visibleTileSet.dataSourceTileList)
           if (e.dataSource.name === "terrain")
             for (const t of e.renderedTiles.values())
-              for (const mesh of t.objects)
+              for (const mesh of t.objects as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[])
                 if (mesh.isMesh) {
-                  const m = mesh.material
+                  const m = mesh.material as import("three").ShaderMaterial & { color?: import("three").Color }
                   if (m.color?.getHex() === 0x558855) o.greenFrames++
                   const u = m.uniforms
                   if (
@@ -78,8 +78,8 @@ async function main() {
     })
     const settle = () => settleImagery(page)
     await settle()
-    const move = async (view: any) =>
-      page.evaluate((v: number) => window.probe.map.lookAt(v), view)
+    const move = async (view: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) =>
+      page.evaluate((v: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => window.probe.map.lookAt(v), view)
     for (const zoom of [
       8.5, 9, 9.5, 10, 10.5, 11, 11.5, 11, 10.5, 10, 9.5, 9,
     ]) {
@@ -116,7 +116,7 @@ async function main() {
           near: window.probe.map.camera.near,
           far: window.probe.map.camera.far,
           tiles: window.probe.map.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )?.renderedTiles.size,
         })),
       )

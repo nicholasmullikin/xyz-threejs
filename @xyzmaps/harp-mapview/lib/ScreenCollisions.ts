@@ -10,7 +10,7 @@ import * as THREE from "three";
 
 import { debugContext } from "./DebugContext";
 
-declare const require: any;
+declare const require: NodeRequire;
 
 const RBush = require("rbush");
 
@@ -320,7 +320,7 @@ export class ScreenCollisionsDebug extends ScreenCollisions {
 
         // activate in the browser with:
         // window.__debugContext.setValue("DEBUG_SCREEN_COLLISIONS", true)
-        this.m_renderingEnabled = debugContext.getValue("DEBUG_SCREEN_COLLISIONS");
+        this.m_renderingEnabled = debugContext.getValue("DEBUG_SCREEN_COLLISIONS") as boolean;
     }
 
     /**

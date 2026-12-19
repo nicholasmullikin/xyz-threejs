@@ -92,11 +92,11 @@ class MockTileDecoder implements ITileDecoder {
 }
 
 function createMockMapView() {
-    return ({
+    return {
         projection: webMercatorProjection,
         getDataSourceByName() {},
         statistics: new Statistics()
-    } as any) as MapView;
+    } as unknown as MapView;
 }
 
 describe("TileLoader", function () {
@@ -251,9 +251,9 @@ describe("TileLoader", function () {
             expect(loadPromise).to.not.be.undefined;
 
             // mock loaded data state
-            (tileLoader as any).payload = new ArrayBuffer(5);
+            (tileLoader as unknown as { payload: ArrayBuffer }).payload = new ArrayBuffer(5);
             tileLoader.state = TileLoaderState.Loaded;
-            (tileLoader as any).startDecodeTile();
+            (tileLoader as unknown as { startDecodeTile(): void }).startDecodeTile();
 
             tileLoader.cancel();
             expect(tileLoader.state).to.equal(TileLoaderState.Canceled);

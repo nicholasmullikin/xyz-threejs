@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { GeometryType } from '@xyzmaps/harp-datasource-protocol'
+import { GeometryType, type DecoderOptions, type OptionsMap } from '@xyzmaps/harp-datasource-protocol'
 import UPNG from 'upng-js'
 
 export const DEM_ENCODINGS = {
@@ -32,8 +32,8 @@ export class PNGTileDecoder {
     return Promise.resolve()
   }
 
-  configure (options: any, customOptions: any) {
-    const next = { ...this.options, ...options, ...customOptions }
+  configure (options?: DecoderOptions | Partial<PNGTileDecoder["options"]>, customOptions?: OptionsMap) {
+    const next = { ...this.options, ...options, ...customOptions } as PNGTileDecoder["options"]
     const { widthSegments, heightSegments } = next
     if (!Number.isInteger(widthSegments) || widthSegments < 1 ||
         !Number.isInteger(heightSegments) || heightSegments < 1) {
@@ -53,7 +53,7 @@ export class PNGTileDecoder {
     this.indexArray = undefined
   }
 
-  readHeights (image: any) {
+  readHeights (image: UPNG.Image) {
     const { demEncoding, elevationExaggeration } = this.options
     const rgba = UPNG.toRGBA8(image)[0]
     const pixels = new Uint8Array(rgba)

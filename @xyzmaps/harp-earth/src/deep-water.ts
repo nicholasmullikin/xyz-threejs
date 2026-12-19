@@ -1,3 +1,5 @@
+import type { DataTexture } from "three";
+import type { Sky, Environment } from "./render-types";
 import * as waterLightingModule from "./water-lighting.ts";
 import * as skyViewModule from "./sky-view.ts";
 import * as environmentModule from "./environment.ts";
@@ -5,13 +7,13 @@ import * as atmosphereModule from "./atmosphere.ts";
 // Draw a single spherical sea surface when even the true geometric horizon
 // lies inside a conservatively land-free ETOPO neighbourhood.
 import { SIZE, makeSlopes } from "./ocean-spectrum.ts";
-function createDeepWater(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, env: any, clouds: any, wind: number, slopeGlint: boolean, debug: boolean) {
+function createDeepWater(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, env: Environment, clouds: ReturnType<typeof import("./water-reflections").cloudProbe> | undefined, wind: number, slopeGlint: boolean, debug: boolean) {
     const uniforms = {
         ...sky.uniforms,
         ...env.uniforms,
         ...clouds?.uniforms,
         waterWind: { value: wind },
-        deepWave: { value: null },
+        deepWave: { value: null as import("three").Texture | null },
         deepWeight: { value: 0 },
         deepAltitude: { value: 0 },
         deepPhase: { value: new THREE.Vector2() }
@@ -81,12 +83,12 @@ void main(){
     map.scene.add(mesh);
     const stats = { visible: false, clearanceKm: 0, weight: 0 };
     const abort = new AbortController();
-    let grid: any,
+    let grid: Uint8Array<ArrayBuffer> | undefined,
         loading = false,
         retry = 0,
-        job: any,
+        job: Generator<undefined, Uint8Array<ArrayBuffer>, unknown> | undefined,
         timer: ReturnType<typeof setTimeout> | undefined,
-        texture: any,
+        texture: DataTexture,
         disposed = false,
         readyAt = 0;
     function generate() {
@@ -96,7 +98,7 @@ void main(){
             if (disposed) return;
             const start = performance.now();
             do {
-                const s = job.next();
+                const s = job!.next();
                 if (!s.done) continue;
                 texture = new THREE.DataTexture(s.value, SIZE, SIZE, THREE.RGBAFormat);
                 texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -114,10 +116,10 @@ void main(){
         }
         timer = setTimeout(advance, 0);
     }
-    function update(on: any, now: number) {
+    function update(on: boolean, now: number) {
         stats.visible = mesh.visible = false;
         stats.weight = 0;
-        if (!on || document.hidden || !sky.uniforms.skyViewEnabled.value) return;
+        if (!on || document.hidden || !(sky.uniforms as Record<string, import("three").IUniform>).skyViewEnabled.value) return;
         const cam = map.camera.position,
             h = cam.length() * 0.001 - 6378.137;
         if (h <= 0 || h > 16) return;
@@ -152,7 +154,7 @@ void main(){
             ix = Math.floor(x),
             iy = Math.floor(y);
         const sample = (col: number, row: number) =>
-            grid[Math.min(127, Math.max(0, row)) * 256 + ((col + 256) % 256)] * 4;
+            grid![Math.min(127, Math.max(0, row)) * 256 + ((col + 256) % 256)] * 4;
         const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
         const km = lerp(
             lerp(sample(ix, iy), sample(ix + 1, iy), x - ix),

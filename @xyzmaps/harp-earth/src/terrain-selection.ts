@@ -1,17 +1,31 @@
+import type { Tile } from "@xyzmaps/harp-mapview";
+export type TileState = (key: TileKey, offset: number) => "ready" | "pending" | undefined;
+interface RequestNode {
+    key: TileKey;
+    entry: TileKeyEntry;
+    children: RequestNode[];
+    state: ReturnType<TileState>;
+    area: number;
+    hasReadyChild?: boolean;
+}
+interface RequestGroup { requests: RequestNode[]; area: number; missing: boolean }
+
+import type { TileKeyEntry } from "@xyzmaps/harp-mapview";
+import type { GeoCoordinates, TileKey } from "@xyzmaps/harp-geoutils";
 // The spherical terrain source has a single, unwrapped quadtree. Reserve a
 // drawable ancestor for every branch before spending the remaining slots on detail.
 function selectTerrainTiles(
-    nearestFirst: any,
+    nearestFirst: TileKeyEntry[],
     limit: number,
-    focus: any,
-    visibleShare: any,
+    focus: GeoCoordinates | undefined,
+    visibleShare: ((key: TileKey) => number) | undefined,
     survey = false,
-    previousSplits: any
+    previousSplits: Set<number>
 ) {
     if (limit <= 0) return [];
     if (nearestFirst.length <= limit) return nearestFirst;
     const nodes = new Map();
-    function insert(key: any, leaf: any) {
+    function insert(key: import("@xyzmaps/harp-geoutils").TileKey, leaf: TileKeyEntry) {
         const code = key.mortonCode();
         if (nodes.has(code)) return nodes.get(code);
         const node = { entry: { ...leaf, tileKey: key }, children: [], weight: 0 };
@@ -25,8 +39,8 @@ function selectTerrainTiles(
         : 0;
     // Shares from projected bounds and rendered terrain rays have different scales.
     // Normalize the bounds before mixing them, retaining coverage of thin silhouettes.
-    const areaOf = (leaf: any) => Math.min(1, Math.max(0.0001, leaf.area || 0));
-    const totalArea = focus ? nearestFirst.reduce((sum: number, leaf: any) => sum + areaOf(leaf), 0) : 1;
+    const areaOf = (leaf: TileKeyEntry) => Math.min(1, Math.max(0.0001, leaf.area || 0));
+    const totalArea = focus ? nearestFirst.reduce((sum: number, leaf) => sum + areaOf(leaf), 0) : 1;
     const sampleFraction = visibleShare ? (survey ? 0.4 : 0.25) : 0;
     for (const leaf of nearestFirst) {
         const key = leaf.tileKey,
@@ -65,9 +79,9 @@ function selectTerrainTiles(
     // the tile under the camera target gets even one of its final splits.
     if (focus) {
         const foreground = nearestFirst
-            .map((e: any) => nodes.get(e.tileKey.mortonCode()))
-            .filter((node: any) => node.entry.tileKey.level >= 13)
-            .sort((a: any, b: any) => a.focusDistance - b.focusDistance || b.weight - a.weight);
+            .map((e) => nodes.get(e.tileKey.mortonCode()))
+            .filter((node: { entry: { tileKey: { level: number; }; }; }) => node.entry.tileKey.level >= 13)
+            .sort((a: { focusDistance: number; weight: number; }, b: { focusDistance: number; weight: number; }) => a.focusDistance - b.focusDistance || b.weight - a.weight);
         const reserved = Math.floor(limit * 0.38);
         for (const leaf of foreground.slice(0, 9)) {
             const path = [];
@@ -98,7 +112,7 @@ function selectTerrainTiles(
             for (const child of branches[i].children) branches[i].weight += child.weight;
         // Favor the current cut for near ties. Rank only available splits so a
         // descendant never loses its turn because its parent was visited later.
-        const score = (node: any) =>
+        const score = (node: {weight: number; entry: TileKeyEntry; children: unknown[]}) =>
             (node.weight * (previousSplits?.has(node.entry.tileKey.mortonCode()) ? 1.35 : 1)) /
             Math.max(1, node.children.length - 1);
         const ranked = branches
@@ -122,14 +136,14 @@ function selectTerrainTiles(
     return [...selected].map(node => node.entry).sort((a, b) => a.distance - b.distance);
 }
 // Split progressively around the focus instead of switching the whole frustum at once.
-function surveyWindow(focus: any, distance: number, radius: number, base: number, active: boolean) {
+function surveyWindow(focus: GeoCoordinates, distance: number, radius: number, base: number, active: boolean) {
     const enter = 1800, exit = 2200;
     if (distance >= (active ? exit : enter)) return undefined;
     const lat = focus.latitude * Math.PI / 180;
     const fx = (focus.longitude + 180) / 360;
     const fy = (1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2;
     const scale = 2 * Math.PI * radius * Math.cos(lat);
-    return (key: any, split: any) => {
+    return (key: import("@xyzmaps/harp-geoutils").TileKey, split: boolean) => {
         const n = 2 ** key.level;
         const x = Math.abs(fx * n - key.column - 0.5);
         const dx = Math.max(0, Math.min(x, n - x) - 0.5);
@@ -144,22 +158,22 @@ export { selectTerrainTiles, surveyWindow };
 // independent set of requests for regions that will benefit from more detail.
 // A cold camera jump starts a few broad patches before it queues close detail.
 function planTerrainTiles(
-    desired: any,
-    state: any,
-    previous: any,
+    desired: TileKeyEntry[],
+    state: TileState,
+    previous: Iterable<Tile>,
     limit = 12,
-    selectRequests: any,
-    focus: any,
-    screenArea: any,
+    selectRequests: (groups: RequestGroup[], limit: number) => TileKeyEntry[],
+    focus: GeoCoordinates,
+    screenArea: ((key: import("@xyzmaps/harp-geoutils").TileKey, projected: number) => number) | undefined,
     detailBase = Infinity,
-    openingTiles: any
+    openingTiles?: TileKey[]
 ) {
-    if (desired.every((entry: any) => state(entry.tileKey, 0) === "ready")) {
+    if (desired.every((entry) => state(entry.tileKey, 0) === "ready")) {
         return { requests: desired, rendered: desired, retain: [], complete: true };
     }
     const nodes = new Map(),
         bootstrap = new Set();
-    function insert(key: any, entry: any) {
+    function insert(key: import("@xyzmaps/harp-geoutils").TileKey, entry: TileKeyEntry) {
         const id = key.mortonCode();
         let node = nodes.get(id);
         if (node) return node;
@@ -181,25 +195,25 @@ function planTerrainTiles(
         insert(key, entry);
     }
     // Only visible descendants participate in this sparse tree.
-    function classify(node: any) {
+    function classify(node: RequestNode) {
         for (const child of node.children) classify(child);
         node.hasReadyChild = node.children.some(
-            (child: any) => child.hasReadyChild || child.state === "ready"
+            (child) => child.hasReadyChild || child.state === "ready"
         );
         node.area = node.children.length
-            ? node.children.reduce((a: any, c: any) => a + c.area, 0)
+            ? node.children.reduce((a, c) => a + c.area, 0)
             : Math.min(1, Math.max(0.001, node.entry.area || 0));
     }
     const root = nodes.get(1);
     classify(root);
-    const rendered = [],
-        retain: any[] = [],
-        groups: any[] = [],
+    const rendered: (Tile | (TileKeyEntry & {cropFrom?: TileKey}))[] = [],
+        retain: TileKeyEntry[] = [],
+        groups: RequestGroup[] = [],
         uncovered = new Set();
     // Reveal each resident branch immediately. If a sibling is still loading,
     // its footprint can borrow a cropped patch of the nearest resident ancestor.
     // Draw the ancestor whole whenever no descendant improves the visible surface.
-    function reveal(node: any, ancestor?: any) {
+    function reveal(node: RequestNode, ancestor?: RequestNode) {
         if (node.state === "ready") ancestor = node;
         if (node.hasReadyChild) {
             for (const child of node.children) reveal(child, ancestor);
@@ -215,7 +229,7 @@ function planTerrainTiles(
     }
     const candidates = new Map(),
         retained = new Set();
-    function request(node: any, score: number, missing: boolean) {
+    function request(node: RequestNode, score: number, missing: boolean) {
         const code = node.key.mortonCode();
         let group = candidates.get(code);
         if (!group) {
@@ -232,7 +246,7 @@ function planTerrainTiles(
         : -1;
     // Find the best representative for each leaf independent of its siblings.
     // An already loading ancestor continues as long as its region is in view.
-    function visit(node: any, covering?: any, boot?: any, pending?: any) {
+    function visit(node: RequestNode, covering?: RequestNode, boot?: RequestNode, pending?: RequestNode) {
         if (node.state === "ready") {
             covering = node;
             pending = undefined;
@@ -248,18 +262,19 @@ function planTerrainTiles(
                 ? Math.max(0, Math.hypot(Math.min(x, n - x), focusY * n - key.row - 0.5) - 0.7)
                 : 100;
             const attention = 1 + 8 / (1 + focusDistance * focusDistance);
-            let candidate = pending;
-            if (!candidate) {
+            let candidate: RequestNode;
+            if (pending) candidate = pending;
+            else {
                 // Three zoom levels deliver an eightfold resolution gain while
                 // each intermediate can still cover a cluster of nearby leaves.
                 const z = covering
                     ? Math.min(key.level, covering.key.level + 3)
                     : (boot ?? node).key.level;
-                candidate = nodes.get(key.changedLevelBy(z - key.level).mortonCode());
+                candidate = nodes.get(key.changedLevelBy(z - key.level).mortonCode())!;
             }
             if (candidate.key.level > detailBase) {
                 const base = nodes.get(key.changedLevelBy(detailBase - key.level).mortonCode());
-                if (base.state !== "ready") candidate = base;
+                if (base.state !== "ready") candidate = base!;
                 else if (!retained.has(base)) {
                     retain.push(base.entry);
                     retained.add(base);
@@ -307,7 +322,7 @@ export { planTerrainTiles };
 
 // During an endpoint-wide outage, previously fetched foreground geometry remains
 // useful. Regional patches elsewhere carry high-resolution satellite imagery.
-function regionalFallbackCut(desired: any, state: any, level: number) {
+function regionalFallbackCut(desired: TileKeyEntry[], state: (key: TileKey, offset: number) => "ready" | "pending" | undefined, level: number) {
     const warm = new Set();
     for (const entry of desired) {
         const key = entry.tileKey;

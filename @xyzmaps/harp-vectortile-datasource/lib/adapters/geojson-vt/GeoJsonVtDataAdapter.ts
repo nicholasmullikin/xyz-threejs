@@ -44,7 +44,7 @@ interface VTJsonSourceInterface {
     type: string;
 }
 
-interface VTJsonTileInterface {
+export interface VTJsonTileInterface {
     features: VTJsonFeatureInterface[];
     maxX: number;
     maxY: number;
@@ -142,7 +142,7 @@ export class GeoJsonVtDataAdapter implements DataAdapter {
                     });
 
                     lines.forEach(line => {
-                        (line as any).untiledPositions = line.positions.map(tilePos => {
+                        (line as { untiledPositions?: import("@xyzmaps/harp-geoutils").GeoCoordinates[] }).untiledPositions = line.positions.map(tilePos => {
                             tile2world(VT_JSON_EXTENTS, decodeInfo, tilePos, false, worldPos);
                             return webMercatorProjection.unprojectPoint(worldPos);
                         });

@@ -444,9 +444,9 @@ function getAttributeXYZ(
     } else if ((attr as THREE.GLBufferAttribute).isGLBufferAttribute) {
         // @ts-ignore: getComponent is not in the type definition, but exists at runtime
         return [
-            (attr as any).getComponent(index, 0),
-            (attr as any).getComponent(index, 1),
-            (attr as any).getComponent(index, 2)
+            (attr as typeof attr & { getComponent(index: number, component: number): number }).getComponent(index, 0),
+            (attr as typeof attr & { getComponent(index: number, component: number): number }).getComponent(index, 1),
+            (attr as typeof attr & { getComponent(index: number, component: number): number }).getComponent(index, 2)
         ];
     }
     throw new Error("Unsupported attribute type");

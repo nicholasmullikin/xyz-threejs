@@ -8,6 +8,7 @@ import { MemoryUsage } from "@xyzmaps/harp-text-canvas";
 import { Math2D } from "@xyzmaps/harp-utils";
 import * as THREE from "three";
 
+import type { TextElement } from "../text/TextElement";
 import { getPixelFromImage, screenToUvCoordinates } from "./PixelPicker";
 
 /**
@@ -121,7 +122,7 @@ export class BoxBuffer {
      * {@link @xyzmaps/harp-datasource-protocol#BufferAttribute} holding the `BoxBuffer` index data.
      */
     private m_indexAttribute?: THREE.BufferAttribute;
-    private readonly m_pickInfos: Array<any | undefined>;
+    private readonly m_pickInfos: Array<TextElement | undefined>;
 
     /**
      * [[BufferGeometry]] holding all the different
@@ -262,7 +263,7 @@ export class BoxBuffer {
         color: THREE.Color,
         opacity: number,
         distance: number,
-        pickInfo?: any
+        pickInfo?: TextElement
     ): boolean {
         if (!this.canAddElements()) {
             return false;
@@ -397,7 +398,7 @@ export class BoxBuffer {
      */
     pickBoxes(
         screenPosition: THREE.Vector2,
-        pickCallback: (pickData: any | undefined) => void,
+        pickCallback: (pickData: TextElement) => void,
         image?: CanvasImageSource | ImageData
     ) {
         const n = this.m_pickInfos.length;
@@ -430,24 +431,25 @@ export class BoxBuffer {
             }
 
             const box = new Math2D.Box(minX, minY, maxX - minX, maxY - minY);
+            const pickInfo = pickInfos[pickInfoIndex];
+            const uvBox = pickInfo?.poiInfo?.uvBox;
             if (
                 image !== undefined &&
-                pickInfos[pickInfoIndex].poiInfo !== undefined &&
-                pickInfos[pickInfoIndex].poiInfo.uvBox !== undefined &&
+                uvBox !== undefined &&
                 this.isPixelTransparent(
                     image,
                     screenX,
                     screenY,
                     box,
-                    pickInfos[pickInfoIndex].poiInfo.uvBox,
+                    uvBox,
                     document.createElement("canvas")
                 )
             ) {
                 continue;
             }
 
-            if (pickInfos[pickInfoIndex] !== undefined) {
-                pickCallback(pickInfos[pickInfoIndex]);
+            if (pickInfo !== undefined) {
+                pickCallback(pickInfo);
             }
         }
     }

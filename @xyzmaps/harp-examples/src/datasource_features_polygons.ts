@@ -70,7 +70,7 @@ export namespace PolygonsFeaturesExample {
     let currentStep = 0;
     const featuresDataSources = generateDataSources();
 
-    let intervalID: any;
+    let intervalID: NodeJS.Timeout;
     const dateDelay = 2500;
     Promise.all(addPromises).then(() => {
         intervalID = setInterval(setDate, dateDelay);
@@ -205,7 +205,7 @@ export namespace PolygonsFeaturesExample {
 
     function setCaption() {
         const caption = document.getElementById("dates-container") as HTMLDivElement;
-        let timeoutID: any;
+        let timeoutID: NodeJS.Timeout;
         for (let j = 0; j < steps.length; j++) {
             const step = steps[j];
             const dateButton = document.createElement("button");

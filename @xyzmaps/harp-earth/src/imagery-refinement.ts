@@ -19,11 +19,11 @@ interface RefinementStats {
     detailBindings: number;
     detailHighestZoom: number;
 }
-interface BindingState extends SurfaceState {
+export interface BindingState extends SurfaceState {
     tile: PageAddress;
     material: ShaderMaterial;
     detailTime?: number;
-    details?: {entry: ResidentPage; alpha: number; target: number; uv: number[]}[];
+    details?: {entry: ResidentPage; alpha: number; target?: number; uv: number[]}[];
 }
 interface Plan extends ReturnType<typeof selectPages> {
     base: Map<Tile, number>;

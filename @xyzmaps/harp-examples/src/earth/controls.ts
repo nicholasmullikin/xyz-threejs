@@ -18,7 +18,7 @@ function createControls({
     togglePlaying,
     setMode,
     getMode
-}: any) {
+}: import("@xyzmaps/harp-earth/src/runtime").EarthControlsContext) {
     const style = document.createElement("style");
     style.textContent = controlsStyleModule.default;
     document.head.appendChild(style);
@@ -36,14 +36,14 @@ function createControls({
         pause: '<path d="M8 5v14M16 5v14"/>'
     };
     const icon = (name: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>`;
-    const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: any, className?: string | undefined, text?: string | undefined) => {
+    const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement | null, className?: string | undefined, text?: string | undefined) => {
         const el = document.createElement(tag);
         if (className) el.className = className;
         if (text) el.textContent = text;
-        parent.appendChild(el);
+        parent!.appendChild(el);
         return el;
     };
-    const button = (parent: any, label: string, fn: any, glyph?: string | undefined) => {
+    const button = (parent: HTMLElement | HTMLDivElement, label: string, fn: () => void | Promise<void>, glyph?: string | undefined) => {
         const b = element("button", parent);
         b.type = "button";
         if (glyph) b.innerHTML = icon(glyph);
@@ -70,7 +70,7 @@ function createControls({
     home.className = "earth-home";
     home.title = "View the whole Earth";
     home.setAttribute("aria-label", "Earth");
-    let active: any = null;
+    let active: string | null = null;
     const panels: Record<string, {trigger: HTMLButtonElement; drawer: HTMLElement}> = {};
     function closePanel(restore = false) {
         if (!active) return;
@@ -112,13 +112,13 @@ function createControls({
     }
     const explore = makePanel("Explore", "explore"),
         settings = makePanel("Environment", "environment");
-    const section = (parent: any, title: string) => {
+    const section = (parent: HTMLDivElement, title: string) => {
         const s = element("section", parent);
         element("h3", s, "", title);
         return s;
     };
     const destinations = element("div", section(explore, "Landscapes"), "earth-destinations");
-    function destination(name: string, description: string, fn: any) {
+    function destination(name: string, description: string, fn: () => void) {
         const b = button(destinations, name, () => {
             fn();
             closePanel();
@@ -174,7 +174,7 @@ function createControls({
         London: [51.513, -0.088, 20],
         Tokyo: [35.681, 139.767, 15]
     };
-    function select(parent: any, label: string, options: any, change: any) {
+    function select(parent: HTMLElement | HTMLDivElement, label: string, options: string[][], change: (value: string) => void) {
         const field = element("div", parent, "earth-field"),
             id = "earth-" + label.toLowerCase().replaceAll(" ", "-");
         const caption = element("label", field, "", label);
@@ -192,7 +192,7 @@ function createControls({
         section(explore, "Cities"),
         "Visit a city",
         [["", "Choose a city"], ...Object.keys(cityViews).map(n => [n, n])],
-        (name: any) => {
+        (name: string) => {
             if (!cityViews[name]) return;
             const [latitude, longitude, altitude] = cityViews[name];
             setSunHour((((12 + (-112.15 - longitude) / 15) % 24) + 24) % 24);
@@ -223,7 +223,7 @@ function createControls({
     const { referenceLongitude } = require("@xyzmaps/harp-earth");
     const localHour = (hour: number) =>
         (((hour + (map.target.longitude - referenceLongitude) / 15) % 24) + 24) % 24;
-    const solarLabel = (hour: any) => {
+    const solarLabel = (hour: number) => {
         const minutes = Math.round(localHour(hour) * 60) % 1440;
         return (
             String(Math.floor(minutes / 60)).padStart(2, "0") +
@@ -231,7 +231,7 @@ function createControls({
             String(minutes % 60).padStart(2, "0")
         );
     };
-    function updateSun(hour: any) {
+    function updateSun(hour: number) {
         slider.value = String(localHour(hour));
         output.value = solarLabel(hour);
         slider.setAttribute("aria-valuetext", output.value + " solar time");
@@ -268,7 +268,7 @@ function createControls({
     );
     play.setAttribute("aria-label", "Animate daylight cycle");
     play.setAttribute("aria-pressed", "false");
-    function toggle(parent: any, name: string, description: any, setter: any, available = true) {
+    function toggle(parent: HTMLElement, name: string, description: string | null, setter: (on: boolean) => void, available = true) {
         const row = element("div", parent, "earth-row earth-switch-row"),
             copy = element("span", row);
         element("span", copy, "", name);
@@ -286,7 +286,7 @@ function createControls({
         return set;
     }
     const weather = section(settings, "Weather");
-    const setCloudEnabled = toggle(weather, "Clouds", null, (on: any) => {
+    const setCloudEnabled = toggle(weather, "Clouds", null, (on: boolean) => {
         environment.setClouds(on);
         cloudTypes.disabled = !on;
         quality.disabled = !on;
@@ -296,11 +296,11 @@ function createControls({
     const cloudTypes = select(
         cloudFields,
         "Cloud type",
-        [["0","Historical coverage"],["forecast","NOAA forecast"], ...environment.cloudPresets.slice(1).map((p: any) => [
+        [["0","Historical coverage"],["forecast","NOAA forecast"], ...environment.cloudPresets.slice(1).map((p) => [
             String(p.id),
             p.name
         ])],
-        environment.setCloudPreset
+        value => environment.setCloudPreset(value === "forecast" ? value : Number(value))
     );
     const forecastLabel = element("div", cloudFields, "earth-help");
     forecastLabel.setAttribute("role","status");
@@ -317,7 +317,7 @@ function createControls({
     quality.value = environment.cloudStats.quality;
     const cloudParam=new URLSearchParams(location.search).get("cloud");
     if(cloudParam==="off")setCloudEnabled(false);
-    else if (cloudParam === "forecast" || environment.cloudPresets.some((p: any) => String(p.id) === cloudParam)) {
+    else if (cloudParam === "forecast" || environment.cloudPresets.some((p) => String(p.id) === cloudParam)) {
         cloudTypes.value=cloudParam!;
         environment.setCloudPreset(cloudParam === "forecast" ? cloudParam : Number(cloudParam));
         setCloudEnabled(true);
@@ -376,11 +376,11 @@ function createControls({
     fullscreen.hidden = !document.fullscreenEnabled;
     document.addEventListener("fullscreenchange", updateFullscreen);
     updateFullscreen();
-    const dismiss = (e: any) => {
-        if (active && !panels[active].drawer.contains(e.target) && !bar.contains(e.target))
+    const dismiss = (e: PointerEvent) => {
+        if (active && !panels[active].drawer.contains(e.target as Node) && !bar.contains(e.target as Node))
             closePanel();
     };
-    const keydown = (e: any) => {
+    const keydown = (e: KeyboardEvent) => {
         if (e.key === "Escape" && active) {
             e.preventDefault();
             closePanel(true);
@@ -402,7 +402,7 @@ function createControls({
         forecastLabel.hidden = !label;
     };
     forecastLabel.hidden = true;
-    map.addEventListener("didrender", refreshSun);
+    map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, refreshSun);
     updateSun(getSunHour());
     const credits = document.createElement("details");
     credits.id = "earth-credits";
@@ -412,11 +412,11 @@ function createControls({
     surveyCredit.target="_blank";surveyCredit.rel="noopener";
     let lastSurvey="";
     const syncSurveyCredit=()=>{const credit=survey.stats.visible?survey.stats.credit:"";if(lastSurvey===credit)return;lastSurvey=credit;surveyCredit.textContent=lastSurvey?" · "+lastSurvey:"";surveyCredit.href=survey.stats.url;};
-    map.addEventListener("didrender",syncSurveyCredit);
+    map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames,syncSurveyCredit);
     const terrainCredits = element("span", credits.querySelector("summary"));
     function updateTerrainCredits() {
         terrainCredits.replaceChildren();
-        const add = (label: any, href: string) => {
+        const add = (label: string, href: string) => {
             const link = document.createElement("a");
             link.href = href;
             link.target = "_blank";
@@ -444,10 +444,10 @@ function createControls({
             document.removeEventListener("fullscreenchange", updateFullscreen);
             document.removeEventListener("pointerdown", dismiss);
             document.removeEventListener("keydown", keydown);
-            map.removeEventListener("didrender", refreshSun);
+            map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, refreshSun);
             comparison.dispose();
             root.remove();
-            map.removeEventListener("didrender",syncSurveyCredit);
+            map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames,syncSurveyCredit);
             credits.remove();
             style.remove();
         }

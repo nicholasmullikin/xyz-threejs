@@ -25,6 +25,6 @@ export interface Vector3Like {
     z: number;
 }
 
-export function isVector3Like(v: any): v is Vector3Like {
-    return v && typeof v.x === "number" && typeof v.y === "number" && typeof v.z === "number";
+export function isVector3Like(v: unknown): v is Vector3Like {
+    return typeof v === "object" && v !== null && "x" in v && typeof v.x === "number" && "y" in v && typeof v.y === "number" && "z" in v && typeof v.z === "number";
 }

@@ -9,7 +9,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-async function measure(browser: any, width: number, tilt: any, backdrop: boolean, directory: string) {
+async function measure(browser: import("playwright").Browser, width: number, tilt: number | number, backdrop: boolean, directory: string) {
   const name = [backdrop ? "blog" : "viewer", width, tilt].join("-")
   const page = await browser.newPage({
     viewport: { width, height: (width * 9) / 16 },
@@ -34,9 +34,9 @@ async function measure(browser: any, width: number, tilt: any, backdrop: boolean
     "/harp/rendering_globe-atmosphere.html?view=27.9881,86.925,7600,35000," +
     tilt +
     ",304&sun=2&layer=relief"
-  let frame = page
+  let frame: import("playwright").Page | import("playwright").Frame = page
   if (backdrop) {
-    await page.route(previewURL + "/fixture", (r: any) =>
+    await page.route(previewURL + "/fixture", (r) =>
       r.fulfill({
         contentType: "text/html",
         body: `<style>body{margin:0}iframe{width:100%;height:100%;border:0}</style>
@@ -58,9 +58,9 @@ async function measure(browser: any, width: number, tilt: any, backdrop: boolean
         m.earth.elevationProvider.getHeight({
           latitude: 27.9881,
           longitude: 86.925,
-        }) > 7500 &&
+        } as import("@xyzmaps/harp-geoutils").GeoCoordinates) > 7500 &&
         m.visibleTileSet.dataSourceTileList.some(
-          (s: any) => s.dataSource.name === "terrain" && s.allVisibleTileLoaded,
+          (s: import("@xyzmaps/harp-mapview").DataSourceTileList) => s.dataSource.name === "terrain" && s.allVisibleTileLoaded,
         )
       )
     },
@@ -77,9 +77,9 @@ async function measure(browser: any, width: number, tilt: any, backdrop: boolean
       prep: number[] = [],
       original = map.prepareRenderTiles
     map.dynamicPixelRatio = undefined
-    map.prepareRenderTiles = (entries: any) => {
+    map.prepareRenderTiles = (entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[]) => {
       const start = performance.now()
-      original(entries)
+      original!(entries)
       prep.push(performance.now() - start)
     }
     for (let i = 0; i < 25; i++) {
@@ -90,31 +90,32 @@ async function measure(browser: any, width: number, tilt: any, backdrop: boolean
     }
     map.prepareRenderTiles = original
     if (prep.length !== 25) throw Error("Missing terrain preparation frames")
-    const buffers = new Set()
+    const buffers = new Set<ArrayBufferLike>()
     let tiles = 0
-    map.forEachCachedTile((tile: any) => {
+    map.forEachCachedTile((tile) => {
       if (tile.dataSource.name !== "terrain") return
       tiles++
       for (const object of tile.objects)
-        object.traverse((o: any) => {
+        object.traverse(node => {
+          const o = node as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
           if (!o.geometry) return
           for (const a of [
             o.geometry.index,
             ...Object.values(o.geometry.attributes),
           ])
-            if (a?.array) buffers.add(a.array.buffer)
+            if (a && "array" in a) buffers.add((a.array as Float32Array).buffer)
         })
     })
-    const median = (a: any) => a.slice(5).sort((a: number, b: number) => a - b)[10]
+    const median = (a: number[]) => a.slice(5).sort((a: number, b: number) => a - b)[10]
     return {
       frame: median(times),
       prepare: median(prep),
       tiles,
-      meshBytes: [...buffers].reduce((n, b: any) => n + b.byteLength, 0),
+      meshBytes: [...buffers].reduce((n, b) => n + b.byteLength, 0),
       buffer: [gl.drawingBufferWidth, gl.drawingBufferHeight],
       tilt: map.tilt,
       gpu: gl.getParameter(
-        gl.getExtension("WEBGL_debug_renderer_info").UNMASKED_RENDERER_WEBGL,
+        gl.getExtension("WEBGL_debug_renderer_info")!.UNMASKED_RENDERER_WEBGL,
       ),
     }
   })

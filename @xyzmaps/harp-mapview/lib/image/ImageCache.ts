@@ -13,7 +13,7 @@ class ImageCacheItem {
     /**
      * The list of owners referencing the {@link ImageItem}.
      */
-    owners: any[] = [];
+    owners: unknown[] = [];
 
     /**
      * Instantiates `ImageCacheItem`.
@@ -21,7 +21,7 @@ class ImageCacheItem {
      * @param imageItem - The {@link ImageItem} referenced by the associated owners.
      * @param owner - First owner referencing the {@link ImageItem}.
      */
-    constructor(public imageItem: ImageItem, owner: any) {
+    constructor(public imageItem: ImageItem, owner: unknown) {
         this.owners.push(owner);
     }
 }
@@ -74,7 +74,7 @@ export class ImageCache {
      * @param url - URL of image.
      * @param image - Optional {@link TexturizableImage}.
      */
-    registerImage(owner: any, url: string, image?: TexturizableImage): ImageItem {
+    registerImage(owner: unknown, url: string, image?: TexturizableImage): ImageItem {
         let imageCacheItem = this.findImageCacheItem(url);
         if (imageCacheItem) {
             if (owner !== undefined && !imageCacheItem.owners.includes(owner)) {
@@ -100,7 +100,7 @@ export class ImageCache {
      * @param owner - Owner removing the image.
      * @returns `true` if image has been removed.
      */
-    removeImage(url: string, owner: any): boolean {
+    removeImage(url: string, owner: unknown): boolean {
         const cacheItem = this.m_images.get(url);
         if (cacheItem !== undefined) {
             this.unlinkCacheItem(cacheItem, owner);
@@ -132,7 +132,7 @@ export class ImageCache {
      * @param owner - specify to remove all items registered by {@link any}.
      * @returns Number of images removed.
      */
-    clear(owner: any) {
+    clear(owner: unknown) {
         this.m_images.forEach(cacheItem => {
             this.unlinkCacheItem(cacheItem, owner);
         });
@@ -174,7 +174,7 @@ export class ImageCache {
      * @param owner - Specify which owner removes the image.
      * If no owner is specified, the cache item is removed even if it has owners.
      */
-    private unlinkCacheItem(cacheItem: ImageCacheItem, owner: any) {
+    private unlinkCacheItem(cacheItem: ImageCacheItem, owner: unknown) {
         const ownerIndex = cacheItem.owners.indexOf(owner);
         if (ownerIndex >= 0) {
             cacheItem.owners.splice(ownerIndex, 1);

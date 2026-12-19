@@ -10,8 +10,8 @@ vec3 oceanCartography(vec3 albedo, sampler2D panorama, vec2 uv){
  vec3 blue=mix(vec3(.050,.132,.224),vec3(.31,.50,.59),value);
  return mix(albedo,pow(blue,vec3(2.2)),oceanReliefWeight*mask);
 }`;
-function createRelief(THREE: typeof import("../three"), loader: any, map: any, changed: any) {
-    let texture: any, cancel: any, timer: ReturnType<typeof setTimeout> | undefined, retry: any, enabled = false, regional = false, disposed = false;
+function createRelief(THREE: typeof import("../three"), loader: ReturnType<typeof import("./textures").createTextureLoader>, map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, changed: { (): void; (): void; }) {
+    let texture: import("three").Texture | undefined, cancel: (() => void) | undefined, timer: ReturnType<typeof setTimeout> | undefined, retry: string | number | NodeJS.Timeout | undefined, enabled = false, regional = false, disposed = false;
     function release() {
         timer = undefined;
         if (enabled && regional) return;
@@ -31,7 +31,7 @@ function createRelief(THREE: typeof import("../three"), loader: any, map: any, c
         clearTimeout(timer);
         timer = undefined;
         if (texture || cancel || retry !== undefined) return;
-        cancel = loader.load("resources/earth/background/surface-relief.webp", (result: any) => {
+        cancel = loader.load("resources/earth/background/surface-relief.webp", (result) => {
             cancel = undefined;
             if (disposed || !enabled || !regional) {
                 result.dispose();

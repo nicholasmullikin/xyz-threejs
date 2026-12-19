@@ -113,12 +113,20 @@ describe("GeoJsonVtDataAdapter", function () {
     });
 
     it("canProcess returns true for a geojson-vt Tile", function () {
-        expect(adapter.canProcess(geojsonVtTile as any)).to.be.true;
+        expect(
+            adapter.canProcess(
+                geojsonVtTile as unknown as import("../lib/adapters/geojson-vt/GeoJsonVtDataAdapter").VTJsonTileInterface
+            )
+        ).to.be.true;
     });
 
     it("process tile's polygon geometries and create a single polygon from nested rings", function () {
         const polygonSpy = sinon.spy(geometryProcessor, "processPolygonFeature");
-        adapter.process(geojsonVtTile as any, decodeInfo, geometryProcessor);
+        adapter.process(
+            geojsonVtTile as unknown as import("../lib/adapters/geojson-vt/GeoJsonVtDataAdapter").VTJsonTileInterface,
+            decodeInfo,
+            geometryProcessor
+        );
 
         expect(polygonSpy.calledOnce);
         const polygons = polygonSpy.getCalls()[0].args[2];

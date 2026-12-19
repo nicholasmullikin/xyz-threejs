@@ -1,6 +1,6 @@
 // Some Terrain-RGB pages repeat a coarser raster at a fractional pixel pitch.
 // Detect a shared period in row and column slopes, so real ridges stay sharp.
-function pitch(profile: any) {
+function pitch(profile: Float64Array<ArrayBuffer>) {
     let total = 0, active = 0;
     for (const v of profile) {
         total += v;
@@ -35,7 +35,7 @@ function pitch(profile: any) {
     return period;
 }
 
-function removeRasterSteps(heights: any, size: number) {
+function removeRasterSteps(heights: Float32Array<ArrayBufferLike>, size: number) {
     const rows = new Float64Array(size), columns = new Float64Array(size);
     for (let y = 1; y < size; y++) {
         for (let x = 1; x < size; x++) {
@@ -51,7 +51,7 @@ function removeRasterSteps(heights: any, size: number) {
 
     // Integrate one period per axis, including partial pixels at the ends.
     const tmp = new Float32Array(heights.length);
-    function filter(src: any, dst: any, width: number) {
+    function filter(src: Float32Array, dst: Float32Array, width: number) {
         const radius = Math.floor((width + 1) / 2);
         const weight = (width + 1) / 2 - radius;
         for (let y = 0; y < size; y++) {

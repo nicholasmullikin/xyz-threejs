@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Font, UnicodeBlock, FontCatalogJson, FontBlockJson } from "../lib/rendering/FontCatalog";
 import { getTestResourceUrl } from "@xyzmaps/harp-test-utils";
 import { assert } from "chai";
 import * as sinon from "sinon";
@@ -25,7 +26,7 @@ async function loadTexture(url: string): Promise<THREE.Texture> {
     });
 }
 
-async function loadJSON(url: string): Promise<any> {
+async function loadJSON<T>(url: string): Promise<T> {
     const response = await fetch(url);
     if (!response.ok) {
         throw new Error(`${url} Status Text:  ${response.statusText}`);
@@ -42,10 +43,10 @@ function createFontCatalogStub(
     stub_maxWidth: number,
     stub_maxHeight: number,
     stub_distanceRange: number,
-    stub_fonts: any[],
-    stub_unicodeBlocks: any[],
+    stub_fonts: Font[],
+    stub_unicodeBlocks: UnicodeBlock[],
     stub_maxCodePointCount: number,
-    stub_replacementJson: any,
+    stub_replacementJson: FontBlockJson,
     stub_replacementTexture: THREE.Texture
 ): FontCatalog {
     const replacementFont = stub_fonts.find(font => font.name === "Extra");
@@ -65,7 +66,7 @@ function createFontCatalogStub(
         replacementFont!
     );
 
-    return ({
+    return {
         url: stub_url,
         name: stub_name,
         type: stub_type,
@@ -92,10 +93,10 @@ function createFontCatalogStub(
                 return;
             }
         },
-        m_loadingJson: new Map<string, Promise<any>>(),
+        m_loadingJson: new Map<string, Promise<unknown>>(),
         m_loadingPages: new Map<string, Promise<THREE.Texture>>(),
         m_loadingGlyphs: new Map<string, Promise<GlyphData>>(),
-        m_loadedJson: new Map<string, any>(),
+        m_loadedJson: new Map<string, unknown>(),
         m_loadedPages: new Map<string, THREE.Texture>(),
         m_loadedGlyphs: new Map<string, Map<number, GlyphData>>(),
         dispose: FontCatalog.prototype.dispose,
@@ -110,11 +111,11 @@ function createFontCatalogStub(
         getGlyph: FontCatalog.prototype.getGlyph,
         getGlyphs: FontCatalog.prototype.getGlyphs,
         getFont: FontCatalog.prototype.getFont,
-        createReplacementGlyph: (FontCatalog.prototype as any).createReplacementGlyph,
-        loadAssets: (FontCatalog.prototype as any).loadAssets,
-        loadPage: (FontCatalog.prototype as any).loadPage,
-        getAssetsPath: (FontCatalog.prototype as any).getAssetsPath
-    } as any) as FontCatalog;
+        createReplacementGlyph: FontCatalog.prototype["createReplacementGlyph"],
+        loadAssets: FontCatalog.prototype["loadAssets"],
+        loadPage: FontCatalog.prototype["loadPage"],
+        getAssetsPath: FontCatalog.prototype["getAssetsPath"]
+    } as unknown as FontCatalog;
 }
 
 const textSample = "Hello World!";
@@ -124,7 +125,7 @@ const individualBounds: THREE.Box2[] = [];
 
 describe("TextCanvas", () => {
     let sandbox: sinon.SinonSandbox;
-    let webglRenderer = {};
+    let webglRenderer: { capabilities: { isWebGL2: boolean } };
     beforeEach(() => {
         sandbox = sinon.createSandbox();
         sandbox.stub(THREE, "TextureLoader").returns({
@@ -155,12 +156,15 @@ describe("TextCanvas", () => {
     for (const isWebGL2 of [false, true]) {
         const webGLVersion = isWebGL2 ? "WebGL2" : "WebGL1";
         it(`Creates an instance successfully for ${webGLVersion}`, async () => {
-            (webglRenderer as any).capabilities.isWebGL2 = isWebGL2;
+            webglRenderer.capabilities.isWebGL2 = isWebGL2;
 
-            const catalogJson = await loadJSON(
-                getTestResourceUrl("@xyzmaps/harp-fontcatalog", "resources/Default_FontCatalog.json")
+            const catalogJson = await loadJSON<FontCatalogJson>(
+                getTestResourceUrl(
+                    "@xyzmaps/harp-fontcatalog",
+                    "resources/Default_FontCatalog.json"
+                )
             );
-            const replacementJson = await loadJSON(
+            const replacementJson = await loadJSON<FontBlockJson>(
                 getTestResourceUrl(
                     "@xyzmaps/harp-fontcatalog",
                     "resources/Default_Assets/Extra/Specials.json"
@@ -189,7 +193,7 @@ describe("TextCanvas", () => {
             );
             await loadedFontCatalog.loadCharset(textSample, textRenderStyle);
             textCanvas = new TextCanvas({
-                renderer: webglRenderer as THREE.WebGLRenderer,
+                renderer: webglRenderer as unknown as THREE.WebGLRenderer,
                 fontCatalog: loadedFontCatalog,
                 minGlyphCount: 16,
                 maxGlyphCount: 16
@@ -201,8 +205,14 @@ describe("TextCanvas", () => {
                 DefaultTextStyle.DEFAULT_FONT_SIZE
             );
             const expectedGLSLVersion = isWebGL2 ? THREE.GLSL3 : THREE.GLSL1;
-            assert.equal((textCanvas.material as any).glslVersion, expectedGLSLVersion);
-            assert.equal((textCanvas.backgroundMaterial as any).glslVersion, expectedGLSLVersion);
+            assert.equal(
+                (textCanvas.material as THREE.ShaderMaterial).glslVersion,
+                expectedGLSLVersion
+            );
+            assert.equal(
+                (textCanvas.backgroundMaterial as THREE.ShaderMaterial).glslVersion,
+                expectedGLSLVersion
+            );
         });
     }
     it("Successfully measures text.", () => {

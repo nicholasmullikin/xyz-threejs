@@ -36,7 +36,7 @@ const NUM_BYTES_PER_INT32 = 4;
 interface PickingData {
     start: number;
     end: number;
-    data: any;
+    data: unknown;
 }
 
 /**
@@ -436,7 +436,7 @@ export class TextGeometry {
      * @param endIdx - Last glyph index that this picking data is associated to.
      * @param pickingData - Picking data to be added.
      */
-    addPickingData(startIdx: number, endIdx: number, pickingData: any): boolean {
+    addPickingData(startIdx: number, endIdx: number, pickingData: unknown): boolean {
         if (this.m_pickingDataArray.length >= this.m_currentCapacity) {
             return false;
         }
@@ -457,7 +457,7 @@ export class TextGeometry {
      * @param screenPosition - Screen coordinate of picking position.
      * @param pickCallback - Callback to be called for every picked element.
      */
-    pick(screenPosition: THREE.Vector2, pickCallback: (pickData: any | undefined) => void) {
+    pick(screenPosition: THREE.Vector2, pickCallback: (pickData: unknown | undefined) => void) {
         for (const pickingData of this.m_pickingDataArray) {
             if (pickingData === undefined) {
                 return;

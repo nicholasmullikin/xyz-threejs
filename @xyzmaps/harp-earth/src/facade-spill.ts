@@ -1,6 +1,10 @@
+type Lights = Iterable<{mx: number; my: number}>;
+type StreetMask = (x: number, y: number) => ArrayLike<number> | undefined;
+import type { Vector3 } from "three";
+import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
 // Four channels store incident light from east, west, north and south.
 const SIDE = 256;
-function raster(data: any, points: any, x: number, y: number, scale: number, metres: number, streetMask: any) {
+function raster(data: number[] | Uint8ClampedArray<ArrayBufferLike>, points: Lights, x: number, y: number, scale: number, metres: number, streetMask?: StreetMask) {
     data.fill(0);
     function light(u: number, v: number, gain: number, range: number) {
         const radius = range / metres;
@@ -59,7 +63,7 @@ function facadeSpill(THREE: typeof import("../three")) {
     let x: number, y: number, scale: number;
     return {
         uniforms: { lampField: field, lampUv: { value: uv }, lampEast: { value: east }, lampNorth: { value: north } },
-        fill(points: any, target: any, meters: number, streetMask: any) {
+        fill(points: Lights, target: GeoCoordinates, meters: number, streetMask?: StreetMask) {
             if (!field.value) {
                 const tex = new THREE.DataTexture(new Uint8Array(SIDE * SIDE * 4), SIDE, SIDE);
                 tex.magFilter = tex.minFilter = THREE.LinearFilter;
@@ -73,7 +77,7 @@ function facadeSpill(THREE: typeof import("../three")) {
             raster(new Uint8ClampedArray(field.value.image.data.buffer), points, x, y, scale, meters / scale, streetMask);
             field.value.needsUpdate = true;
         },
-        update(mx: number, my: number, meters: number, up: any, fade: number) {
+        update(mx: number, my: number, meters: number, up: Vector3, fade: number) {
             if (!field.value) return;
             east.set(-up.y, up.x, 0).normalize();
             north.crossVectors(up, east);

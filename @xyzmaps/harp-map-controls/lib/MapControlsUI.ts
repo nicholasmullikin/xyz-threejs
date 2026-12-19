@@ -86,7 +86,7 @@ export class MapControlsUI {
             if (
                 !event ||
                 !event.target ||
-                !(event.target as any).contains ||
+                !(event.target as Node).contains ||
                 event.target === input ||
                 (event.target as HTMLElement).contains(input)
             ) {

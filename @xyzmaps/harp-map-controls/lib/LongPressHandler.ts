@@ -27,13 +27,13 @@ export class LongPressHandler {
     buttonId: number = 0;
 
     private m_pressEvent?: MouseEvent | Touch = undefined;
-    private m_timerId?: number = undefined;
+    private m_timerId?: ReturnType<typeof setTimeout> = undefined;
     private m_moveHandlerRegistered: boolean = false;
-    private readonly m_boundPointerMoveHandler: any;
-    private readonly m_boundMouseDownHandler: any;
-    private readonly m_boundTouchStartHandler: any;
-    private readonly m_boundMouseUpHandler: any;
-    private readonly m_boundTouchEndHandler: any;
+    private readonly m_boundPointerMoveHandler: (event: MouseEvent | TouchEvent) => void;
+    private readonly m_boundMouseDownHandler: (event: MouseEvent) => void;
+    private readonly m_boundTouchStartHandler: (event: TouchEvent) => void;
+    private readonly m_boundMouseUpHandler: (event: MouseEvent) => void;
+    private readonly m_boundTouchEndHandler: (event: TouchEvent) => void;
 
     /**
      * Default constructor.
@@ -73,8 +73,8 @@ export class LongPressHandler {
     private startPress(event: MouseEvent | TouchEvent) {
         this.cancelTimer();
 
-        this.m_pressEvent = (event as any).changedTouches?.[0] ?? event;
-        this.m_timerId = setTimeout(() => this.onTimeout(), this.timeout) as any;
+        this.m_pressEvent = (event as TouchEvent).changedTouches?.[0] ?? (event as MouseEvent);
+        this.m_timerId = setTimeout(() => this.onTimeout(), this.timeout);
         this.addPointerMoveHandler();
     }
 
@@ -106,7 +106,7 @@ export class LongPressHandler {
     private onTouchEnd(event: TouchEvent) {
         if (
             event.changedTouches.length === 1 &&
-            event.changedTouches[0].identifier === (this.m_pressEvent as any).identifier
+            event.changedTouches[0].identifier === (this.m_pressEvent as Touch).identifier
         ) {
             this.cancel();
             this.onTap?.(event.changedTouches[0]);
@@ -117,7 +117,7 @@ export class LongPressHandler {
         if (this.m_pressEvent === undefined) {
             return; // Must not happen
         }
-        const { clientX, clientY } = (event as any).changedTouches?.[0] ?? event;
+        const { clientX, clientY } = (event as TouchEvent).changedTouches?.[0] ?? (event as MouseEvent);
         const manhattanLength =
             Math.abs(clientX - this.m_pressEvent.clientX) +
             Math.abs(clientY - this.m_pressEvent.clientY);

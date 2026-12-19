@@ -202,7 +202,7 @@ export namespace HighPrecisionUtils {
                 addHPValue(vec.x, vec.y, vec.z);
             };
 
-            const vAny = v as any;
+            const vAny = v as { y?: number; z?: number };
             if (vAny.z !== undefined) {
                 (positions as Vector3[]).forEach(vec => {
                     addHPVector(vec);
@@ -307,7 +307,7 @@ export namespace HighPrecisionUtils {
             throw Error("Empty element in positions");
         }
 
-        const vAny = v as any;
+        const vAny = v as { y?: number; z?: number };
         if (vAny.y === undefined && vAny.z === undefined) {
             return { positions: positions as number[] };
         }

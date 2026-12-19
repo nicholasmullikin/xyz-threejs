@@ -13,7 +13,7 @@ export type GeoPointLike = [number, number, number?];
 /**
  * Type guard to assert that `object` conforms to [[GeoPointLike]] interface.
  */
-export function isGeoPointLike(geoPoint: any): geoPoint is GeoPointLike {
+export function isGeoPointLike(geoPoint: unknown): geoPoint is GeoPointLike {
     if (Array.isArray(geoPoint)) {
         const [longitude, latitude, altitude] = geoPoint;
         return (

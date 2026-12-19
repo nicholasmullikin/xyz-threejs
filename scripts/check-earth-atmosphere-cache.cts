@@ -15,9 +15,9 @@ async function main() {
       const page = await browser.newPage({
         viewport: { width: 960, height: 720 },
       })
-      const errors: any[] = []
-      page.on("pageerror", (e: any) => errors.push(e.message))
-      page.on("console", (e: any) => {
+      const errors: string[] = []
+      page.on("pageerror", (e: Error) => errors.push(e.message))
+      page.on("console", (e: { text: () => string }) => {
         if (/THREE.WebGLProgram|shader error|VALIDATE_STATUS/i.test(e.text()))
           errors.push(e.text())
       })
@@ -44,7 +44,7 @@ async function main() {
         [80, 179, 8000000],
       ]) {
         await page.evaluate(
-          async (pose: any) => {
+          async (pose: [number, number, number]) => {
             const p = window.probe
             p.map.lookAt({
               target: { latitude: pose[0], longitude: pose[1] },

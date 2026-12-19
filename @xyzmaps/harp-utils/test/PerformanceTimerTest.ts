@@ -18,7 +18,7 @@ describe("PerformanceTimer", function () {
         assert.isNumber(t0);
         assert.isAbove(t0, 0);
 
-        await new Promise<any>((resolve, reject) => {
+        await new Promise<unknown>((resolve, reject) => {
             function test() {
                 t1 = PerformanceTimer.now();
                 assert.isNumber(t1);
@@ -29,8 +29,8 @@ describe("PerformanceTimer", function () {
                 try {
                     const r = test();
                     resolve(r);
-                } catch (error: any) {
-                    if (error.constructor.name === "AssertionError") {
+                } catch (error: unknown) {
+                    if ((error as Error).constructor.name === "AssertionError") {
                         setTimeout(iteration, 1);
                     } else {
                         reject(error);

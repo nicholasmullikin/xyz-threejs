@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { JsonExpr } from "./Expr";
+import { JsonExpr, JsonValue } from "./Expr";
 
 /**
  * Interpolation mode used when computing a [[InterpolatedProperty]] value for a given zoom level.
@@ -43,8 +43,9 @@ export interface InterpolatedPropertyDefinition<T> {
  * @internal
  */
 export function isInterpolatedPropertyDefinition<T>(
-    p: any
-): p is InterpolatedPropertyDefinition<T> {
+    value: unknown
+): value is InterpolatedPropertyDefinition<T> {
+    const p = value as Partial<InterpolatedPropertyDefinition<T>> & { interpolationMode?: unknown };
     if (
         p &&
         p.interpolationMode === undefined &&
@@ -67,7 +68,7 @@ export function isInterpolatedPropertyDefinition<T>(
  * @param property - A valid [[InterpolatedPropertyDefinition]]
  */
 export function interpolatedPropertyDefinitionToJsonExpr(
-    property: InterpolatedPropertyDefinition<any>
+    property: InterpolatedPropertyDefinition<JsonValue>
 ): JsonExpr {
     if (property.interpolation === undefined || property.interpolation === "Discrete") {
         const step: JsonExpr = ["step", ["zoom"], property.values[0]];

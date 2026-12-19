@@ -9,8 +9,8 @@ import { CallExpr } from "../Expr";
 import { ExprEvaluatorContext, OperatorDescriptorMap } from "../ExprEvaluator";
 
 function compare(context: ExprEvaluatorContext, call: CallExpr, strict: boolean = false) {
-    const left = context.evaluate(call.args[0]) as any;
-    const right = context.evaluate(call.args[1]) as any;
+    const left = context.evaluate(call.args[0]) as number | string;
+    const right = context.evaluate(call.args[1]) as number | string;
 
     if (
         !(

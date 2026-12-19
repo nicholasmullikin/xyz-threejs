@@ -30,8 +30,8 @@ export interface DisplacementFeature extends HiddenThreeJSMaterialProperties {
  * @param material - The material to check.
  * @returns Whether the given material supports displacement maps for elevation overlay.
  */
-export function hasDisplacementFeature(material: any): material is DisplacementFeature {
-    return "displacementMap" in material;
+export function hasDisplacementFeature(material: unknown): material is DisplacementFeature {
+    return typeof material === "object" && material !== null && "displacementMap" in material;
 }
 
 /**

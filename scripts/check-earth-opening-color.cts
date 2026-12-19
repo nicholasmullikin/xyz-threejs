@@ -4,11 +4,11 @@ const assert = require("node:assert/strict")
 const { chromium } = require("playwright")
 const { browserErrors, previewURL, reportFailure } = require("./lib/earth-browser.cts")
 
-async function compare(browser: any, width: number, height: number, month: number, elapsed: number, host: string) {
+async function compare(browser: import("playwright").Browser, width: number, height: number, month: number, elapsed: number, host: string) {
   const page = await browser.newPage({ viewport: { width, height } })
   const errors = browserErrors(page)
-  const requests: any[] = []
-  page.on("request", (request: any) => requests.push(request.url()))
+  const requests: string[] = []
+  page.on("request", (request) => requests.push(request.url()))
   await page.clock.setFixedTime(new Date(Date.UTC(2026, month - 1, 16, 13)))
   let coverage
   if (host === "matching") await page.route("**/cloud-coverage-orbit.webp", (route: import("playwright").Route) => { coverage = route })
@@ -36,10 +36,10 @@ async function compare(browser: any, width: number, height: number, month: numbe
     Object.defineProperty(navigator, "gpu", { value: {
       async requestAdapter() { window.adapters++; return null },
     } })
-    const draw: Function = CanvasRenderingContext2D.prototype.drawImage
-    CanvasRenderingContext2D.prototype.drawImage = function (source: any, ...args: any[]) {
-      if (source.dataset?.earthOpening !== undefined) window.copiedOpening = true
-      return draw.call(this, source, ...args)
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (source, ...args: number[]) {
+      if ("dataset" in source && source.dataset?.earthOpening !== undefined) window.copiedOpening = true
+      return Reflect.apply(draw, this, [source, ...args])
     }
     const remove = Element.prototype.remove
     Element.prototype.remove = function () {
@@ -94,7 +94,7 @@ async function compare(browser: any, width: number, height: number, month: numbe
     assert.ok(coverage, "no cloud coverage request")
     await coverage!.continue()
     await frame.waitForFunction((n: number) => window.probe.map.frameNumber > n &&
-      window.probe.map.scene.children.some((o: any) => o.visible && o.material?.uniforms?.cloudMap?.value?.image?.width > 1),
+      window.probe.map.scene.children.some((o: ProbeNode) => o.visible && o.material?.uniforms?.cloudMap?.value?.image?.width > 1),
       before, {timeout: 5000})
     const cloud = coverage!.request()
     assert.equal(requests.filter(url => url === cloud.url()).length, 1, "duplicate orbital cloud request")
@@ -110,7 +110,7 @@ async function compare(browser: any, width: number, height: number, month: numbe
   if (elapsed === 0) {
     const noise = () => requests.filter(url => /\/(earth-noise\.|cloud-noise\.)/.test(url))
     await frame.waitForFunction(() => window.probe?.map.scene.children.some(
-      (o: any) => o.material?.uniforms?.starAtlas?.value?.userData.starSource === "catalogue"))
+      (o: ProbeNode) => o.material?.uniforms?.starAtlas?.value?.userData.starSource === "catalogue"))
     assert.equal(await frame.evaluate(() => window.adapters), 0, "background requested a second graphics device")
     assert.deepEqual(noise(), [], "orbital coverage does not use a cloud volume")
     assert.deepEqual(requests.filter(url => /\/(earth-(map|detail|canopy)\.|tree-crowns\.)/.test(url)),
@@ -131,9 +131,9 @@ async function compare(browser: any, width: number, height: number, month: numbe
     try {
       await frame.waitForFunction(() => window.probe.map.targetDistance < 2100000)
       await frame.waitForFunction(() => window.probe.map.scene.children.some(
-        (o: any) => o.material?.uniforms?.cloudMap?.value?.image?.width > 1))
+        (o: ProbeNode) => o.material?.uniforms?.cloudMap?.value?.image?.width > 1))
       assert.ok(await frame.evaluate(() => window.probe.map.scene.children.some(
-        (o: any) => o.visible && o.material?.uniforms?.orbitalMix?.value === 1)),
+        (o: ProbeNode) => o.visible && o.material?.uniforms?.orbitalMix?.value === 1)),
         "retain orbital clouds during zoom while noise is unavailable")
       assert.deepEqual(noise(), [])
     } finally {
@@ -141,7 +141,7 @@ async function compare(browser: any, width: number, height: number, month: numbe
     }
     await frame.waitForFunction(() => window.probe?.map.earth?.environment.status.noiseReady)
     await frame.waitForFunction(() => window.probe.map.scene.children.some(
-      (o: any) => o.visible && o.material?.uniforms?.orbitalMix?.value < 1))
+      (o: ProbeNode) => o.visible && o.material?.uniforms?.orbitalMix?.value < 1))
     assert.equal(noise().length, 1, "Explore initializes the volume once")
   }
   console.log(width, height, result)

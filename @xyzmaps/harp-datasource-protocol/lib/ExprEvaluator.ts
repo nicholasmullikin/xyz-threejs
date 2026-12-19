@@ -309,7 +309,7 @@ export class ExprEvaluator implements ExprVisitor<Value, ExprEvaluatorContext> {
     visitMatchExpr(match: MatchExpr, context: ExprEvaluatorContext): Value {
         const r = context.evaluate(match.value);
         for (const [label, body] of match.branches) {
-            if (Array.isArray(label) && (label as any[]).includes(r)) {
+            if (Array.isArray(label) && (label as unknown[]).includes(r)) {
                 return context.evaluate(body);
             } else if (label === r) {
                 return context.evaluate(body);

@@ -18,13 +18,13 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 async function cloudPixelDifference(
-  a: any,
-  b: any,
+  a: Buffer,
+  b: Buffer,
   width = 900,
   height = 500,
   threshold = 15,
 ) {
-  const pixels = (buffer: any) =>
+  const pixels = (buffer: Buffer) =>
     sharp(buffer)
       .extract({ left: 0, top: 0, width, height })
       .removeAlpha()
@@ -71,18 +71,16 @@ async function main() {
       await installProbe(page)
       if (name === "no-depth-texture")
         await page.addInitScript(() => {
-          const getContext: Function = HTMLCanvasElement.prototype.getContext
-          HTMLCanvasElement.prototype.getContext = function (name: string, ...args: any[]): any {
-            return name === "webgl2"
-              ? null
-              : getContext.call(this, name, ...args)
-          }
-          const original: Function = WebGLRenderingContext.prototype.getExtension
-          WebGLRenderingContext.prototype.getExtension = function (name: string): any {
-            return name === "WEBGL_depth_texture"
-              ? null
-              : original.call(this, name)
-          }
+          HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+            apply(target, canvas, args) {
+              return args[0] === "webgl2" ? null : Reflect.apply(target, canvas, args)
+            },
+          })
+          WebGLRenderingContext.prototype.getExtension = new Proxy(WebGLRenderingContext.prototype.getExtension, {
+            apply(target, gl, args) {
+              return args[0] === "WEBGL_depth_texture" ? null : Reflect.apply(target, gl, args)
+            },
+          })
         })
       await page.goto(
         `${previewURL}/harp/rendering_globe-atmosphere.html?mapbox_token=${token}`,
@@ -161,7 +159,7 @@ async function main() {
         "a flat, fully covered field has no cell detail",
       )
       const meanGradient =
-        regions.reduce((sum: any, r: any) => sum + r.meanGradient, 0) / regions.length
+        regions.reduce((sum: number, r: {meanGradient: number}) => sum + r.meanGradient, 0) / regions.length
       assert.ok(
         meanGradient > 1.8,
         `${name}: regional fields retain overall contrast`,
@@ -198,7 +196,7 @@ async function main() {
           `${name}: cloud cover changed during descent`,
         )
       }
-      const signatures: any[] = []
+      const signatures: {id: string | number; pixels: number[]}[] = []
       for (const id of types) {
         await openControls(page, "Environment")
         await page
@@ -227,7 +225,7 @@ async function main() {
       for (let i = 1; i < signatures.length; i++) {
         const difference =
           signatures[i].pixels.reduce(
-            (n: any, v: any, j: number) => n + Math.abs(v - signatures[i - 1].pixels[j]),
+            (n: number, v: number, j: number) => n + Math.abs(v - signatures[i - 1].pixels[j]),
             0,
           ) / signatures[i].pixels.length
         assert.ok(
@@ -244,7 +242,7 @@ async function main() {
         await openControls(page, "Environment")
         await page.getByLabel("Cloud quality", { exact: true }).selectOption(q)
         await page.waitForFunction(
-          ({ q, limit }: any) => {
+          ({ q, limit }: {q: string; limit: number}) => {
             const s = window.probe.map.earth.environment.cloudStats
             return (
               s.quality === q &&
@@ -331,7 +329,7 @@ async function main() {
         ["polar", 120000, 60, 81, 179.9],
       ]) {
         await page.evaluate(
-          ({ distance, tilt, latitude, longitude }: any) =>
+          ({ distance, tilt, latitude, longitude }: {distance: number; tilt: number; latitude: number; longitude: number}) =>
             window.probe.map.lookAt({
               target: { latitude, longitude, altitude: 0 },
               distance,
@@ -382,7 +380,7 @@ async function main() {
       const clear = await page.screenshot({
         path: path.join(output, `${name}-orbit-no-cloud-draw.png`),
       })
-      const pixels = async (buffer: any) =>
+      const pixels = async (buffer: Buffer) =>
         sharp(buffer)
           .extract({ left: 0, top: 0, width: 1000, height: 550 })
           .removeAlpha()

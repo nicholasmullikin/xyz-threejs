@@ -94,7 +94,7 @@ export class LRUCache<Key, Value> {
      */
     forEach(
         callbackfn: (value: Value, key: Key, map: LRUCache<Key, Value>) => void,
-        thisArg?: any
+        thisArg?: unknown
     ): void {
         let entry = this.m_newest;
         while (entry !== null) {
@@ -306,7 +306,7 @@ export class LRUCache<Key, Value> {
      * @param selector - The function for selecting elements for eviction.
      * @param thisArg - Optional _this_ object reference.
      */
-    evictSelected(selector: (value: Value, key: Key) => boolean, thisArg?: any) {
+    evictSelected(selector: (value: Value, key: Key) => boolean, thisArg?: unknown) {
         const cb = this.evictionCallback;
         let entry = this.m_newest;
         while (entry !== null) {

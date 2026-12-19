@@ -269,14 +269,14 @@ export namespace TextCanvasDynamicExample {
         camera.top = window.innerHeight / 2.0;
         camera.updateProjectionMatrix();
     }
-    function onKeyUp(event: any) {
+    function onKeyUp(event: KeyboardEvent) {
         const key = event.keyCode || event.which;
         if (key === 16) {
             upperCase = false;
         }
     }
 
-    function onKeyDown(event: any) {
+    function onKeyDown(event: KeyboardEvent) {
         const key = event.keyCode || event.which;
         // Handle backspaces.
         if (key === 8) {
@@ -331,7 +331,7 @@ export namespace TextCanvasDynamicExample {
 
     function main() {
         // Init Three.JS, enable backward compatibility with three.js <= 0.117
-        webglRenderer = new ((THREE as any).WebGL1Renderer ?? THREE.WebGLRenderer)({
+        webglRenderer = new (THREE.WebGL1Renderer ?? THREE.WebGLRenderer)({
             canvas: document.getElementById("mapCanvas") as HTMLCanvasElement
         });
         webglRenderer.domElement.addEventListener("contextmenu", e => e.preventDefault());

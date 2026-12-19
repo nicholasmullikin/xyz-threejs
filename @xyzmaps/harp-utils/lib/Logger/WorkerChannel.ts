@@ -16,7 +16,7 @@ export const WORKERCHANNEL_MSG_TYPE = "worker-channel-message";
  * The interface for the messages of the WorkerChannel.
  */
 export interface IWorkerChannelMessage {
-    message: any[];
+    message: unknown[];
     type: "worker-channel-message";
     level: LogLevel;
 }
@@ -25,7 +25,7 @@ export interface IWorkerChannelMessage {
  * The class for the worker channel.
  */
 export class WorkerChannel implements IChannel {
-    error(message?: any, ...optionalParams: any[]) {
+    error(message?: unknown, ...optionalParams: unknown[]) {
         const workerMessage: IWorkerChannelMessage = {
             message: [message, ...optionalParams],
             type: WORKERCHANNEL_MSG_TYPE,
@@ -34,7 +34,7 @@ export class WorkerChannel implements IChannel {
         self.postMessage(workerMessage);
     }
 
-    debug(message?: any, ...optionalParams: any[]) {
+    debug(message?: unknown, ...optionalParams: unknown[]) {
         const workerMessage: IWorkerChannelMessage = {
             message: [message, ...optionalParams],
             type: WORKERCHANNEL_MSG_TYPE,
@@ -43,7 +43,7 @@ export class WorkerChannel implements IChannel {
         self.postMessage(workerMessage);
     }
 
-    info(message?: any, ...optionalParams: any[]) {
+    info(message?: unknown, ...optionalParams: unknown[]) {
         const workerMessage: IWorkerChannelMessage = {
             message: [message, ...optionalParams],
             type: WORKERCHANNEL_MSG_TYPE,
@@ -52,7 +52,7 @@ export class WorkerChannel implements IChannel {
         self.postMessage(workerMessage);
     }
 
-    log(message?: any, ...optionalParams: any[]) {
+    log(message?: unknown, ...optionalParams: unknown[]) {
         const workerMessage: IWorkerChannelMessage = {
             message: [message, ...optionalParams],
             type: WORKERCHANNEL_MSG_TYPE,
@@ -61,7 +61,7 @@ export class WorkerChannel implements IChannel {
         self.postMessage(workerMessage);
     }
 
-    trace(message?: any, ...optionalParams: any[]) {
+    trace(message?: unknown, ...optionalParams: unknown[]) {
         const workerMessage: IWorkerChannelMessage = {
             message: [message, ...optionalParams],
             type: WORKERCHANNEL_MSG_TYPE,
@@ -70,7 +70,7 @@ export class WorkerChannel implements IChannel {
         self.postMessage(workerMessage);
     }
 
-    warn(message?: any, ...optionalParams: any[]) {
+    warn(message?: unknown, ...optionalParams: unknown[]) {
         const workerMessage: IWorkerChannelMessage = {
             message: [message, ...optionalParams],
             type: WORKERCHANNEL_MSG_TYPE,

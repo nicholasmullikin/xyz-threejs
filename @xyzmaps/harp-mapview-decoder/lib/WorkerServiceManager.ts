@@ -72,7 +72,8 @@ export class WorkerServiceManager extends WorkerService {
     }
 
     /** @override */
-    protected handleRequest(request: any): Promise<WorkerServiceResponse> {
+    protected handleRequest(message: unknown): Promise<WorkerServiceResponse> {
+        const request = message as WorkerServiceProtocol.CreateServiceRequest | WorkerServiceProtocol.DestroyServiceRequest;
         if (request.type === WorkerServiceProtocol.Requests.CreateService) {
             const existingService = this.m_services.get(request.targetServiceId);
             if (existingService !== undefined) {

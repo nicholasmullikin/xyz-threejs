@@ -11,7 +11,7 @@ const modifiers = [
     [33, 106, -33, -106],
     [47, 183, -47, -183]
 ];
-function decodeBC7(mip: any, pixels: number[], left = 0, top = 0, width = mip.width, height = mip.height) {
+function decodeBC7(mip: {data: Uint8Array; width: number; height: number}, pixels: Uint8ClampedArray, left = 0, top = 0, width = mip.width, height = mip.height) {
     const data = new Uint32Array(mip.data.buffer, mip.data.byteOffset, mip.data.byteLength / 4);
     const north = mip.height - top,
         right = left + width,
@@ -48,7 +48,7 @@ const expand5 = (value: number) => (value << 3) | (value >> 2);
 const expand6 = (value: number) => (value << 2) | (value >> 4);
 const expand7 = (value: number) => (value << 1) | (value >> 6);
 const delta3 = (byte: number) => (byte & 3) - (byte & 4 ? 4 : 0);
-function decodeETC2(mip: any, pixels: number[], left = 0, top = 0, width = mip.width, height = mip.height) {
+function decodeETC2(mip: {data: Uint8Array; width: number; height: number}, pixels: Uint8ClampedArray, left = 0, top = 0, width = mip.width, height = mip.height) {
     const { data } = mip;
     const north = mip.height - top,
         right = left + width,
@@ -115,8 +115,8 @@ function decodeETC2(mip: any, pixels: number[], left = 0, top = 0, width = mip.w
                 }
         }
 }
-let scratch: any, lastId: any, lastLevel: number, lastLeft: number, lastTop: number;
-function drawCompressed(ctx: any, texture: any, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) {
+let scratch: HTMLCanvasElement | undefined, lastId: number, lastLevel: number, lastLeft: number, lastTop: number;
+function drawCompressed(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, texture: Pick<import("three").Texture, "id" | "userData" | "mipmaps">, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) {
     // Fade mosaics scale the parent canvas and again for each child. The
     // drawImage destination is in user-space units, not physical pixels.
     const transform = ctx.getTransform();
@@ -143,7 +143,7 @@ function drawCompressed(ctx: any, texture: any, sx: number, sy: number, sw: numb
         height = bottom - top;
     if (width <= 0 || height <= 0) return;
     if (
-        lastId !== texture.id ||
+        !scratch || lastId !== texture.id ||
         lastLevel !== level ||
         left < lastLeft ||
         top < lastTop ||
@@ -153,7 +153,7 @@ function drawCompressed(ctx: any, texture: any, sx: number, sy: number, sw: numb
         scratch ??= document.createElement("canvas");
         if (scratch.width !== width) scratch.width = width;
         if (scratch.height !== height) scratch.height = height;
-        const context = scratch.getContext("2d"),
+        const context = scratch.getContext("2d")!,
             image = context.createImageData(width, height);
         const decode = texture.userData.pageCodec === "etc2" ? decodeETC2 : decodeBC7;
         decode(mip, image.data, left, top, width, height);
@@ -163,6 +163,6 @@ function drawCompressed(ctx: any, texture: any, sx: number, sy: number, sw: numb
         lastLeft = left;
         lastTop = top;
     }
-    ctx.drawImage(scratch, px - lastLeft, py - lastTop, pw, ph, dx, dy, dw, dh);
+    ctx.drawImage(scratch!, px - lastLeft, py - lastTop, pw, ph, dx, dy, dw, dh);
 }
 export { drawCompressed, decodeETC2, decodeBC7 };

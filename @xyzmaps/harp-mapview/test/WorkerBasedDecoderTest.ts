@@ -17,7 +17,7 @@ describe("WorkerBasedDecoder", function () {
     it("#dispose releases associates workerSet", function () {
         const workerSetStub = sinon.createStubInstance<ConcurrentWorkerSet>(ConcurrentWorkerSet);
 
-        const target = new WorkerBasedDecoder((workerSetStub as any) as ConcurrentWorkerSet, "foo");
+        const target = new WorkerBasedDecoder((workerSetStub as unknown) as ConcurrentWorkerSet, "foo");
 
         assert.equal(workerSetStub.addReference.callCount, 1);
         assert.equal(workerSetStub.removeReference.callCount, 0);

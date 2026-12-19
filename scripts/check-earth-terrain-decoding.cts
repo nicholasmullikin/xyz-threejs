@@ -10,7 +10,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-async function scenario(browser: any, open: boolean) {
+async function scenario(browser: import("playwright").Browser, open: boolean) {
   const page = await browser.newPage({ viewport: { width: 720, height: 460 } })
   try {
     await installProbe(page)
@@ -22,7 +22,7 @@ async function scenario(browser: any, open: boolean) {
     const route = open
       ? "https://tiles.mapterhorn.com/14/**"
       : "**/mapbox.terrain-rgb/15/**"
-    await page.route(route, (request: any) => {
+    await page.route(route, (request) => {
       const path = new URL(request.request().url()).pathname
       damaged ??= path
       if (path === damaged) {
@@ -50,11 +50,11 @@ async function scenario(browser: any, open: boolean) {
       earth.environment.setClouds(false)
       earth.buildings.setEnabled(false)
     })
-    const complete = (afterRepair: any) => {
+    const complete = (afterRepair: boolean) => {
       const map = window.probe.map,
-        source = map.getDataSourceByName("terrain")
+        source = map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource
       const cut = map.visibleTileSet.dataSourceTileList.find(
-        (entry: any) => entry.dataSource === source,
+        (entry: import("@xyzmaps/harp-mapview").DataSourceTileList) => entry.dataSource === source,
       )
       return (
         source.terrainHealth.fallbackTiles > 0 &&
@@ -70,7 +70,7 @@ async function scenario(browser: any, open: boolean) {
     assert.equal(refused, 1, "siblings should share a damaged page's cooldown")
     broken = false
     const fetched = page.waitForResponse(
-      (response: any) =>
+      (response: { url: () => string | URL; status: () => number }) =>
         new URL(response.url()).pathname === damaged &&
         response.status() === 200,
     )

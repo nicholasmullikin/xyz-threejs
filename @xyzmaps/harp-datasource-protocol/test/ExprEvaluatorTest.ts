@@ -109,7 +109,7 @@ describe("ExprEvaluator", function () {
     });
 
     describe("Operator 'get'", function () {
-        Object.getOwnPropertyNames(defaultEnv).forEach((property: any) => {
+        Object.getOwnPropertyNames(defaultEnv).forEach((property: unknown) => {
             const propertyName = property as keyof typeof defaultEnv;
             it(`get property '${propertyName}'`, function () {
                 assert.strictEqual(evaluate(["get", propertyName]), defaultEnv[propertyName]);
@@ -424,16 +424,14 @@ describe("ExprEvaluator", function () {
     describe("Operator 'array'", function () {
         it("array of numbers", function () {
             assert.deepStrictEqual(evaluate(["array", ["literal", [1, 2, 3]]]), [1, 2, 3]);
-            assert.deepStrictEqual(evaluate(["array", "number", ["literal", [1, 2, 3]]]), [
-                1,
-                2,
-                3
-            ]);
-            assert.deepStrictEqual(evaluate(["array", "number", 3, ["literal", [1, 2, 3]]]), [
-                1,
-                2,
-                3
-            ]);
+            assert.deepStrictEqual(
+                evaluate(["array", "number", ["literal", [1, 2, 3]]]),
+                [1, 2, 3]
+            );
+            assert.deepStrictEqual(
+                evaluate(["array", "number", 3, ["literal", [1, 2, 3]]]),
+                [1, 2, 3]
+            );
         });
 
         it("array of strings", function () {
@@ -933,11 +931,13 @@ describe("ExprEvaluator", function () {
             const v1 = new THREE.Vector2(0, 0);
             const v2 = new THREE.Vector2(20, 200);
             assert.deepStrictEqual(
-                (evaluate(
-                    ["interpolate", ["linear"], ["zoom"], 0, ["get", "v1"], 20, ["get", "v2"]],
-                    { $zoom, v1, v2 },
-                    ExprScope.Dynamic
-                ) as any).toArray(),
+                (
+                    evaluate(
+                        ["interpolate", ["linear"], ["zoom"], 0, ["get", "v1"], 20, ["get", "v2"]],
+                        { $zoom, v1, v2 },
+                        ExprScope.Dynamic
+                    ) as THREE.Vector2 | THREE.Vector3
+                ).toArray(),
                 [14, 140]
             );
         });
@@ -947,11 +947,13 @@ describe("ExprEvaluator", function () {
             const v1 = new THREE.Vector3(0, 0, 0);
             const v2 = new THREE.Vector3(20, 200, 2000);
             assert.deepStrictEqual(
-                (evaluate(
-                    ["interpolate", ["linear"], ["zoom"], 0, ["get", "v1"], 20, ["get", "v2"]],
-                    { $zoom, v1, v2 },
-                    ExprScope.Dynamic
-                ) as any).toArray(),
+                (
+                    evaluate(
+                        ["interpolate", ["linear"], ["zoom"], 0, ["get", "v1"], 20, ["get", "v2"]],
+                        { $zoom, v1, v2 },
+                        ExprScope.Dynamic
+                    ) as THREE.Vector2 | THREE.Vector3
+                ).toArray(),
                 [14, 140, 1400]
             );
         });
@@ -1677,7 +1679,7 @@ describe("ExprEvaluator", function () {
             if (zoom < 4) {
                 assert.strictEqual(value, 0);
             } else {
-                assert.isAtLeast(value, 4);
+                assert.isAtLeast(value as number, 4);
             }
         }
     });
@@ -1928,7 +1930,10 @@ describe("ExprEvaluator", function () {
             ];
 
             const FeatureEnv = class extends Env {
-                constructor(readonly id: number, readonly parent?: Env) {
+                constructor(
+                    readonly id: number,
+                    readonly parent?: Env
+                ) {
                     super();
                 }
 
@@ -1973,7 +1978,10 @@ describe("ExprEvaluator", function () {
             ];
 
             const FeatureEnv = class extends Env {
-                constructor(readonly id: number, readonly parent?: Env) {
+                constructor(
+                    readonly id: number,
+                    readonly parent?: Env
+                ) {
                     super();
                 }
 
@@ -2051,16 +2059,14 @@ describe("ExprEvaluator", function () {
             assert.deepStrictEqual(evaluate(["slice", ["literal", [10, 20, 30]], 4]), []);
             assert.deepStrictEqual(evaluate(["slice", ["literal", [10, 20, 30]], -1]), [30]);
             assert.deepStrictEqual(evaluate(["slice", ["literal", [10, 20, 30]], -2]), [20, 30]);
-            assert.deepStrictEqual(evaluate(["slice", ["literal", [10, 20, 30]], -3]), [
-                10,
-                20,
-                30
-            ]);
-            assert.deepStrictEqual(evaluate(["slice", ["literal", [10, 20, 30]], -4]), [
-                10,
-                20,
-                30
-            ]);
+            assert.deepStrictEqual(
+                evaluate(["slice", ["literal", [10, 20, 30]], -3]),
+                [10, 20, 30]
+            );
+            assert.deepStrictEqual(
+                evaluate(["slice", ["literal", [10, 20, 30]], -4]),
+                [10, 20, 30]
+            );
         });
 
         it("extracts empty slices", () => {
@@ -2221,7 +2227,7 @@ describe("ExprEvaluator", function () {
                     const tableMapExpr = (expr as LookupExpr).args[0] as ObjectLiteralExpr;
                     expect(tableMapExpr).to.be.instanceOf(ObjectLiteralExpr);
                     expect(tableMapExpr.value).to.be.instanceOf(Map);
-                    const tableMap = tableMapExpr.value as Map<string, any>;
+                    const tableMap = tableMapExpr.value as Map<string, unknown>;
                     const tableMapSpy = sinon.spy(tableMap, "get");
 
                     expr.evaluate(new MapEnv({ env1: "othervalue" }), ExprScope.Value);

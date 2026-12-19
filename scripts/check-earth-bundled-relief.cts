@@ -16,7 +16,7 @@ const refuse = (route: import("playwright").Route) =>
   })
 
 // Start a fresh page so the failed request cannot use the previous tour's cache.
-async function verifyRegionalRepair(browser: any, damagedBitmap: boolean) {
+async function verifyRegionalRepair(browser: import("playwright").Browser, damagedBitmap: boolean) {
   const page = await browser.newPage({ viewport: { width: 690, height: 440 } })
   const errors = browserErrors(page)
   await installProbe(page)
@@ -76,7 +76,7 @@ async function verifyRegionalRepair(browser: any, damagedBitmap: boolean) {
       const h = map.earth.elevationProvider.getHeight({
         latitude: 27.9881,
         longitude: 86.925,
-      })
+      } as import("@xyzmaps/harp-geoutils").GeoCoordinates)
       return h > 7800 && h < 8100
     },
     null,
@@ -122,7 +122,7 @@ async function main() {
       world++
       return refuse(route)
     })
-    page.on("request", (r: any) => {
+    page.on("request", (r: { url: () => string | string[] }) => {
       if (r.url().includes("/terrain-base-v1/")) local++
     })
     // The open source mode runs without a paid token.
@@ -153,7 +153,7 @@ async function main() {
       high,
     ] of places) {
       const frame = await page.evaluate(
-        (pose: any) => {
+        (pose: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
           const map = window.probe.map
           map.lookAt(pose)
           map.update()
@@ -169,22 +169,22 @@ async function main() {
       await page.waitForFunction(
         (previous: number) => {
           const map = window.probe.map
-          const entry = map.getDataSourceTiles(map.getDataSourceByName("terrain"))
+          const entry = map.getDataSourceTiles(map.getDataSourceByName("terrain")!)
           // A loaded mesh can still be morphing away from a coarse
           // spherical chord. Measure the final height, including at sea.
           return (
             map.frameNumber > previous &&
             entry?.allVisibleTileLoaded &&
             entry.renderedTiles.size > 0 &&
-            !Array.from(entry.renderedTiles.values()).some((tile: any) =>
-              tile.objects.some((o: any) => o.geometry?.userData.terrainTransition))
+            !Array.from(entry.renderedTiles.values()).some((tile) =>
+              tile.objects.some(o => (o as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>).geometry?.userData.terrainTransition))
           )
         },
         frame,
         { timeout: 90000, polling: 100 },
       )
       const height = await page.evaluate(
-        (point: any) => window.probe.map.earth.elevationProvider.getHeight(point),
+        (point: {latitude: number; longitude: number}) => window.probe.map.earth.elevationProvider.getHeight(point as import("@xyzmaps/harp-geoutils").GeoCoordinates),
         { latitude, longitude },
       )
       assert.ok(height >= low && height <= high, name + " returned " + height)
@@ -194,7 +194,7 @@ async function main() {
     assert.ok(world > 0 && world <= 24, "open provider pauses after refusals")
     assert.ok(local > 0 && local < 30, "visible regions share local pages")
     const stats = await page.evaluate(
-      () => window.probe.map.getDataSourceByName("terrain").terrainBaseline,
+      () => (window.probe.map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource).terrainBaseline,
     )
     assert.ok(stats.tiles > 0 && stats.pages < stats.tiles)
     assert.ok(

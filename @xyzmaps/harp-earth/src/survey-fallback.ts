@@ -1,16 +1,17 @@
 // Continuous photomeshes can refine different sibling tiles on different
 // frames. Render a small set of resident ancestors only in uncovered pixels.
-function photoFallback(THREE: typeof import("../three"), tiles: any) {
-    const active: any[] = [];
+function photoFallback(THREE: typeof import("../three"), tiles: import("./survey-mesh").SurveyRenderer) {
+    const active: import("./survey-mesh").SurveyTile[] = [];
     const sphere = new THREE.Sphere(),
         east = new THREE.Vector3(),
         north = new THREE.Vector3();
     const probes = Array.from({ length: 5 }, () => new THREE.Vector3());
-    function role(tile: any, index: number) {
+    function role(tile: import("./survey-mesh").SurveyTile, index: number) {
         const scene = tile.cached.scene;
         if (!scene) return;
         const order = index < 0 ? -10 : -9 + index * 0.01;
-        scene.traverse((o: any) => {
+        scene.traverse(object => {
+            const o = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
             o.renderOrder = order;
             if (!o.isMesh) return;
             for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
@@ -25,7 +26,7 @@ function photoFallback(THREE: typeof import("../three"), tiles: any) {
         for (const t of active) role(t, -1);
         active.length = 0;
     }
-    function update(distance: number, camera: any) {
+    function update(distance: number, camera: import("three").PerspectiveCamera) {
         const width = Math.max(90, distance * 0.7),
             target = tiles.focus;
         east.setFromMatrixColumn(camera.matrixWorld, 0).normalize();

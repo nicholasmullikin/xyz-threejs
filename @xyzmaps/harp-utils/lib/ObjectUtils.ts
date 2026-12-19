@@ -16,7 +16,7 @@
  */
 export function cloneDeep<T>(obj: T): T {
     const cache: Map<object, object> = new Map();
-    function cloneInternal(src: any): any {
+    function cloneInternal(src: unknown): unknown {
         if (src === null) {
             return null;
         } else if (typeof src === "object") {
@@ -26,7 +26,7 @@ export function cloneDeep<T>(obj: T): T {
             }
 
             if (Array.isArray(src)) {
-                const result: any[] = [];
+                const result: unknown[] = [];
                 cache.set(src, result);
                 result.length = src.length;
                 for (let i = 0; i < result.length; ++i) {
@@ -44,11 +44,11 @@ export function cloneDeep<T>(obj: T): T {
             } else if (src.constructor !== Object) {
                 throw new Error("cloneDeep doesn't support objects with custom prototypes");
             } else {
-                const result: typeof src = {};
+                const result: Record<string, unknown> = {};
                 cache.set(src, result);
                 for (const key in src) {
                     if (src.hasOwnProperty(key)) {
-                        result[key] = cloneInternal(src[key]);
+                        result[key] = cloneInternal((src as Record<string, unknown>)[key]);
                     }
                 }
                 return result;
@@ -61,7 +61,7 @@ export function cloneDeep<T>(obj: T): T {
 
     const r = cloneInternal(obj);
     cache.clear();
-    return r;
+    return r as T;
 }
 
 /**
@@ -70,7 +70,7 @@ export function cloneDeep<T>(obj: T): T {
  * Runtime version of `Pick<T,K>`.
  */
 export function pick<T extends object, K extends keyof T>(object: T, props: K[]): Pick<T, K> {
-    const result: any = {};
+    const result = {} as Pick<T, K>;
     for (const propName of props) {
         if (object.hasOwnProperty(propName)) {
             result[propName] = object[propName];

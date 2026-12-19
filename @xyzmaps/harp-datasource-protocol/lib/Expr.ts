@@ -191,7 +191,7 @@ export interface JsonObject {
  */
 export type JsonExpr = JsonArray;
 
-export function isJsonExpr(v: any): v is JsonExpr {
+export function isJsonExpr(v: unknown): v is JsonExpr {
     return Array.isArray(v) && v.length > 0 && typeof v[0] === "string";
 }
 
@@ -236,7 +236,7 @@ export abstract class Expr {
      *
      * @param value - The object to test.
      */
-    static isExpr(value: any): value is Expr {
+    static isExpr(value: unknown): value is Expr {
         return value instanceof Expr;
     }
 
@@ -1016,7 +1016,7 @@ function parseCaseExpr(node: JsonArray, referenceResolverState?: ReferenceResolv
     return new CaseExpr(branches, caseFallback);
 }
 
-function isInterpolationMode(object: any): object is InterpolateMode {
+function isInterpolationMode(object: unknown): object is InterpolateMode {
     if (!Array.isArray(object)) {
         return false;
     }
@@ -1032,7 +1032,7 @@ function isInterpolationMode(object: any): object is InterpolateMode {
 }
 
 function parseInterpolateExpr(node: JsonArray, referenceResolverState?: ReferenceResolverState) {
-    const mode: InterpolateMode = node[1] as any;
+    const mode = node[1];
     if (!isInterpolationMode(mode)) {
         throw new Error("expected an interpolation type");
     }
@@ -1076,7 +1076,7 @@ function parseStepExpr(node: JsonArray, referenceResolverState?: ReferenceResolv
 
 function makeCallExpr(
     op: string,
-    node: any[],
+    node: JsonArray,
     referenceResolverState?: ReferenceResolverState
 ): Expr {
     return new CallExpr(
@@ -1106,13 +1106,13 @@ function resolveReference(node: JsonArray, referenceResolverState?: ReferenceRes
     if (cachedEntry !== undefined) {
         return cachedEntry;
     }
-    let definitionEntry = referenceResolverState.definitions[name] as any;
+    let definitionEntry = referenceResolverState.definitions[name];
     let result: Expr;
     const definitionValue: Definition = getDefinitionValue(definitionEntry);
-    if (isInterpolatedPropertyDefinition(definitionValue)) {
+    if (isInterpolatedPropertyDefinition<JsonValue>(definitionValue)) {
         // found a reference to an interpolation using
         // the deprecated object-like syntax.
-        return Expr.fromJSON(interpolatedPropertyDefinitionToJsonExpr(definitionEntry));
+        return Expr.fromJSON(interpolatedPropertyDefinitionToJsonExpr(definitionValue));
     } else if (isJsonExpr(definitionValue)) {
         definitionEntry = definitionValue;
     } else {

@@ -20,7 +20,7 @@ function getCompatibleAttribute(
     if (!attr) {
         throw new Error(`Missing required attribute: ${name}`);
     }
-    if ((attr as any).isGLBufferAttribute) {
+    if ((attr as THREE.GLBufferAttribute).isGLBufferAttribute) {
         // Convert to BufferAttribute by cloning (may lose GPU buffer, but needed for CPU ops)
         // @ts-expect-error: .clone() exists on BufferAttribute
         return attr.clone() as THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
@@ -28,7 +28,7 @@ function getCompatibleAttribute(
     return attr as THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 }
 
-function isDisplacementMaterial(material: any): material is DisplacementFeature {
+function isDisplacementMaterial(material: unknown): material is DisplacementFeature {
     const isDisplacementFeature = hasDisplacementFeature(material);
     assert(isDisplacementFeature, "Material does not support displacement maps.");
     return isDisplacementFeature;

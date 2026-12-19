@@ -30,8 +30,8 @@ describe("debug-context", function () {
         assert.equal(20, dc.getValue("test"), "failed to set value of option 'test'");
 
         let newValue = 0;
-        const listener = (event: any) => {
-            newValue = event.value;
+        const listener = (event: { type: string; value?: unknown }) => {
+            newValue = event.value as number;
         };
 
         dc.addEventListener("test", listener);

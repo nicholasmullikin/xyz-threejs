@@ -6,7 +6,7 @@ const { create: createAtmosphere } = atmosphereModule;
 const { create: createEnvironment } = environmentModule;
 import { solarUtc } from "./ephemeris.ts";
 
-function createPlanet(THREE: typeof import("../three"), map: any, { orbitalCoverage = false, backdrop = false } = {}) {
+function createPlanet(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, { orbitalCoverage = false, backdrop = false } = {}) {
     const profiler = performanceModule.createProfiler(map);
     const params = new URLSearchParams(location.search);
     const budget = deviceBudgetsModule.deviceBudgets(globalThis.navigator);

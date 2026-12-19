@@ -32,7 +32,7 @@ async function main() {
     })
     const errors = browserErrors(page),
       started = []
-    page.on("request", (r: any) => {
+    page.on("request", (r: { url: () => string | string[] }) => {
       if (r.url().includes("/terrain-base-v1/")) started.push(r.url())
     })
     await installProbe(page)
@@ -65,12 +65,12 @@ async function main() {
       const original = map.prepareRenderTiles
       let suppress = false,
         atlas
-      map.prepareRenderTiles = (entries: any) => {
-        original(entries)
+      map.prepareRenderTiles = (entries) => {
+        original!(entries)
         for (const entry of entries)
           for (const tile of entry.renderedTiles.values())
             for (const object of tile.objects) {
-              const mat = object.material
+              const mat = (object as ProbeMesh).material
               if (
                 !mat?.defines?.EARTH_SUN_SHADOW ||
                 !mat.uniforms.regionalSunEnabled

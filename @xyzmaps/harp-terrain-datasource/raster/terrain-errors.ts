@@ -2,7 +2,7 @@
 // Visit those midpoints once from the finest spacing up. Edge splits depend
 // on the four adjacent finer diagonal splits; cell diagonals then inherit
 // the errors of their four enclosing edges.
-function updateTerrainErrors(heights: number[], errors: number[], width: number) {
+function updateTerrainErrors(heights: ArrayLike<number>, errors: Float32Array | number[], width: number) {
     const n = width - 1;
     // The corners survive every cut and are never midpoints.
     errors[0] = errors[n] = errors[n * width] = errors[n * width + n] = 0;

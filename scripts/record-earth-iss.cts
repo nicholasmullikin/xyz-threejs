@@ -36,7 +36,7 @@ async function main() {
       m.pixelRatio = 1
       m.dynamicPixelRatio = undefined
       m.setFovCalculation({ type: "fixed", fov: 90 })
-      window.pose = ([pos, right, down, forward]: any) => {
+      window.pose = ([pos, right, down, forward]: number[][]) => {
         const c = m.camera
         c.position.fromArray(pos)
         const rotation = c.matrix.clone().makeBasis(
@@ -47,20 +47,20 @@ async function main() {
         m.renderSync()
       }
     })
-    await page.evaluate((pose: any) => window.pose(pose), poses[0])
-    if (regional) await page.waitForFunction(() => window.probe.map.earth.environment.status.nightPilot.blend === 1)
+    await page.evaluate((pose: number[][]) => window.pose(pose), poses[0])
+    if (regional) await page.waitForFunction(() => window.probe.map.earth.environment.status.nightPilot?.blend === 1)
     else await page.waitForTimeout(2000)
     if (process.argv.includes("--offshore")) {
       assert(!lossless, "Paired offshore recordings require JPEG")
       await fs.mkdir(path.join(dir, "before"), {recursive:true})
       const lights = JSON.parse(await fs.readFile(path.join(dir, "offshore.json")))
-      assert(lights.length && lights.every(([lon, lat, weight]: any) =>
+      assert(lights.length && lights.every(([lon, lat, weight]: number[]) =>
         [lon, lat, weight].every(Number.isFinite) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90 &&
         weight > 0 && weight <= 1))
       await page.evaluate(require("./iss/offshore.cts"), lights)
     }
     for (let i=0;i<poses.length;i++) {
-      const frame = await page.evaluate(({pose, lossless}: any) => {
+      const frame = await page.evaluate(({pose, lossless}: {pose: number[][]; lossless: boolean}) => {
         window.pose(pose)
         const m=window.probe.map
         return { before: window.beforeOffshore, data: m.canvas.toDataURL(lossless ? "image/png" : "image/jpeg", .96), zoom:m.zoomLevel, light:m.earth.environment.status.nightPage, focal:m.focalLength,
@@ -69,7 +69,7 @@ async function main() {
       if (i%100===0) console.log(i,frame.zoom,frame.light,frame.focal,frame.size,frame.position)
       assert.deepEqual(frame.size,[1920,1080])
       assert.ok(Math.abs(frame.focal-540)<1)
-      assert.ok(frame.position.every((v: number,j: any)=>Math.abs(v-poses[i][0][j])<1))
+      assert.ok(frame.position.every((v: number,j: string | number)=>Math.abs(v-poses[i][0][j])<1))
       await fs.writeFile(path.join(dir,i+(lossless ? ".png" : ".jpg")),Buffer.from(frame.data.split(",")[1],"base64"))
       if (frame.before) await fs.writeFile(path.join(dir,"before",i+".jpg"),Buffer.from(frame.before.split(",")[1],"base64"))
       assert.deepEqual(errors,[])

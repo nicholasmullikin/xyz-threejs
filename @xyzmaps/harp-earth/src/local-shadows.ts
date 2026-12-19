@@ -1,3 +1,6 @@
+import type { Tile } from "@xyzmaps/harp-mapview";
+import type { ShaderMaterial, Vector3, WebGLRenderTarget } from "three";
+import type { Sky } from "./render-types";
 import * as buildingCoordinatesModule from "./building-coordinates.ts";
 import * as regionalShadowsModule from "./regional-shadows.ts";
 import { getTerrainMorph } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
@@ -55,7 +58,7 @@ float groundSun(vec3 worldKm,vec3 normal){
 }
 #endif
 `;
-function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, elevation: any, lowMemory: boolean) {
+function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, elevation: import("./render-types").TerrainHeight, lowMemory: boolean) {
     const stats = {
         enabled: false,
         active: false,
@@ -73,7 +76,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         proxies = new WeakMap(),
         bound = new Map();
     scene.userData.earthPass = "localShadows";
-    const atlas = { value: null },
+    const atlas = { value: null as import("three").Texture | null },
         matrix = { value: new THREE.Matrix4() },
         offset = { value: new THREE.Vector3() },
         size = { value: new THREE.Vector2() };
@@ -109,9 +112,9 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         float z=floor(clamp(gl_FragCoord.z,0.,1.)*65535.+.5);
         gl_FragColor=vec4(floor(z/256.)/255.,mod(z,256.)/255.,0.,1.);}`
         });
-    let terrainCaster: any,
-        buildingCaster: any,
-        target: any,
+    let terrainCaster: ShaderMaterial,
+        buildingCaster: ShaderMaterial,
+        target: WebGLRenderTarget | undefined,
         timer: ReturnType<typeof setTimeout> | undefined,
         lastDraw = -Infinity,
         lastHash: number | undefined,
@@ -121,7 +124,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         viewport = new THREE.Vector4(),
         scissor = new THREE.Vector4(),
         color = new THREE.Color();
-    function unbind(mat: any) {
+    function unbind(mat: ShaderMaterial) {
         mat.uniforms.nightMap = bound.get(mat);
         bound.delete(mat);
         delete mat.defines.EARTH_SUN_SHADOW;
@@ -140,7 +143,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         stats.active = false;
         stats.casters = stats.receivers = 0;
     }
-    function draw(items: any, range: number, up: any) {
+    function draw(items: { mesh: import("./building-material").BuildingMesh & { displacement?: Vector3 }; tile: Tile; urban: boolean; }[], range: number, up: Vector3) {
         if (!target) {
             target = new THREE.WebGLRenderTarget(resolution, resolution + 33, {
                 depthBuffer: true,
@@ -215,7 +218,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
             renderer.autoClear = auto;
         }
     }
-    function update(entries: any, mode: string) {
+    function update(entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[], mode: string) {
         if (!stats.enabled || disposed) return;
         const cam = map.camera.position,
             camGeo = map.projection.unprojectPoint(cam),
@@ -256,7 +259,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 const nearby = tile.center.distanceTo(focus) <= range * 2.5 + radius;
                 const distant = regional.covers(tile.tileKey);
                 if (!nearby && !distant) continue;
-                for (const mesh of tile.objects) {
+                for (const mesh of tile.objects as import("./building-material").BuildingMesh[]) {
                     if (!mesh.isMesh || !mesh.visible || !mesh.material?.uniforms?.nightMap)
                         continue;
                     const mat = mesh.material;
@@ -309,7 +312,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         }
         // The atlas stays fixed while the renderer rebases meshes on each camera move.
         offset.value.copy(cam).sub(lastFocus);
-        regional.upload(renderer, target, resolution);
+        regional.upload(renderer, target!, resolution);
         for (const mat of bound.keys()) if (!materials.has(mat)) unbind(mat);
         for (const mat of materials)
             if (!bound.has(mat)) {

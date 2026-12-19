@@ -73,7 +73,7 @@ const views = [
     disc: [543, 538, 414],
   },
 ]
-async function capture(browser: any, view: any) {
+async function capture(browser: import("playwright").Browser, view: (typeof views)[number] & {date?: string}) {
   const page = await browser.newPage({
     viewport: { width: 1080, height: 1080 },
   })
@@ -124,7 +124,7 @@ async function capture(browser: any, view: any) {
         map.earth.stats.pending === 0 &&
         map.earth.stats.fading === 0 &&
         map.visibleTileSet.dataSourceTileList.some(
-          (s: any) => s.dataSource.name === "terrain" && s.allVisibleTileLoaded,
+          (s: import("@xyzmaps/harp-mapview").DataSourceTileList) => s.dataSource.name === "terrain" && s.allVisibleTileLoaded,
         )
       )
     },
@@ -136,7 +136,7 @@ async function capture(browser: any, view: any) {
       env = map.earth.environment
     map.dynamicPixelRatio = undefined
     const update = env.update
-    env.update = (mode: any) => update(mode, 0)
+    env.update = (mode: string) => update(mode, 0)
     env.uniforms.cloudTime.value = 0
     // Warm the temporal cloud history and copy before WebGL clears the frame.
     for (let i = 0; i < 16; i++) map.renderSync()
@@ -213,7 +213,7 @@ async function main() {
 }
 main().catch(reportFailure)
 
-function report(rows: any) {
+function report(rows: {name: string; utc: string; date: string; id: string; pixelMAE: number; blockMAE: number; baseline: number; rgbBias: number[]; centerBias: number; rimBias: number}[]) {
   return `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Earth • NASA comparison</title>
@@ -233,7 +233,7 @@ Yellow marks larger RGB differences. Space and the outermost 2% of the radius ar
 Clouds are simulated independently of the day's weather.</p>
 ${rows
   .map(
-    (r: any) => `<h2>${r.name}</h2>
+    (r) => `<h2>${r.name}</h2>
 <p>${r.date} · ${r.utc} UTC · <a href="https://epic.gsfc.nasa.gov/archive/natural/${r.date.replaceAll("-", "/")}/jpg/epic_1b_${r.id}.jpg">Original NASA photo</a> · <a href="${r.name}-render.png">Renderer capture</a></p>
 <section>
 <figure><figcaption>NASA / Simulator</figcaption><div><img src="${r.name}-render.png" alt="Simulated ${r.name}"><img src="${r.name}-reference.png" alt="NASA view of ${r.name}"></div>

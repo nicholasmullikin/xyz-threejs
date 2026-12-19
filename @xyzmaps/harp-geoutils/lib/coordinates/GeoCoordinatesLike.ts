@@ -22,11 +22,12 @@ export interface GeoCoordinatesLike {
 /**
  * Type guard to assert that `object` conforms to {@link GeoCoordinatesLike} data interface.
  */
-export function isGeoCoordinatesLike(object: any): object is GeoCoordinatesLike {
+export function isGeoCoordinatesLike(object: unknown): object is GeoCoordinatesLike {
     return (
-        object &&
-        typeof object.latitude === "number" &&
-        typeof object.longitude === "number" &&
-        (typeof object.altitude === "number" || typeof object.altitude === "undefined")
+        typeof object === "object" &&
+        object !== null &&
+        "latitude" in object && typeof object.latitude === "number" &&
+        "longitude" in object && typeof object.longitude === "number" &&
+        (!("altitude" in object) || object.altitude === undefined || typeof object.altitude === "number")
     );
 }

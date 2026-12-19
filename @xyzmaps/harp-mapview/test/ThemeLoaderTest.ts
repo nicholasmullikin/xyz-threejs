@@ -146,7 +146,7 @@ describe("ThemeLoader", function () {
             const roadStyle = r.find(s => s.description === "roads")!;
             assert.exists(roadStyle);
             assert.equal(roadStyle.technique, "solid-line");
-            const roadStyleCasted = (roadStyle as any) as SolidLineStyle;
+            const roadStyleCasted = (roadStyle as unknown) as SolidLineStyle;
             assert.equal(roadStyleCasted.attr?.lineColor, "#f00");
             assert.equal(roadStyleCasted.attr?.lineWidth, 123);
             assert.equal(roadStyleCasted.attr?.outlineWidth, 33);
@@ -180,7 +180,7 @@ describe("ThemeLoader", function () {
             const roadStyle = r.find(s => s.description === "roads")!;
             assert.exists(roadStyle);
             assert.equal(roadStyle.technique, "solid-line");
-            const roadStyleCasted = (roadStyle as any) as SolidLineStyle;
+            const roadStyleCasted = (roadStyle as unknown) as SolidLineStyle;
             assert.equal(roadStyleCasted.description, "roads");
             assert.deepEqual(roadStyleCasted.when!, theme.definitions!.roadCondition);
             assert.equal(roadStyleCasted.attr!.lineColor, "#f00");
@@ -216,7 +216,7 @@ describe("ThemeLoader", function () {
             assert.exists(roadStyle);
             assert.equal(roadStyle.technique, "solid-line");
 
-            const roadStyleCasted = (roadStyle as any) as SolidLineStyle;
+            const roadStyleCasted = (roadStyle as unknown) as SolidLineStyle;
 
             assert.deepEqual(roadStyleCasted.when, [
                 "all",

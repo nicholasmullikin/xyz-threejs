@@ -67,9 +67,9 @@ export namespace GeoJsonStylingGame {
 
         const REGION_LIST = (geojson.features as Feature[])
             .filter(feature => {
-                return feature.properties !== undefined && feature.properties.name !== undefined;
+                return typeof feature.properties === "object" && feature.properties !== null && "name" in feature.properties;
             })
-            .map(feature => feature.properties.name as string);
+            .map(feature => (feature.properties as { name: string }).name);
 
         let askedName: string = "";
 
@@ -126,14 +126,14 @@ export namespace GeoJsonStylingGame {
             const intersectionResults = mapView.intersectMapObjects(e.pageX, e.pageY);
 
             const usableResults = intersectionResults.filter(
-                result => result.userData?.$layer === "italy"
+                result => (result.userData as { $layer?: string } | undefined)?.$layer === "italy"
             );
 
             if (usableResults.length === 0) {
                 return;
             }
 
-            const name = usableResults[0].userData.name;
+            const name = (usableResults[0].userData as { name: string }).name;
             const correct = name === askedName;
 
             setStyleSet({ name, correct });

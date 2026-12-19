@@ -53,7 +53,7 @@ describe("Berlin Theme", function () {
             "./theme.schema.json",
             "json"
         );
-        schemaValidator = ajv.compile(theme);
+        schemaValidator = ajv.compile(theme as object);
     });
 
     const themes = [
@@ -71,7 +71,11 @@ describe("Berlin Theme", function () {
         describe(`${baseName}`, function () {
             let theme: Theme;
             before(async () => {
-                theme = await loadTestResource("@xyzmaps/harp-map-theme", themePath, "json");
+                theme = (await loadTestResource(
+                    "@xyzmaps/harp-map-theme",
+                    themePath,
+                    "json"
+                )) as Theme;
             });
 
             it(`complies with JSON schema`, async function () {
@@ -102,7 +106,7 @@ describe("Berlin Theme", function () {
                     }
 
                     for (const attrName in style.attr) {
-                        const attrValue = (style.attr as any)[attrName];
+                        const attrValue = (style.attr as Record<string, unknown>)[attrName];
                         if (!isJsonExpr(attrValue)) {
                             continue;
                         }

@@ -101,8 +101,8 @@ export function installMagnifier(
             const ctx = canvas.getContext("2d")!;
             ctx.fillStyle = "white";
             ctx.clearRect(0, 0, canvas.width, canvas.height);
-            (ctx as any).webkitImageSmoothingEnabled = false;
-            (ctx as any).mozImageSmoothingEnabled = false;
+            (ctx as CanvasRenderingContext2D & { webkitImageSmoothingEnabled?: boolean; mozImageSmoothingEnabled?: boolean }).webkitImageSmoothingEnabled = false;
+            (ctx as CanvasRenderingContext2D & { webkitImageSmoothingEnabled?: boolean; mozImageSmoothingEnabled?: boolean }).mozImageSmoothingEnabled = false;
             ctx.imageSmoothingEnabled = false;
 
             const sourceBlitOffset = Math.floor(SIZE / 2);

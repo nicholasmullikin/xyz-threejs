@@ -1,7 +1,7 @@
 // This runs in the browser so it exercises both the WebGL 1 noise atlas and the
 // native WebGL 2 volume. A constant coverage map isolates the old genus-switch
 // contour from real geographic cloud boundaries.
-function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL, forecast }: any) {
+function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL, forecast }: { noiseGLSL: string; densityGLSL: string; forecast?: string | boolean }) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const coverage = new THREE.DataTexture(
@@ -116,7 +116,7 @@ module.exports = { sampleRegionalCloudGradients }
 
 // Integrate the same columns at four viewing distances. Equal-area sampling
 // gives the polar caps their true weight in the geographic comparison.
-function sampleCloudDescent({ noiseGLSL, densityGLSL }: any) {
+function sampleCloudDescent({ noiseGLSL, densityGLSL }: { noiseGLSL: string; densityGLSL: string }) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const material = new THREE.ShaderMaterial({
@@ -168,7 +168,7 @@ function sampleCloudDescent({ noiseGLSL, densityGLSL }: any) {
       renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
       return pixels
     })
-    const mean = (field: any) => field.reduce((sum: any, x: any) => sum + x, 0) / field.length
+    const mean = (field: Uint8Array) => field.reduce((sum, x) => sum + x, 0) / field.length
     const near = fields[0].filter((_, i) => i % 4 === 0)
     return fields.slice(1).map((pixels, i) => {
       const field = pixels.filter((_, j) => j % 4 === 0)
@@ -201,7 +201,7 @@ module.exports.sampleCloudDescent = sampleCloudDescent
 
 // Moving the viewport by whole pixels sends the same rays through the cloud at
 // different framebuffer coordinates. Their integrated opacity should agree.
-async function measureCloudPan({ pose, quality }: any) {
+async function measureCloudPan({ pose, quality }: { pose: Partial<import("@xyzmaps/harp-mapview").LookAtParams>; quality: Parameters<ProbeRuntime["environment"]["setCloudQuality"]>[0] }) {
   const { map, THREE } = window.probe
   const renderer = map.renderer
   const original = renderer.render
@@ -209,14 +209,14 @@ async function measureCloudPan({ pose, quality }: any) {
     height = 192,
     shift = 3
   const target = new THREE.WebGLRenderTarget(width, height)
-  let timer
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await new Promise((resolve, reject) => {
       timer = setTimeout(
         () => reject(Error("No regional cloud draw during pan check")),
         10000,
       )
-      renderer.render = function (scene: any, camera: any) {
+      renderer.render = function (scene: import("three").Object3D, camera) {
         if (scene.userData.earthPass !== "cloudVolume")
           return original.call(this, scene, camera)
         renderer.render = original

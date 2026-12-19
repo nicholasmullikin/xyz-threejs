@@ -3,7 +3,7 @@ const WIDTH = 33;
 const HALF_SPAN = 16000;
 const CLEAR = -16000;
 
-function horizonRegion(latitude: number, longitude: number, sun: any) {
+function horizonRegion(latitude: number, longitude: number, sun: import("three").Vector3) {
     const lat = (latitude * Math.PI) / 180,
         lon = (longitude * Math.PI) / 180;
     const sl = Math.sin(lat),
@@ -28,7 +28,7 @@ function horizonRegion(latitude: number, longitude: number, sun: any) {
 }
 
 const distances = Array.from({ length: 28 }, (_, i) => 2300 * (37000 / 2300) ** (i / 27));
-function horizonField(region: any, height: (mx: number, my: number) => number) {
+function horizonField(region: { y: number; span: number; x: number; dx: number; dy: number; slope: number; }, height: (mx: number, my: number) => number) {
     const data = new Float32Array(WIDTH * WIDTH);
     for (let row = 0; row < WIDTH; row++) {
         const y = region.y + ((2 * row) / (WIDTH - 1) - 1) * region.span;
@@ -53,7 +53,7 @@ function wrappedDelta(a: number, b: number) {
     const dx = a - b;
     return dx - Math.round(dx);
 }
-function covers(field: any, key: any) {
+function covers(field: { x: number; span: number; y: number; } | undefined, key: import("@xyzmaps/harp-geoutils").TileKey) {
     if (!field || key.level < 10) return false;
     const n = 2 ** key.level;
     return (
@@ -61,7 +61,7 @@ function covers(field: any, key: any) {
         Math.abs((key.row + 0.5) / n - field.y) <= field.span + 0.5 / n
     );
 }
-function encodeHorizon(data: any) {
+function encodeHorizon(data: ArrayLike<number>) {
     const rgba = new Uint8Array(data.length * 4);
     for (let i = 0; i < data.length; i++) {
         const h = Math.round(Math.min(1, Math.max(0, (data[i] + 2000) / 12000)) * 65535);

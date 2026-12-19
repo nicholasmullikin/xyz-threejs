@@ -28,7 +28,7 @@ describe("TextElementBuilder", function () {
     const styleCache = ({
         getRenderStyle: () => renderStyle,
         getLayoutStyle: () => layoutStyle
-    } as any) as TileTextStyleCache;
+    } as unknown) as TileTextStyleCache;
     const dataSourceName = "anonymous";
     const dataSourceOrder = 0;
 

@@ -76,10 +76,10 @@ export class HighPrecisionPoints extends THREE.Points implements HighPrecisionOb
 
     setupForRendering(): void {
         if (
-            (this.material as any).isHighPrecisionPointsMaterial &&
+            (this.material as { isHighPrecisionPointsMaterial?: boolean }).isHighPrecisionPointsMaterial &&
             this.dimensionality !== undefined
         ) {
-            (this.material as any).setDimensionality(this.dimensionality);
+            (this.material as unknown as { setDimensionality(value: number): void }).setDimensionality(this.dimensionality);
         }
         this.onBeforeRender = (
             _renderer: THREE.WebGLRenderer,

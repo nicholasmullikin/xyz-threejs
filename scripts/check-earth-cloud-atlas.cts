@@ -136,7 +136,7 @@ async function main() {
             ? route.abort()
             : route.fulfill({ body: "bad image" }),
         )
-        fallback.on("request", (req: any) => {
+        fallback.on("request", (req: { url: () => string | string[] }) => {
           if (req.url().includes("cloud-noise.png")) pngRequests++
         })
         const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)

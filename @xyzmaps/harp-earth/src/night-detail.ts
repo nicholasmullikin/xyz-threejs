@@ -1,3 +1,4 @@
+import type { Sky } from "./render-types";
 import { createNightPilot } from "./night-pilot.ts";
 // A global Black Marble overview remains available while one overlapping,
 // native-resolution window is fetched for a close night view.
@@ -7,20 +8,21 @@ function pageFor(latitude: number, longitude: number) {
     const row = Math.max(1, Math.min(7, Math.round(((90 - latitude) / 180) * 8)));
     return { key: col + "-" + row, x: col / 16, y: 1 - row / 8 };
 }
-function scalarFormat(THREE: typeof import("../three"), renderer: any, texture: any) {
+function scalarFormat(THREE: typeof import("../three"), renderer: import("three").WebGLRenderer, texture: import("three").Texture) {
     // The shaders read only red. WebGL 1 expands LUMINANCE to RGB on sampling.
     texture.format = renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
     texture.needsUpdate = true;
 }
-function createNightDetail(THREE: typeof import("../three"), map: any, sky: any, loader: any, uniforms: any, status: any) {
-    let displayed: any,
-        next: any,
+function createNightDetail(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: Record<string, import("three").IUniform>, status: import("./environment").EnvironmentStatus) {
+    type NightPage = {key: string; x: number; y: number; texture: import("three").Texture};
+    let displayed: NightPage | undefined,
+        next: NightPage | undefined,
         pending: string | undefined,
-        cancel: any,
+        cancel: (() => void) | undefined,
         desired: string | undefined,
         eligibleAt = 0,
         retryAt = 0,
-        wake: any,
+        wake: string | number | NodeJS.Timeout | undefined,
         last = 0;
     const pilot = createNightPilot(THREE, map, loader, uniforms, status, scalarFormat);
     const up = new THREE.Vector3();
@@ -66,7 +68,7 @@ function createNightDetail(THREE: typeof import("../three"), map: any, sky: any,
             status.nightPageRequests++;
             cancel = loader.load(
                 "resources/earth/night/" + key + ".webp",
-                (texture: any) => {
+                (texture) => {
                     if (desired !== key) {
                         texture.dispose();
                         return;
@@ -99,7 +101,7 @@ function createNightDetail(THREE: typeof import("../three"), map: any, sky: any,
         // to that region before the swap, then expand without a second sampler.
         const overlap = uniforms.nightOverlap.value;
         const switching = displayed && next && (overlap.z === 0 || (overlap.x === next.x && overlap.y === next.y));
-        if (switching) {
+        if (switching && next) {
             overlap.set(next.x, next.y, Math.min(1, overlap.z + step));
         } else {
             overlap.z = Math.max(0, overlap.z - step);

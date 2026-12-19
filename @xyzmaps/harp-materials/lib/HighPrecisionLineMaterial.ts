@@ -115,7 +115,7 @@ export class HighPrecisionLineMaterial extends RawShaderMaterial {
         // Apply initial parameter values.
         if (params) {
             if (params.color !== undefined) {
-                this.color.set(params.color as any);
+                this.color.set(params.color as THREE.ColorRepresentation);
             }
             if (params.opacity !== undefined) {
                 this.opacity = params.opacity;

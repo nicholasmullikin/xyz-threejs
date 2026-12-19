@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { MapRenderingManager } from "@xyzmaps/harp-mapview/lib/composing/MapRenderingManager";
 import getTileMaterial from "@xyzmaps/harp-terrain-datasource/example/src/get-tile-material.ts";
 import { TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
+import type { DecodedTile } from "@xyzmaps/harp-datasource-protocol";
 
 function mapFixture() {
     const map = Object.create(MapView.prototype);
@@ -43,7 +44,7 @@ test("addDataSource dispatches a connection failure and resolves", async () => {
         ds = source("failed", async () => {
             throw Error("offline");
         });
-    map.addEventListener(MapViewEventNames.DataSourceConnect, (event: any) => {
+    map.addEventListener(MapViewEventNames.DataSourceConnect, (event: import("@xyzmaps/harp-mapview").RenderEvent & { error?: Error }) => {
         if (event.error) map.error = event.error;
     });
     await map.addDataSource(ds);
@@ -55,12 +56,12 @@ test("removeDataSource clears updates and stale theme completion cannot reconnec
     const map = mapFixture(),
         ds = source("slow");
     map.getTheme = async () => ({ styles: {} });
-    let finishTheme, markStarted: any;
-    const started = new Promise(resolve => {
+    let finishTheme!: () => void, markStarted!: () => void;
+    const started = new Promise<void>(resolve => {
         markStarted = resolve;
     });
     ds.setTheme = () =>
-        new Promise(resolve => {
+        new Promise<void>(resolve => {
             finishTheme = resolve;
             markStarted();
         });
@@ -80,23 +81,23 @@ test("reattaching the same source invalidates the earlier theme completion", asy
     const map = mapFixture(),
         ds = source("reused");
     map.getTheme = async () => ({ styles: {} });
-    let finishFirst,
-        markFirstStarted: any,
+    let finishFirst!: () => void,
+        markFirstStarted!: () => void,
         calls = 0,
         connected = 0;
-    const firstStarted = new Promise(resolve => {
+    const firstStarted = new Promise<void>(resolve => {
         markFirstStarted = resolve;
     });
     ds.setTheme = () => {
         calls++;
         if (calls === 1)
-            return new Promise(resolve => {
+            return new Promise<void>(resolve => {
                 finishFirst = resolve;
                 markFirstStarted();
             });
         return Promise.resolve();
     };
-    map.addEventListener(MapViewEventNames.DataSourceConnect, (event: any) => {
+    map.addEventListener(MapViewEventNames.DataSourceConnect, (event: import("@xyzmaps/harp-mapview").RenderEvent & { dataSourceName: string; error?: Error }) => {
         if (event.dataSourceName === ds.name && !event.error) connected++;
     });
     const first = map.addDataSource(ds);
@@ -110,19 +111,19 @@ test("reattaching the same source invalidates the earlier theme completion", asy
 });
 
 test("disposing a decoder during service creation destroys the late service", async () => {
-    let finishCreate, markCreateStarted: any;
-    const createStarted = new Promise(resolve => {
+    let finishCreate!: () => void, markCreateStarted!: () => void;
+    const createStarted = new Promise<void>(resolve => {
         markCreateStarted = resolve;
     });
-    const operations: any[] = [];
+    const operations: string[] = [];
     const pool = {
         addReference() {},
         removeReference() {},
         async connect() {},
-        broadcastRequest: async (_service: any, request: any) => {
+        broadcastRequest: async (_service: string, request: { type: string }) => {
             operations.push(request.type);
             if (request.type === "create-service")
-                await new Promise(resolve => {
+                await new Promise<void>(resolve => {
                     finishCreate = resolve;
                     markCreateStarted();
                 });
@@ -153,10 +154,10 @@ test("render manager releases the low resolution quad and its targets", t => {
 test("example texture belongs to its material even before a mesh is attached", async t => {
     const texture = new THREE.Texture();
     const dispose = t.mock.method(texture, "dispose");
-    t.mock.method(THREE.TextureLoader.prototype, "load", (_: any, done: any) => done(texture));
+    t.mock.method(THREE.TextureLoader.prototype, "load", (_url: string, done: (texture: THREE.Texture) => void) => done(texture));
     const tileKey = TileKey.fromRowColumnLevel(1, 2, 4);
     const geoBox = webMercatorTilingScheme.getGeoBox(tileKey);
-    const material = await getTileMaterial({ tileKey, geoBox }, {}, { style: "Texture" });
+    const material = await getTileMaterial({ tileKey, geoBox }, { techniques: [], geometries: [] } satisfies DecodedTile, { style: "Texture" });
     material.dispose();
     assert.equal(dispose.mock.callCount(), 1);
 });

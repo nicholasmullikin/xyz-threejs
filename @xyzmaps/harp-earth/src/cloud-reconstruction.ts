@@ -1,3 +1,5 @@
+import type { Object3D, PlaneGeometry } from "three";
+import type { Sky } from "./render-types";
 import * as cloudOrbitModule from "./cloud-orbit.ts";
 import * as panoramaSamplingModule from "./panorama-sampling.ts";
 import * as atmosphereModule from "./atmosphere.ts";
@@ -32,7 +34,7 @@ float cloudShellDistance(vec3 origin,vec3 dir,float cameraAltitude,float depth){
  return t;
 }
 `;
-function createReconstruction(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, geometry: any, skyUniforms: any, environment: any, cloudCameraAltitude: any, orbitalMix: any) {
+function createReconstruction(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, geometry: PlaneGeometry, skyUniforms: Sky["uniforms"], environment: Record<string, import("three").IUniform>, cloudCameraAltitude: import("three").IUniform, orbitalMix: { value: number; }) {
     function makeTarget(width: number, height: number) {
         const target = new THREE.WebGLRenderTarget(width, height, {
             minFilter: THREE.LinearFilter,
@@ -50,10 +52,10 @@ function createReconstruction(THREE: typeof import("../three"), map: import("@xy
     const u = {
         ...skyUniforms,
         cloudCameraAltitude,
-        colorMap: { value: null },
-        depthMap: { value: null },
-        historyMap: { value: null },
-        previousDepth: { value: null },
+        colorMap: { value: null as import("three").Texture | null },
+        depthMap: { value: null as import("three").Texture | null },
+        historyMap: { value: null as import("three").Texture | null },
+        previousDepth: { value: null as import("three").Texture | null },
         texel: { value: new THREE.Vector2(1, 1) },
         previousProjection: { value: new THREE.Matrix4() },
         previousRotation: { value: new THREE.Matrix3() },
@@ -247,7 +249,7 @@ void main(){vec2 uv=ndc*.5+.5;
             valid = false;
             frames = 0;
         },
-        render(renderer: any, cloudScene: any, width: number, height: number) {
+        render(renderer: import("three").WebGLRenderer, cloudScene: Object3D, width: number, height: number) {
             if (invalidTargets || raw.width !== width || raw.height !== height) {
                 invalidTargets = false;
                 // Recreate attachments together: resizing a depth-texture target

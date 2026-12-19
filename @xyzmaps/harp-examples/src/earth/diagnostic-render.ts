@@ -1,7 +1,10 @@
 const { providers, providerOf } = require("@xyzmaps/harp-earth");
 // Draw an isolated diagnostic pass after the map frame. Proxy objects borrow
 // geometry and instance attributes without changing production materials.
-function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapView) {
+import type { Tile } from "@xyzmaps/harp-mapview";
+import type { Coordinates } from "./diagnostic-surface.ts";
+import type { Mesh, InstancedMesh, ShaderMaterial, BufferGeometry, Object3D } from "three";
+function diagnosticRender(THREE: typeof import("@xyzmaps/harp-earth/three"), map: import("@xyzmaps/harp-mapview").MapView) {
     const scene = new THREE.Scene(),
         camera = new THREE.PerspectiveCamera(),
         proxies = new WeakMap();
@@ -27,11 +30,11 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         if(mode==2.)c=vec3(.09,.045,.015);
         if(mode==3.)c=fract(color+vec3(seed,seed*.65,seed*.39));
         gl_FragColor=vec4(c,mode==4.?.56:1.);}`
-    });
+    } as import("three").ShaderMaterialParameters & { defaultAttributeValues: Record<string, number[]> });
     // Trees use custom instanced attributes and buildings batch many footprints
     // in one draw. Keep their production vertex transform in the diagnostic pass.
     const variants = new Map();
-    function vertexMaterial(o: any) {
+    function vertexMaterial(o: Mesh<BufferGeometry, ShaderMaterial>) {
         const original = o.material;
         const tree = !!o.geometry.attributes.crown && !!original.uniforms?.treeUp;
         const building = !!original.userData?.earthBuilding && !!o.geometry.attributes.seed;
@@ -68,8 +71,8 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         m.blending = shader.blending;
         return m;
     }
-    function draw(mode: string, tiles: any, pinned: any) {
-        const terrain = new Set(tiles.flatMap((t: any) => t.objects));
+    function draw(mode: string, tiles: Tile[], pinned?: Tile) {
+        const terrain = new Set(tiles.flatMap((t) => t.objects));
         shader.wireframe = mode === "Triangles";
         const overdraw = mode === "Overdraw";
         const sourceView = mode === "Terrain source";
@@ -80,7 +83,8 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
             mode === "Depth" ? 1 : overdraw ? 2 : mode === "Instances" ? 3 : sourceView ? 4 : 0;
         shader.uniforms.farPlane.value = map.camera.far;
         const used = new Set();
-        map.scene.traverseVisible((o: any) => {
+        map.scene.traverseVisible(object => {
+            const o = object as InstancedMesh<BufferGeometry, ShaderMaterial>;
             if (
                 !o.isMesh ||
                 !o.geometry?.attributes.position ||
@@ -97,7 +101,7 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
                     : new THREE.Mesh(o.geometry, shader);
                 obj.matrixAutoUpdate = false;
                 obj.frustumCulled = false;
-                obj.onBeforeRender = (...args: any[]) => {
+                obj.onBeforeRender = (...args: Parameters<Object3D["onBeforeRender"]>) => {
                     if (obj.material !== shader) o.onBeforeRender(...args);
                     const level = o.userData.tileKey?.level ?? 0;
                     shader.uniforms.color.value.setHSL(
@@ -109,8 +113,11 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
                         shader.uniforms.color.value.setHex(0xffffff);
                     shader.stencilWrite = modeNow === "Terrain source" && !!o.material.stencilWrite;
                     if (shader.stencilWrite) {
-                        for (const key of ["stencilRef", "stencilFunc", "stencilFuncMask", "stencilWriteMask", "stencilZPass"])
-                            shader[key] = o.material[key];
+                        shader.stencilRef = o.material.stencilRef;
+                        shader.stencilFunc = o.material.stencilFunc;
+                        shader.stencilFuncMask = o.material.stencilFuncMask;
+                        shader.stencilWriteMask = o.material.stencilWriteMask;
+                        shader.stencilZPass = o.material.stencilZPass;
                     }
                     if (modeNow === "Terrain source")
                         shader.uniforms.color.value.set(providers[providerOf(o)][1]);
@@ -118,7 +125,7 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
                         o.material?.uniforms?.terrainSourceScale?.value || 0;
                     obj.material.uniformsNeedUpdate = true;
                 };
-                obj.onAfterRender = (...args: any[]) => {
+                obj.onAfterRender = (...args: Parameters<Object3D["onBeforeRender"]>) => {
                     if (obj.material !== shader) o.onAfterRender(...args);
                 };
                 proxies.set(o, obj);
@@ -184,8 +191,8 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
             void main(){if(any(lessThan(tileUv,bounds.xy))||any(greaterThan(tileUv,bounds.zw)))discard;
             float light=.4+.6*max(0.,dot(normalize(slope),normalize(vec3(-.5,.7,.5))));
             gl_FragColor=vec4(vec3(.69,.82,.79)*light,1.);}`
-    });
-    function overlaps(tile: any, cell: any) {
+    } as import("three").ShaderMaterialParameters & { defaultAttributeValues: Record<string, number[]> });
+    function overlaps(tile: Tile, cell: Coordinates) {
         const k = tile.tileKey,
             z = Math.min(k.level, cell.z);
         return (
@@ -195,8 +202,8 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
     }
     // Partition the pin's area by the finest available source. Every fragment
     // belongs to one mesh, even when a resident child covers just one quadrant.
-    function patch(key: any, candidates: any, native: any) {
-        function visit(cell: any, items: any) {
+    function patch(key: Coordinates | undefined, candidates: Tile[], native: boolean) {
+        function visit(cell: Coordinates, items: Tile[]) {
             const tile = items[0];
             if (!tile) return;
             const k = tile.tileKey;
@@ -209,12 +216,12 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
                     };
                     visit(
                         sub,
-                        items.filter((t: any) => overlaps(t, sub))
+                        items.filter((t) => overlaps(t, sub))
                     );
                 }
                 return;
             }
-            const mesh = tile.objects[0],
+            const mesh = tile.objects[0] as Mesh<BufferGeometry, ShaderMaterial>,
                 obj = new THREE.Mesh(mesh.geometry, patchMaterial);
             obj.frustumCulled = false;
             obj.matrixAutoUpdate = false;
@@ -240,11 +247,11 @@ function diagnosticRender(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         if (key)
             visit(
                 key,
-                candidates.filter((t: any) => overlaps(t, key))
+                candidates.filter((t) => overlaps(t, key))
             );
         render();
     }
-    let modeNow: string, selected: any;
+    let modeNow: string, selected: Object3D | undefined;
     return {
         draw,
         patch,

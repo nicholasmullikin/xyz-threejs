@@ -12,7 +12,7 @@ import { WorkerServiceProtocol } from "./WorkerServiceProtocol";
  * Interface for `OptionsMap` which describes a general structure of key-value pairs.
  */
 export interface OptionsMap {
-    [name: string]: any;
+    [name: string]: unknown;
 }
 
 /**
@@ -85,12 +85,13 @@ export namespace WorkerDecoderProtocol {
     /**
      * Type guard to check if an object is an instance of `ConfigurationMessage`.
      */
-    export function isConfigurationMessage(message: any): message is ConfigurationMessage {
+    export function isConfigurationMessage(message: unknown): message is ConfigurationMessage {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message &&
-            typeof message.service === "string" &&
-            typeof message.type === "string" &&
-            message.type === DecoderMessageName.Configuration
+            !!candidate &&
+            typeof candidate.service === "string" &&
+            typeof candidate.type === "string" &&
+            candidate.type === DecoderMessageName.Configuration
         );
     }
 
@@ -116,11 +117,12 @@ export namespace WorkerDecoderProtocol {
     /**
      * Type guard to check if an object is a decoded tile object sent to a worker.
      */
-    export function isDecodeTileRequest(message: any): message is DecodeTileRequest {
+    export function isDecodeTileRequest(message: unknown): message is DecodeTileRequest {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message &&
-            typeof message.type === "string" &&
-            message.type === Requests.DecodeTileRequest
+            !!candidate &&
+            typeof candidate.type === "string" &&
+            candidate.type === Requests.DecodeTileRequest
         );
     }
 
@@ -138,9 +140,10 @@ export namespace WorkerDecoderProtocol {
     /**
      * Type guard to check if an object is an info tile object sent to a worker.
      */
-    export function isTileInfoRequest(message: any): message is TileInfoRequest {
+    export function isTileInfoRequest(message: unknown): message is TileInfoRequest {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message && typeof message.type === "string" && message.type === Requests.TileInfoRequest
+            !!candidate && typeof candidate.type === "string" && candidate.type === Requests.TileInfoRequest
         );
     }
 }

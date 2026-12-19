@@ -1,5 +1,5 @@
 {
     "extends": "../tsconfig.json",
     "compilerOptions": { "noEmit": true },
-    "include": ["**/*.cts", "lib/*.d.ts"]
+    "include": ["**/*.cts", "lib/*.d.ts", "../@xyzmaps/harp-earth/src/platform.d.ts"]
 }

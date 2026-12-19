@@ -15,14 +15,14 @@ const {
 function ridgeReversal() {
   const { map, THREE } = window.probe
   const source = map.visibleTileSet.dataSourceTileList.find(
-    (e: any) => e.dataSource.name === "terrain",
-  ).dataSource
+    (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
+  )!.dataSource as import("@xyzmaps/harp-earth").EarthTerrainDataSource
   const key = source
     .getTilingScheme()
-    .getTileKey({ latitude: 49.95, longitude: -123.04 }, 10)
-  function patch(tileKey: any, height: number) {
+    .getTileKey({ latitude: 49.95, longitude: -123.04 }, 10)!
+  function patch(tileKey: import("@xyzmaps/harp-geoutils").TileKey, height: number) {
     const geometry = new THREE.PlaneGeometry(2, 2, 2, 2)
-    geometry.attributes.position.setZ(4, height)
+    ;(geometry.attributes.position as import("three").BufferAttribute).setZ(4, height)
     const material = new THREE.ShaderMaterial({
       uniforms: {
         terrainSourceScale: { value: 0 },
@@ -52,7 +52,7 @@ function ridgeReversal() {
     retreats: new Map(),
     retiringMeshes: new Set(),
     mapView: { canvas: map.canvas, getCachedTile: () => parent, update() {} },
-    cropTile: (k: any) => {
+    cropTile: (k: import("@xyzmaps/harp-geoutils").TileKey) => {
       const part = patch(k, 0)
       part.objects[0].userData.terrainCropLevel = parent.tileKey.level
       return part
@@ -67,18 +67,18 @@ function ridgeReversal() {
     value: () => time,
   })
   map.earth.update = () => {}
-  function draw(tiles: any, tracked = tiles[0]) {
-    map.prepareRenderTiles([
+  function draw(tiles: ReturnType<typeof patch>[], tracked = tiles[0]) {
+    map.prepareRenderTiles!([
       {
         dataSource: source,
-        renderedTiles: new Map(tiles.map((t: any) => [t.tileKey.mortonCode(), t])),
-      },
+        renderedTiles: new Map(tiles.map((t) => [t.tileKey.mortonCode(), t])),
+      } as unknown as import("@xyzmaps/harp-mapview").DataSourceTileList,
     ])
     const g = tracked.objects[0].geometry
     const scale = tracked.objects[0].material.uniforms.terrainSourceScale.value
     return (
-      g.attributes.position.getZ(4) +
-      ((g.attributes.terrainSourceOffset?.array[4] ?? 0) * scale) / 32767
+      (g.attributes.position as import("three").BufferAttribute).getZ(4) +
+      (((g.attributes.terrainSourceOffset as import("three").BufferAttribute | undefined)?.array[4] ?? 0) * scale) / 32767
     )
   }
   try {
@@ -91,18 +91,18 @@ function ridgeReversal() {
     if (!(last >= 20 && last < 32))
       throw Error("ridge never reached mid-refinement")
     const startHeight = last
-    let cover = [survey],
+    let cover: Array<ReturnType<typeof patch> | typeof entry> = [survey],
       movingFrames = 0,
       largestStep = 0,
       firstStep
     for (let i = 0; i < 120; i++) {
       time += 16
-      cover = source.smoothRetreat.call(selection, [entry], cover, time)
+      cover = (source["smoothRetreat"] as unknown as (this: typeof selection, entries: Array<typeof entry>, last: typeof cover, now: number) => typeof cover).call(selection, [entry], cover, time)
       const parentDrawn = cover[0] === entry
       if (parentDrawn) cover = [parent]
       if (!parentDrawn && !cover.includes(survey))
         throw Error("tracked ridge disappeared")
-      const height = draw(cover, parentDrawn ? parent : survey)
+      const height = draw(cover as ReturnType<typeof patch>[], parentDrawn ? parent : survey)
       if (i === 0) firstStep = Math.abs(height - last)
       if (height > last + 0.002) throw Error("ridge rose during retreat")
       largestStep = Math.max(largestStep, Math.abs(height - last))
@@ -123,7 +123,7 @@ function ridgeReversal() {
     }
     throw Error("parent never took over from the retreating ridge")
   } finally {
-    map.prepareRenderTiles([])
+    map.prepareRenderTiles!([])
     map.earth.update = originalUpdate
     if (clock) Object.defineProperty(performance, "now", clock)
     else Reflect.deleteProperty(performance, "now")
@@ -132,12 +132,13 @@ function ridgeReversal() {
 
 async function verifyHandoff() {
   const { map, THREE } = window.probe
-  const source = map.getDataSourceByName("terrain")
-  const key = source.getTilingScheme().getTileKey(map.target, 10)
-  const tile = source.getTile(key, true)
-  const loader = tile.tileLoader
-  const fetches: any[] = [], decodes: any[] = []
-  const requests = (queue: any) => new Promise((resolve, reject) => queue.push({ resolve, reject }))
+  const source = map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource
+  const key = source.getTilingScheme().getTileKey(map.target, 10)!
+  const tile = source.getTile(key, true)!
+  const loader = tile.tileLoader! as import("@xyzmaps/harp-mapview").ITileLoader & { dataProvider: { getTile(): Promise<unknown> }; tileDecoder: { decodeTile(): Promise<unknown> } }
+  type Deferred<T> = { resolve(value: T): void; reject(error: Error): void };
+  const fetches: Deferred<{bytes: number}>[] = [], decodes: Deferred<ReturnType<typeof decoded>>[] = []
+  const requests = <T,>(queue: Deferred<T>[]) => new Promise<T>((resolve, reject) => queue.push({ resolve, reject }))
   loader.dataProvider = { getTile: () => requests(fetches) }
   loader.tileDecoder = { decodeTile: () => requests(decodes) }
   const decoded = (tag: string) => ({
@@ -161,7 +162,7 @@ async function verifyHandoff() {
     fetches[0].reject(new Error("stale fetch failed"))
     await first
     await drain()
-    if (tile.decodedTile?.tag !== "current" || !tile.objects.includes(mesh))
+    if ((tile.decodedTile as { tag?: string } | undefined)?.tag !== "current" || !tile.objects.includes(mesh))
       throw Error("stale fetch disturbed the accepted replacement")
 
     const second = tile.load()
@@ -176,7 +177,7 @@ async function verifyHandoff() {
     decodes[1].resolve(decoded("superseded"))
     await second
     await drain()
-    if (tile.decodedTile?.tag !== "newest")
+    if ((tile.decodedTile as { tag?: string } | undefined)?.tag !== "newest")
       throw Error("old decode overwrote the newest result")
 
     pending = tile.load()
@@ -194,11 +195,12 @@ async function verifyHandoff() {
     decodes[4].resolve(decoded("disposed"))
     await pending
     await drain()
-    if (tile.decodedTile?.tag === "disposed" || tile.objects.length)
+    if ((tile.decodedTile as { tag?: string } | undefined)?.tag === "disposed" || tile.objects.length)
       throw Error("a disposed tile accepted a late replacement")
-    const provider = new source.terrainProvider.constructor("")
+    const Provider = source["terrainProvider"].constructor as new (token: string) => { pack: { availability(): number }; readSurface(): Promise<{dataset: string}>; getTile(key: import("@xyzmaps/harp-geoutils").TileKey): Promise<{dataset: string}>; dispose(): void };
+    const provider = new Provider("")
     let availability = 0
-    const reads: any[] = []
+    const reads: Deferred<{dataset: string}>[] = []
     provider.pack = { availability: () => availability }
     provider.readSurface = () => requests(reads)
     try {
@@ -218,32 +220,33 @@ async function verifyHandoff() {
       provider.dispose()
     }
     const visible = map.visibleTileSet
-    const offscreenKey = key.constructor.fromRowColumnLevel(0, 0, 16)
-    const offscreen = source.getTile(offscreenKey, true)
+    const offscreenKey = (key.constructor as typeof import("@xyzmaps/harp-geoutils").TileKey).fromRowColumnLevel(0, 0, 16)
+    const offscreen = source.getTile(offscreenKey, true)!
     offscreen.objects.push(new THREE.Mesh(new THREE.PlaneGeometry()))
-    visible.m_dataSourceCache.set(offscreenKey.mortonCode(), 0, source, offscreen)
-    const queue = visible.m_taskQueue, add = queue.add
-    const { visibleTiles } = visible.dataSourceTileList.find((e: any) => e.dataSource === source)
-    const invalidate = () => map.markTilesDirty(source, (candidate: any) => candidate === offscreen, true)
-    let refresh: any, loads = 0, queued = 0
-    queue.add = (task: any) => { queued++; refresh = task; return true }
+    visible["m_dataSourceCache"].set(offscreenKey.mortonCode(), 0, source, offscreen)
+    const queue = visible["m_taskQueue"], add = queue.add
+    const { visibleTiles } = visible.dataSourceTileList.find((e: import("@xyzmaps/harp-mapview").DataSourceTileList) => e.dataSource === source)!
+    const invalidate = () => map.markTilesDirty(source, (candidate) => candidate === offscreen, true)
+    let refresh: import("@xyzmaps/harp-utils").Task | undefined, loads = 0, queued = 0
+    queue.add = (task) => { queued++; refresh = task; return true }
+    const currentRefresh = () => refresh;
     try {
       invalidate()
-      if (map.peekCachedTile(source, offscreenKey) !== offscreen || refresh)
+      if (map.peekCachedTile(source, offscreenKey) !== offscreen || currentRefresh())
         throw Error("a survey refresh evicted an offscreen mesh or fetched it early")
       visible.getTile(source, offscreenKey, 0, map.frameNumber)
-      if (!refresh || refresh.isExpired()) throw Error("returning terrain did not queue a refresh")
+      if (!currentRefresh() || currentRefresh()!.isExpired!()) throw Error("returning terrain did not queue a refresh")
       offscreen.frameNumLastRequested = -Infinity
-      if (!refresh.isExpired()) throw Error("a deferred refresh ignored a retreat")
+      if (!currentRefresh()!.isExpired!()) throw Error("a deferred refresh ignored a retreat")
       refresh = undefined
       visible.getTile(source, offscreenKey, 0, map.frameNumber)
-      if (!refresh || refresh.isExpired()) throw Error("an expired refresh could not be queued again")
+      if (!currentRefresh() || currentRefresh()!.isExpired!()) throw Error("an expired refresh could not be queued again")
       // Hold the load open while two provider changes and a frame arrive.
       for (const retreat of [false, true]) {
         const before = queued
         let finishLoad
         offscreen.load = () => new Promise(resolve => { finishLoad = resolve })
-        const running = refresh.execute()
+        const running = currentRefresh()!.execute()
         if (!retreat) visibleTiles.push(offscreen)
         try {
           invalidate()
@@ -259,12 +262,12 @@ async function verifyHandoff() {
         if (queued !== before + Number(!retreat))
           throw Error("wrong number of follow-ups when the retained load finished")
         visible.getTile(source, offscreenKey, 0, map.frameNumber)
-        if (queued !== before + 1 || refresh.isExpired())
+        if (queued !== before + 1 || currentRefresh()!.isExpired!())
           throw Error("expected exactly one follow-up on return")
       }
       const settled = queued
       offscreen.load = async () => { loads++ }
-      await refresh.execute()
+      await currentRefresh()!.execute()
       visible.getTile(source, offscreenKey, 0, map.frameNumber)
       if (queued !== settled || loads !== 1 || offscreen.disposed || !offscreen.hasGeometry)
         throw Error("the refresh did not settle with the last valid surface")
@@ -278,7 +281,7 @@ async function verifyHandoff() {
   }
 }
 
-async function sweep(pose: any) {
+async function sweep(pose: { distance: number }) {
   const map = window.probe.map
   map.earth.environment.setClouds(false)
   const tiltTo = (tilt: number) => {
@@ -315,16 +318,16 @@ async function sweep(pose: any) {
       lastFrame = map.frameNumber
       scales.add(map.dynamicPixelRatio ?? map.pixelRatio)
       const cut = map.visibleTileSet.dataSourceTileList.find(
-        (e: any) => e.dataSource.name === "terrain",
+        (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
       )
-      if (!cut.renderedTiles.size) emptyFrames++
+      if (!cut!.renderedTiles.size) emptyFrames++
       let retiring = 0
-      for (const tile of cut.renderedTiles.values()) {
-        const mesh = tile.objects[0]
+      for (const tile of cut!.renderedTiles.values()) {
+        const mesh = tile.objects[0] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
         if (!mesh) continue
         const morph = mesh.geometry.userData.terrainTransition
         const previous = seen.get(mesh)
-        const position = mesh.geometry.attributes.position
+        const position = mesh.geometry.attributes.position as import("three").BufferAttribute
         const patch = mesh.geometry.userData.terrainEdgePatch
         const baseGeometry = patch?.baseGeometry ?? mesh.geometry.id ?? position
         const baseCount = patch?.baseCount ?? position.count
@@ -346,7 +349,7 @@ async function sweep(pose: any) {
           : new Float64Array(position.count)
         const priorExtra =
           before && !sameLayout && before.patch && patch
-            ? new Map(before.patch.vertices.map((id: any, i: any) => [id, baseCount + i]))
+            ? new Map(before.patch.vertices.map((id: string, i: number) => [id, baseCount + i]))
             : undefined
         let meters = 0,
           peakVertex = 0,
@@ -450,7 +453,7 @@ async function sweep(pose: any) {
     drawingBuffer: [map.canvas.width, map.canvas.height],
   }
 }
-async function verifyDisplay(browser: any, display: string) {
+async function verifyDisplay(browser: import("playwright").Browser, display: string) {
   const [width, height, dpr] = display.split("x").map(Number)
   const page = await browser.newPage({
     viewport: { width, height },
@@ -470,7 +473,7 @@ async function verifyDisplay(browser: any, display: string) {
   assert.ok(await page.evaluate(verifyHandoff))
   const ridge = await page.evaluate(ridgeReversal)
   console.log(display, "controlled ridge", ridge)
-  assert.ok(ridge.firstStep < 0.002 && ridge.handoffStep < 0.002)
+  assert.ok(ridge.firstStep! < 0.002 && ridge.handoffStep < 0.002)
   assert.equal(ridge.endHeight, 0)
   assert.ok(ridge.movingFrames > 1)
   const frames = Math.min(45, Math.max(6, Math.ceil(ridge.bufferHeight / 100)))
@@ -487,7 +490,7 @@ async function verifyDisplay(browser: any, display: string) {
     // Traverse the nearby cliff tiles and the wider coastal foothills.
     ["Campus cliffs", 34.406, -119.846, 8, 1300, 320],
     ["Campus foothills", 34.406, -119.846, 8, 7600, 320],
-  ]) {
+  ] as const) {
     const result = await page.evaluate(sweep, {
       target: { latitude, longitude, altitude },
       distance,

@@ -1,7 +1,8 @@
+import type { SurfacePages } from "./render-types";
 import * as facadeNightModule from "./facade-night.ts";
 // Reuse resident satellite pages for survey models that contain geometry only.
 // A tile-local tangent frame keeps roof coordinates stable at street scale.
-function surveyRoofStyle(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, cartographic: any, surfacePages: any, sun: any, photo: any) {
+function surveyRoofStyle(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, cartographic: { lat: number; lon: number; height: number; }, surfacePages: SurfacePages, sun: {value: import("three").Vector3}, photo?: boolean) {
     const level = 14,
         n = 2 ** level,
         lon = cartographic.lon,
@@ -33,7 +34,7 @@ function surveyRoofStyle(THREE: typeof import("../three"), map: import("@xyzmaps
         u["surveyUv" + i] = { value: new THREE.Vector4() };
         u["surveyWeight" + i] = { value: 0 };
     }
-    function attach(shader: any) {
+    function attach(shader: import("three").Shader) {
         Object.assign(shader.uniforms, u);
         const vary = "varying vec3 surveyLocal; varying vec3 surveyWorldNormal;";
         shader.vertexShader =

@@ -1,9 +1,13 @@
+export interface LightJob { x: number; y: number; z?: number; near?: boolean }
+type LightData = {points: Float32Array; appearance: Float32Array};
+import type { Tile } from "@xyzmaps/harp-mapview";
+import type { Environment } from "./render-types";
 // One depth-tested point batch per vector tile. Keep shared tiles alive across
 // atlas moves, and let entering/leaving batches crossfade independently.
-function regionalLightMesh(THREE: typeof import("../three"), map: any, environment: any, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"]) {
+function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, environment: Environment, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"]) {
     const cells = new Map(),
         world = new THREE.Vector3();
-    function create(cell: any, tile: any) {
+    function create(cell: import("./math").PageAddress, tile: LightData) {
         const n = 2 ** cell.z,
             points = tile.points;
         const positions = [],
@@ -139,7 +143,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: any, environme
             blending: THREE.AdditiveBlending
         });
         const mesh = new THREE.Points(geometry, mat);
-        mesh.onBeforeRender = (renderer: any) => {
+        mesh.onBeforeRender = (renderer: import("three").WebGLRenderer) => {
             renderer.getCurrentViewport(mat.uniforms.viewport.value);
         };
         Object.assign(mesh, { anchor });
@@ -163,7 +167,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: any, environme
         }
         return { mesh, wanted: true, refreshGround, cell };
     }
-    function remove(key: any, c: any) {
+    function remove(key: string, c: ReturnType<typeof create>) {
         map.mapAnchors.remove(c.mesh);
         c.mesh.removeFromParent();
         c.mesh.geometry.dispose();
@@ -172,8 +176,8 @@ function regionalLightMesh(THREE: typeof import("../three"), map: any, environme
     }
     const nearOrigin = new THREE.Vector2(),
         nearFadeGrid = new Float32Array(9);
-    let nearJobs: any[] = [];
-    function cellKey(job: any, z: number) {
+    let nearJobs: LightJob[] = [];
+    function cellKey(job: LightJob, z: number) {
         const level = job.z ?? z,
             n = 2 ** level;
         return [level, ((job.x % n) + n) % n, job.y].join("/");
@@ -182,14 +186,14 @@ function regionalLightMesh(THREE: typeof import("../three"), map: any, environme
     let last = 0,
         groundAt = 0;
     return {
-        select(jobs: any, z: any) {
-            nearJobs = jobs.filter((j: any) => j.near);
+        select(jobs: LightJob[], z: number) {
+            nearJobs = jobs.filter((j) => j.near);
             if (nearJobs.length) nearOrigin.set(nearJobs[0].x, nearJobs[0].y);
             nearFadeGrid.fill(0);
-            const selected = new Set(jobs.map((job: any) => cellKey(job, z)));
+            const selected = new Set(jobs.map((job) => cellKey(job, z)));
             for (const [key, c] of cells) c.wanted = selected.has(key);
         },
-        accept(job: any, result: any, z: any) {
+        accept(job: LightJob, result: LightData, z: number) {
             if (!result.points?.length) return;
             const key = cellKey(job, z),
                 level = job.z ?? z,
@@ -198,7 +202,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: any, environme
                 cells.set(key, create({ z: level, x: ((job.x % n) + n) % n, y: job.y }, result));
             cells.get(key).wanted = true;
         },
-        update(darkness: any, rendered: any) {
+        update(darkness: number, rendered?: ReadonlyMap<number, Tile>) {
             if (!cells.size) return;
             const now = performance.now(),
                 step = Math.min(100, Math.max(0, now - last)) / 500;
@@ -210,7 +214,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: any, environme
                 for (const tile of rendered.values()) {
                     const key = tile.tileKey;
                     if (key.level !== 14) continue;
-                    for (const mesh of tile.objects) {
+                    for (const mesh of tile.objects as import("./building-material").BuildingMesh[]) {
                         const fade = mesh.visible && mesh.material?.uniforms?.tileFade?.value;
                         if (fade > 0) coverage.set(key.row * 16384 + key.column, fade);
                     }

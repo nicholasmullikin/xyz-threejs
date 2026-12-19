@@ -19,7 +19,7 @@ import { FakeWebWorker, willExecuteWorkerScript } from "./FakeWebWorker";
 
 //    Mocha discourages using arrow functions, see https://mochajs.org/#arrow-functions
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 const isInitializedMessage: WorkerServiceProtocol.InitializedMessage = {
     service: "service-id",
@@ -179,7 +179,7 @@ describe("ConcurrentWorkerSet", function () {
         });
 
         assert.throws(() => {
-            victim.invokeRequest("service-id", sampleRequest);
+            victim.invokeRequest<{ foo: string; geometries: unknown[]; techniques: unknown[] }>("service-id", sampleRequest);
         });
 
         await willEventually(() => {
@@ -223,7 +223,7 @@ describe("ConcurrentWorkerSet", function () {
         });
 
         assert.throws(() => {
-            victim.invokeRequest("service-id", sampleRequest);
+            victim.invokeRequest<{ foo: string; geometries: unknown[]; techniques: unknown[] }>("service-id", sampleRequest);
         });
         // and postMessage was not called
         assert.equal(workerConstructorStub.prototype.postMessage.callCount, 0);
@@ -286,7 +286,7 @@ describe("ConcurrentWorkerSet", function () {
         willExecuteWorkerScript(workerConstructorStub, self => {
             self.postMessage(isInitializedMessage);
 
-            self.onmessage = (event: any) => {
+            self.onmessage = (event: MessageEvent) => {
                 const message = event.data;
                 assert.equal(message.type, "request");
                 assert.equal(message.service, "service-id");
@@ -319,7 +319,7 @@ describe("ConcurrentWorkerSet", function () {
         //
         // Act
         //
-        const promises: Array<Promise<any>> = [];
+        const promises: Array<Promise<{ foo: string; geometries: unknown[]; techniques: unknown[] }>> = [];
         for (let i = 0; i < 10; i++) {
             const request: WorkerDecoderProtocol.DecodeTileRequest = {
                 type: WorkerDecoderProtocol.Requests.DecodeTileRequest,
@@ -327,7 +327,7 @@ describe("ConcurrentWorkerSet", function () {
                 data: new ArrayBuffer(0),
                 projection: "bar"
             };
-            const p = victim.invokeRequest("service-id", request);
+            const p = victim.invokeRequest<{ foo: string; geometries: unknown[]; techniques: unknown[] }>("service-id", request);
             promises.push(p);
         }
 
@@ -350,7 +350,7 @@ describe("ConcurrentWorkerSet", function () {
         willExecuteWorkerScript(workerConstructorStub, self => {
             self.postMessage(isInitializedMessage);
 
-            self.onmessage = (event: any) => {
+            self.onmessage = (event: MessageEvent) => {
                 const message = event.data;
                 const responseMessage: WorkerServiceProtocol.ResponseMessage = {
                     type: WorkerServiceProtocol.ServiceMessageName.Response,
@@ -372,9 +372,9 @@ describe("ConcurrentWorkerSet", function () {
         // Act
         //
 
-        const promises: Array<Promise<any>> = [];
+        const promises: Array<Promise<{ foo: string; geometries: unknown[]; techniques: unknown[] }>> = [];
         for (let i = 0; i < 10; i++) {
-            const p = victim.invokeRequest("service-id", sampleRequest);
+            const p = victim.invokeRequest<{ foo: string; geometries: unknown[]; techniques: unknown[] }>("service-id", sampleRequest);
             promises.push(p);
         }
 
@@ -415,7 +415,7 @@ describe("ConcurrentWorkerSet", function () {
                         service: request.service,
                         type: WorkerServiceProtocol.ServiceMessageName.Response,
                         messageId: request.messageId,
-                        response: request.request
+                        response: request.request as object
                     };
                     self.postMessage(response);
                 }, 1);
@@ -443,7 +443,7 @@ describe("ConcurrentWorkerSet", function () {
                     responses += 1;
                     return;
                 });
-            promises.push(p as any);
+            promises.push(p as Promise<void>);
             if (i % 2 === 1) {
                 rq.abort();
             }
@@ -482,7 +482,7 @@ describe("ConcurrentWorkerSet", function () {
 
             let expectedMessagesCount = 0;
             const loggerLogStub = sandbox.stub(Logger.prototype, "log");
-            loggerLogStub.callsFake((msg: any) => {
+            loggerLogStub.callsFake((msg) => {
                 if (msg === "test-message-from-worker") {
                     expectedMessagesCount++;
                 }

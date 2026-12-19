@@ -51,7 +51,7 @@ export async function genHtmlReport(
                 skipped: 0,
                 failed: 0
             }
-        } as any
+        } as Record<string, { success: number; skipped: number; failed: number }>
     );
     const extendedResults = results.map(result => {
         return {
@@ -73,7 +73,7 @@ export async function genHtmlReport(
         // hide all
 
         const keyClassName = cssClassName(toggledKey);
-        const globalSelections = (window as any).globalSelections;
+        const globalSelections = (window as unknown as { globalSelections: Record<string, boolean> }).globalSelections;
         globalSelections[keyClassName] = !globalSelections[keyClassName];
 
         filterTestsResults();

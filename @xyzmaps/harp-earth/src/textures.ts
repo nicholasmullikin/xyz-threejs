@@ -8,7 +8,7 @@ interface LoadOptions {
     stallMs?: number;
     stageSurface?: boolean;
     compress?: {
-        prepare(blob: Blob, signal: AbortSignal): Promise<CompressedTexture | ImageBitmap | undefined>;
+        prepare(blob: Blob, signal: AbortSignal): Promise<CompressedTexture | ImageBitmap | undefined> | undefined;
     };
 }
 

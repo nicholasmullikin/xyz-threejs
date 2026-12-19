@@ -89,7 +89,7 @@ import { TileObjectRenderer } from "./TileObjectsRenderer";
 import { MapViewUtils } from "./Utils";
 import { DataSourceTileSelection, DataSourceTileList, ResourceComputationType, VisibleTileSet, VisibleTileSetOptions } from "./VisibleTileSet";
 
-declare const process: any;
+declare const process: NodeJS.Process;
 // Static bundles that never display map labels can omit placement and font rendering.
 // Ordinary builds preserve support for toggling labels at runtime.
 declare const HARP_FEATURE_LABELS: boolean;
@@ -741,7 +741,7 @@ export class MapView extends EventDispatcher {
 
     private m_renderLabels: boolean = true;
 
-    private m_movementFinishedUpdateTimerId?: any;
+    private m_movementFinishedUpdateTimerId?: ReturnType<typeof setTimeout>;
     private m_postEffects?: PostEffects;
 
     private readonly m_screenProjector: ScreenProjector;
@@ -816,8 +816,7 @@ export class MapView extends EventDispatcher {
 
     private m_forceCameraAspect: number | undefined = undefined;
 
-    // type any as it returns different types depending on the environment
-    private m_taskSchedulerTimeout: any = undefined;
+    private m_taskSchedulerTimeout: ReturnType<typeof setTimeout> | undefined = undefined;
 
     //
     // sources
@@ -987,7 +986,7 @@ export class MapView extends EventDispatcher {
         this.canvas.addEventListener("webglcontextrestored", this.onWebGLContextRestored);
 
         // Initialization of the renderer, enable backward compatibility with three.js <= 0.117
-        const Renderer = options.preferWebGL2 ? THREE.WebGLRenderer : ((THREE as any).WebGL1Renderer ?? THREE.WebGLRenderer);
+        const Renderer = options.preferWebGL2 ? THREE.WebGLRenderer : (THREE.WebGL1Renderer ?? THREE.WebGLRenderer);
         this.m_renderer = orbit?.renderer ?? new Renderer({
             canvas: this.canvas,
             logarithmicDepthBuffer: options.logarithmicDepthBuffer === true,
@@ -1580,8 +1579,8 @@ export class MapView extends EventDispatcher {
     addEventListener(type: MapViewEventNames, listener: (event: RenderEvent) => void): void;
 
     // overrides with THREE.js base classes are not recognized by tslint.
-    addEventListener(type: string, listener: any): void {
-        super.addEventListener(type, listener);
+    addEventListener(type: string, listener: (event: RenderEvent) => void): void {
+        super.addEventListener(type, listener as (event: THREE.Event) => void);
     }
 
     /**
@@ -1601,8 +1600,8 @@ export class MapView extends EventDispatcher {
     removeEventListener(type: MapViewEventNames, listener?: (event: RenderEvent) => void): void;
 
     // overrides with THREE.js base classes are not recognized by tslint.
-    removeEventListener(type: string, listener?: any): void {
-        super.removeEventListener(type, listener);
+    removeEventListener(type: string, listener?: (event: RenderEvent) => void): void {
+        super.removeEventListener(type, listener as ((event: THREE.Event) => void) | undefined);
     }
 
     /**

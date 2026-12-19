@@ -1,9 +1,20 @@
 /// <reference path="./martini.d.ts" />
+import type { TileKey } from "@xyzmaps/harp-geoutils";
 import Martini from "@mapbox/martini";
 import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid.ts";
 import { updateTerrainErrors } from "./terrain-errors.ts";
-const engines = new Map();
-function thresholdForBudget(errors: any, tolerance: number, capacity: number, scratch: any) {
+const engines = new Map<number, {
+    tile: ReturnType<Martini["createTile"]>;
+    perimeter: number[];
+    omitted: number[];
+    edgeWidth: number;
+    forced: number[];
+    heightsAtVertex: Float32Array;
+    metric: Float32Array;
+    used: Uint32Array;
+    scratch?: Float32Array;
+}>();
+function thresholdForBudget(errors: Float32Array, tolerance: number, capacity: number, scratch: Float32Array) {
     let count = 0;
     for (const error of errors) if (error > tolerance) scratch[count++] = error;
     if (count <= capacity) return tolerance;
@@ -32,12 +43,12 @@ function thresholdForBudget(errors: any, tolerance: number, capacity: number, sc
 }
 
 function makeAdaptiveTerrain(
-    heights: any,
+    heights: Float32Array<ArrayBufferLike>,
     imageWidth: number,
     imageHeight: number,
-    key: any,
+    key: TileKey,
     segments: number,
-    obb: any,
+    obb: { xAxis: { x: number; y: number; z: number; }; yAxis: { x: number; y: number; z: number; }; zAxis: { x: number; y: number; z: number; }; position: { x: number; y: number; z: number; }; extents: { x: number; y: number; z: number; }; },
     radius: number,
     exaggeration: number,
     vertexGrid = false

@@ -57,7 +57,7 @@ test("airborne cells share boundaries and face upwards on a measured slope", () 
   ]
   const nodes = possibleNodes({ bounds: b, span: 64 }, f, 22, 1.4)
   assert.ok(nodes.length > 0 && nodes.length < 500)
-  assert.equal(new Set(nodes.map((v: any) => v.key)).size, nodes.length)
+  assert.equal(new Set(nodes.map((v: {key: string}) => v.key)).size, nodes.length)
   for (let i = 1; i < nodes.length; i++) assert.ok(nodes[i].d >= nodes[i - 1].d)
 })
 
@@ -66,7 +66,7 @@ test("measured roofs need independent, consistent samples inside nominal flat bu
   const ys = [-0.5, -0.5, -0.5, -0.5, 0, 0, 6, 6]
   const g = {
     attributes: {
-      uv: { getY: (i: any) => ys[i] },
+      uv: { getY: (i: number) => ys[i] },
       tileUv: { getX: (i: number) => xy[2 * i], getY: (i: number) => xy[2 * i + 1] },
     },
     index: { array: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7] },
@@ -115,7 +115,7 @@ test("ground decimation bounds reconstruction error and keeps gaps open", () => 
     small = r.mesh(32, 0.22)
   assert.ok(small.index.length < 0.8 * full.index.length)
   assert.ok(small.pos.length < full.pos.length)
-  function zAt(mesh: any, x: number, y: number) {
+  function zAt(mesh: {index: ArrayLike<number>; pos: ArrayLike<number>}, x: number, y: number) {
     for (let i = 0; i < mesh.index.length; i += 3) {
       const index = [0, 1, 2].map(j => 3 * mesh.index[i + j]),
         [a, b, c] = index,

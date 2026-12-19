@@ -118,7 +118,7 @@ export namespace Object3DUtils {
     }
 
     function estimateAttributeSize(
-        attribute: any,
+        attribute: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute) & { uuid?: string; array?: ArrayLike<number> & { BYTES_PER_ELEMENT?: number } },
         attrName: string,
         objectSize: MemoryUsage,
         visitedObjects: Map<string, boolean>
@@ -135,7 +135,7 @@ export namespace Object3DUtils {
 
         let attrBytes = 0;
         let bytesPerElement = 4;
-        if (attribute.array.BYTES_PER_ELEMENT !== undefined) {
+        if (attribute.array?.BYTES_PER_ELEMENT !== undefined) {
             bytesPerElement = attribute.array.BYTES_PER_ELEMENT;
         }
         if (
@@ -199,7 +199,7 @@ export namespace Object3DUtils {
         }
         visitedObjects.set(object.uuid, true);
 
-        if ((object as any).isMesh || (object as any).isLine || (object as any).isPoints) {
+        if ((object as THREE.Mesh).isMesh || (object as THREE.Line).isLine || (object as THREE.Points).isPoints) {
             // Estimated minimum impact on heap.
             let heapSize = MINIMUM_OBJECT3D_SIZE_ESTIMATION;
             const gpuSize = 0;

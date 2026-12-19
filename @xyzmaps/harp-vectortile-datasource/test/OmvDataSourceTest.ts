@@ -147,7 +147,7 @@ describe("DataProviders", function () {
                 markTilesDirty() {
                     /* noop */
                 }
-            } as any;
+            } as unknown as import("@xyzmaps/harp-mapview").MapView;
             const mockDataProvider = new MockDataProvider();
             const omvDataSource = new VectorTileDataSource({
                 decoder: new VectorTileDecoder(),
@@ -160,7 +160,11 @@ describe("DataProviders", function () {
             omvDataSource.storageLevelOffset = 2;
             assert.equal(omvDataSource.storageLevelOffset, 2);
             assert.equal(omvDataSource["m_decoderOptions"].storageLevelOffset, 2);
-            assert.equal((omvDataSource.decoder as any).m_storageLevelOffset, 2);
+            assert.equal(
+                (omvDataSource.decoder as unknown as { m_storageLevelOffset: number })
+                    .m_storageLevelOffset,
+                2
+            );
         });
     });
 
@@ -173,7 +177,10 @@ describe("DataProviders", function () {
         const markTilesDirty = sinon.fake();
         const clearTileCache = sinon.fake();
 
-        const mapView: any = { markTilesDirty, clearTileCache };
+        const mapView = {
+            markTilesDirty,
+            clearTileCache
+        } as unknown as import("@xyzmaps/harp-mapview").MapView;
 
         const tiler = new GeoJsonTiler();
 

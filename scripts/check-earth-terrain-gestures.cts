@@ -64,7 +64,7 @@ async function checkRaisedPan(page: import("playwright").Page) {
   })
   await page.waitForTimeout(300)
   await page.evaluate(() => {
-    const provider = window.probe.map.elevationProvider
+    const provider = window.probe.map.elevationProvider!
     window.restorePick = provider.getPanAltitude
     window.picks = 0
     provider.getPanAltitude = () => (++window.picks === 1 ? 300 : undefined)
@@ -75,14 +75,14 @@ async function checkRaisedPan(page: import("playwright").Page) {
     await page.mouse.move(660, 432, { steps: 12 })
     const [picks, drift] = await page.evaluate(() => {
       const point = window.probe.map.getScreenPosition({ latitude: 0, longitude: -150, altitude: 300 })
-      return [window.picks, Math.hypot(point.x - 660, point.y - 432)]
+      return [window.picks, Math.hypot(point!.x - 660, point!.y - 432)]
     })
     console.log("Raised pan", { picks, drift })
     assert.equal(picks, 1)
     assert.ok(drift < 2, "Dragged surface slipped from under the cursor")
   } finally {
     await page.mouse.up()
-    await page.evaluate(() => { window.probe.map.elevationProvider.getPanAltitude = window.restorePick })
+    await page.evaluate(() => { window.probe.map.elevationProvider!.getPanAltitude = window.restorePick })
   }
 }
 
@@ -108,17 +108,17 @@ async function main() {
       await settleImagery(page)
       const anchor = await page.evaluate(() => {
         const map = window.probe.map
-        const point = map.elevationProvider.getCameraTarget(map.camera)
+        const point = map.elevationProvider!.getCameraTarget!(map.camera)!
         return map.projection.unprojectPoint(point)
       })
       await page.mouse.move(480, height / 2)
       await page.mouse.down({ button: "right" })
       await page.mouse.move(480, height * 0.3, { steps: 12 })
       await page.mouse.up({ button: "right" })
-      const result = await page.evaluate((anchor: any) => {
+      const result = await page.evaluate((anchor: import("@xyzmaps/harp-geoutils").GeoCoordinatesLike) => {
         const map = window.probe.map
         const point = map.getScreenPosition(anchor)
-        return { tilt: map.tilt, drift: Math.hypot(point.x - 480, point.y - innerHeight / 2) }
+        return { tilt: map.tilt, drift: Math.hypot(point!.x - 480, point!.y - innerHeight / 2) }
       }, anchor)
       console.log("Rainier orbit", height, result)
       assert.ok(Math.abs(result.tilt - 30) < 0.3 && result.drift < 3)
@@ -128,9 +128,9 @@ async function main() {
       ["Garibaldi", 49.95, -123.04, 1650, 3500, 78, 330],
       ["Alps", 45.91, 6.87, 3000, 5700, 78, 185],
       ["Campus Point", 34.406, -119.846, 8, 650, 72, 320],
-    ]) {
+    ] as const) {
       for (const [pulses, dy] of [[1,-100],[10,-10],[12,1],[1,100]]) {
-        await page.evaluate((args: any) => {
+        await page.evaluate((args: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
           window.probe.map.lookAt(args)
           window.probe.map.update()
         }, { target: { latitude, longitude, altitude }, distance, tilt, heading })
@@ -209,7 +209,7 @@ async function main() {
         nearest.copy(eye).addScaledVector(direction, Math.max(0, -eye.dot(direction)))
         maximumMiss = Math.max(maximumMiss, map.projection.groundDistance(nearest))
       }
-      map.addEventListener("didrender", measure)
+      map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, measure)
       try {
         for (const sign of [1, -1, 1, -1]) {
           for (let i = 0; i < 34; i++) {
@@ -222,7 +222,7 @@ async function main() {
           zooms.push(map.zoomLevel)
         }
       } finally {
-        map.removeEventListener("didrender", measure)
+        map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, measure)
       }
       return { maximumMiss, zooms }
     })

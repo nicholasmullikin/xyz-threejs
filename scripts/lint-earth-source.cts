@@ -41,7 +41,7 @@ async function main() {
   ])
   const formatter = await eslint.loadFormatter("stylish")
   process.stdout.write(formatter.format(results))
-  if (results.some((r: any) => r.errorCount)) process.exitCode = 1
+  if (results.some((r: {errorCount: number}) => r.errorCount)) process.exitCode = 1
 }
 main().catch(e => {
   console.error(e.message)

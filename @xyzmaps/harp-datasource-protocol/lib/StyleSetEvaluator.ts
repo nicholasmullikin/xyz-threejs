@@ -743,9 +743,9 @@ export class StyleSetEvaluator {
                             // ArrayBuffers cannot be directly stringified. They can be converted
                             // to typed arrays and then stringified, but it's too slow. Instead,
                             // assign them unique ids.
-                            let arrayBufferId = (value as any).id;
+                            let arrayBufferId = (value as ArrayBuffer & { id?: number }).id;
                             if (arrayBufferId === undefined) {
-                                arrayBufferId = (value as any).id = this.m_nextArrayBufferId++;
+                                arrayBufferId = (value as ArrayBuffer & { id?: number }).id = this.m_nextArrayBufferId++;
                             }
                             return arrayBufferId;
                         }
@@ -785,7 +785,7 @@ export class StyleSetEvaluator {
                     this.m_definitions,
                     this.m_definitionExprCache
                 ).intern(this.m_exprPool);
-            } else if (isInterpolatedPropertyDefinition(attrValue)) {
+            } else if (isInterpolatedPropertyDefinition<import("./Expr").JsonValue>(attrValue)) {
                 // found a property using an object-like interpolation definition.
                 attrValue = Expr.fromJSON(
                     interpolatedPropertyDefinitionToJsonExpr(attrValue)
@@ -856,7 +856,7 @@ export class StyleSetEvaluator {
                 continue;
             }
             const pp = replacement.get(p) ?? p;
-            processAttribute(pp, (style as any)[p]);
+            processAttribute(pp, (style as Record<string, Value>)[p]);
         }
 
         if (style.attr !== undefined) {
@@ -864,7 +864,7 @@ export class StyleSetEvaluator {
                 if (!style.attr.hasOwnProperty(attrName)) {
                     continue;
                 }
-                processAttribute(attrName, (style.attr as any)[attrName]);
+                processAttribute(attrName, (style.attr as Record<string, Value>)[attrName]);
             }
         }
 
@@ -898,7 +898,7 @@ export class StyleSetEvaluator {
         key: string,
         dynamicAttrs: Array<[string, Value]>
     ) {
-        const technique: any = {};
+        const technique: Record<string, unknown> = {};
         technique.name = style.technique;
         if (style._staticAttributes !== undefined) {
             for (const [attrName, attrValue] of style._staticAttributes) {
@@ -934,7 +934,7 @@ export class StyleSetEvaluator {
             technique._usesFeatureState = style._usesFeatureState;
         }
         setTechniqueRenderOrderOrPriority(
-            technique,
+            technique as IndexedTechnique,
             this.m_options.priorities ?? [],
             this.m_options.labelPriorities ?? []
         );
@@ -974,11 +974,13 @@ export function makeDecodedTechnique(technique: IndexedTechnique): IndexedTechni
             continue;
         }
 
-        let attrValue: any = (technique as any)[attrName];
+        let attrValue: unknown = (technique as Record<string, unknown>)[attrName];
 
         if (
-            typeof attrValue === "object" &&
-            (attrValue.isVector2 || attrValue.isVector3 || attrValue.isVector4)
+            attrValue !== null && typeof attrValue === "object" &&
+            ((attrValue as { isVector2?: boolean }).isVector2 ||
+                (attrValue as { isVector3?: boolean }).isVector3 ||
+                (attrValue as { isVector4?: boolean }).isVector4)
         ) {
             attrValue = LiteralExpr.fromValue(attrValue);
         }
@@ -987,7 +989,7 @@ export function makeDecodedTechnique(technique: IndexedTechnique): IndexedTechni
             attrValue = attrValue.toJSON();
         }
 
-        (result as any)[attrName] = attrValue;
+        (result as Record<string, unknown>)[attrName] = attrValue;
     }
-    return (result as any) as IndexedTechnique;
+    return (result as unknown) as IndexedTechnique;
 }

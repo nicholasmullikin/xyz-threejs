@@ -21,9 +21,15 @@ const BUFFER_FACTOR = 0.05;
 // align the buffer to the next integer multiple of 2.
 const BUFFER = -(-Math.ceil(EXTENT * BUFFER_FACTOR) & -2);
 
+interface GeoJsonVtFeature {
+    tags: Record<string, unknown>;
+    geometry: unknown;
+    type: number;
+}
+
 interface GeoJsonVtIndex {
     geojson: GeoJson;
-    getTile(level: number, column: number, row: number): any;
+    getTile(level: number, column: number, row: number): { layer?: string; features: GeoJsonVtFeature[] } | null;
 }
 
 export class GeoJsonTiler implements ITiler {

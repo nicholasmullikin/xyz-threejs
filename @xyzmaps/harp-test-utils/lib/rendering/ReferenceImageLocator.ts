@@ -54,7 +54,7 @@ export function getOverride(name: string, defaultValue: string): string {
             }
         }
     }
-    const windowOverride: string = (global as any)[name];
+    const windowOverride: string = (global as unknown as Record<string, string>)[name];
     if (windowOverride !== undefined) {
         return windowOverride;
     }

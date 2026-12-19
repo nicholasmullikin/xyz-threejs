@@ -18,7 +18,7 @@ export class DeferredPromise<T> {
      */
     readonly promise: Promise<T>;
     private resolveFunc?: (result: T) => void;
-    private rejectFunc?: (reason?: any) => void;
+    private rejectFunc?: (reason?: unknown) => void;
 
     /**
      * Constructs a new [[DeferredPromise]]

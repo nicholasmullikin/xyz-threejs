@@ -150,10 +150,10 @@ export class TextStyleCache {
         // Sets opacity to 1.0 if default and technique attribute are undefined.
         const defaultOpacity = getOptionValue(defaultRenderParams.opacity, 1.0);
         // Interpolate opacity but only on discreet zoom levels (step interpolation).
-        let opacity = getPropertyValue(
+        let opacity = (getPropertyValue(
             getOptionValue(technique.opacity, defaultOpacity),
             discreteZoomEnv
-        );
+        ) as number);
 
         let color: THREE.Color | undefined;
         // Store color (RGB) in cache and multiply opacity value with the color alpha channel.
@@ -174,10 +174,10 @@ export class TextStyleCache {
             defaultRenderParams.fontSize!.backgroundSize,
             0
         );
-        const backgroundSize = getPropertyValue(
+        const backgroundSize = (getPropertyValue(
             getOptionValue(technique.backgroundSize, defaultBackgroundSize),
             discreteZoomEnv
-        );
+        ) as number);
 
         const hasBackgroundDefined =
             technique.backgroundColor !== undefined &&
@@ -189,13 +189,13 @@ export class TextStyleCache {
         // params or 0.0 if neither set. Makes label opaque when backgroundColor and
         // backgroundSize are set.
         const defaultBackgroundOpacity = getOptionValue(defaultRenderParams.backgroundOpacity, 0.0);
-        let backgroundOpacity = getPropertyValue(
+        let backgroundOpacity = (getPropertyValue(
             getOptionValue(
                 technique.backgroundOpacity,
                 hasBackgroundDefined ? 1.0 : defaultBackgroundOpacity
             ),
             discreteZoomEnv
-        );
+        ) as number);
 
         let backgroundColor: THREE.Color | undefined;
         // Store background color (RGB) in cache and multiply backgroundOpacity by its alpha.
@@ -215,10 +215,10 @@ export class TextStyleCache {
             fontName: getOptionValue(technique.fontName, defaultRenderParams.fontName),
             fontSize: {
                 unit: FontUnit.Pixel,
-                size: getPropertyValue(
+                size: (getPropertyValue(
                     getOptionValue(technique.size, defaultRenderParams.fontSize!.size),
                     discreteZoomEnv
-                ),
+                ) as number),
                 backgroundSize
             },
             fontStyle:
@@ -303,21 +303,21 @@ export class TextStyleCache {
 
         const layoutParams = {
             tracking:
-                getPropertyValue(technique.tracking, discreteZoomEnv) ??
+                (getPropertyValue(technique.tracking, discreteZoomEnv) as number) ??
                 defaultLayoutParams.tracking,
             leading:
-                getPropertyValue(technique.leading, discreteZoomEnv) ?? defaultLayoutParams.leading,
+                (getPropertyValue(technique.leading, discreteZoomEnv) as number) ?? defaultLayoutParams.leading,
             maxLines:
-                getPropertyValue(technique.maxLines, discreteZoomEnv) ??
+                (getPropertyValue(technique.maxLines, discreteZoomEnv) as number) ??
                 defaultLayoutParams.maxLines,
             lineWidth:
-                getPropertyValue(technique.lineWidth, discreteZoomEnv) ??
+                (getPropertyValue(technique.lineWidth, discreteZoomEnv) as number) ??
                 defaultLayoutParams.lineWidth,
             canvasRotation:
-                getPropertyValue(technique.canvasRotation, discreteZoomEnv) ??
+                (getPropertyValue(technique.canvasRotation, discreteZoomEnv) as number) ??
                 defaultLayoutParams.canvasRotation,
             lineRotation:
-                getPropertyValue(technique.lineRotation, discreteZoomEnv) ??
+                (getPropertyValue(technique.lineRotation, discreteZoomEnv) as number) ??
                 defaultLayoutParams.lineRotation,
             wrappingMode,
             horizontalAlignment,

@@ -1,6 +1,6 @@
 import * as workerUrlModule from "./worker-url.ts";
 const size = 64;
-function texture3D(THREE: typeof import("../three"), data: any, width = size) {
+function texture3D(THREE: typeof import("../three"), data: BufferSource, width = size) {
     const texture = new THREE.Data3DTexture(data, width, width, width);
     texture.format = THREE.RGBAFormat;
     texture.type = THREE.UnsignedByteType;
@@ -12,7 +12,7 @@ function texture3D(THREE: typeof import("../three"), data: any, width = size) {
 }
 // Used for custom atlases and when worker-src is restricted. The ordinary
 // WebGL2 path transfers the worker's contiguous volume directly to Three.
-function fromAtlas(THREE: typeof import("../three"), image: any) {
+function fromAtlas(THREE: typeof import("../three"), image: CanvasImageSource & {width: number; height: number}) {
     if (image.width !== 528 || image.height !== 528) throw Error("Unexpected noise layout");
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 528;
@@ -30,7 +30,7 @@ function fromAtlas(THREE: typeof import("../three"), image: any) {
     }
     return texture3D(THREE,data);
 }
-function generate(THREE: typeof import("../three"), lifetime: any, ready: any, fallback: any) {
+function generate(THREE: typeof import("../three"), lifetime: ReturnType<typeof import("./lifetime").createLifetime>, ready: (texture: import("three").Data3DTexture) => void, fallback: () => void) {
     let worker: Worker | undefined;
     try {worker = new Worker(workerUrlModule.earthWorkerUrl("earth-noise"));} catch {fallback();return;}
     // A blocked network or broken worker may never send an error.

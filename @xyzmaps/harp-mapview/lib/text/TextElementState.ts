@@ -313,5 +313,5 @@ export class TextElementState {
  * @param state - Text element state to test.
  */
 export function isLineMarkerElementState(state: TextElementState) {
-    return (state as any).m_lineMarkerIndex !== undefined;
+    return state["m_lineMarkerIndex"] !== undefined;
 }

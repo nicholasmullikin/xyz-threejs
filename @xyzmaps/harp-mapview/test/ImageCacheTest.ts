@@ -22,11 +22,11 @@ class ImageData {
 }
 
 function getNameCount(imageCache: MapViewImageCache): number {
-    return (imageCache as any).m_name2Url.size;
+    return imageCache["m_name2Url"].size;
 }
 
 function clearCache() {
-    (ImageCache.instance as any).m_images.clear();
+    ImageCache.instance["m_images"].clear();
 }
 
 describe("MapViewImageCache", function () {
@@ -584,8 +584,8 @@ describe("ImageCache", function () {
         const owner1 = new MapViewImageCache();
         const owner2 = new MapViewImageCache();
 
-        const cache0 = ((owner1 as any).imageCache = new MapViewImageCache());
-        const cache1 = ((owner2 as any).imageCache = new MapViewImageCache());
+        const cache0 = ((owner1 as MapViewImageCache & { imageCache: MapViewImageCache }).imageCache = new MapViewImageCache());
+        const cache1 = ((owner2 as MapViewImageCache & { imageCache: MapViewImageCache }).imageCache = new MapViewImageCache());
 
         const imageData1 = new ImageData(16, 16);
         const imageData2 = new ImageData(32, 32);

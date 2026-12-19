@@ -26,7 +26,7 @@ import { MapViewUtils } from "../lib/Utils";
 
 //    Mocha discourages using arrow functions, see https://mochajs.org/#arrow-functions
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 describe("BoundsGenerator", function () {
     const inNodeContext = typeof window === "undefined";
@@ -51,7 +51,7 @@ describe("BoundsGenerator", function () {
             .stub(THREE, "WebGL1Renderer")
             .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
         if (inNodeContext) {
-            const theGlobal: any = global;
+            const theGlobal = global;
             theGlobal.window = { window: { devicePixelRatio: 10 } };
             theGlobal.navigator = {};
             theGlobal.requestAnimationFrame = (callback: (time: DOMHighResTimeStamp) => void) => {

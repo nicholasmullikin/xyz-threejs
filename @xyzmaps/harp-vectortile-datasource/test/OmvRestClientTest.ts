@@ -33,7 +33,7 @@ function createMockDownloadResponse(tileUrl: string) {
 class MockTransferManager extends TransferManager {
     /** @override */
     download(tileUrl: string): Promise<Response> {
-        return Promise.resolve((createMockDownloadResponse(tileUrl) as any) as Response);
+        return Promise.resolve(createMockDownloadResponse(tileUrl) as unknown as Response);
     }
 }
 const mockDownloadManager = new MockTransferManager();
@@ -42,7 +42,7 @@ describe("OmvRestClient", function () {
     let downloadSpy: sinon.SinonSpy;
 
     beforeEach(function () {
-        downloadSpy = (sinon.spy(mockDownloadManager, "download") as any) as sinon.SinonSpy;
+        downloadSpy = sinon.spy(mockDownloadManager, "download") as unknown as sinon.SinonSpy;
     });
 
     afterEach(function () {

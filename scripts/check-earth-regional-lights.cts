@@ -69,7 +69,7 @@ async function main() {
           map.earth.roads.stats.regionalTilesReady ===
             map.earth.roads.stats.lightView.total - 1 &&
           map.mapAnchors.children.some(
-            (m: any) =>
+            (m: ProbeNode) =>
               m.material?.uniforms?.facadeCoverage &&
               m.material.uniforms.fade.value > 0,
           )
@@ -88,7 +88,7 @@ async function main() {
     console.log("bridge", initial)
     const move = async (lon: number, distance: number) =>
       page.evaluate(
-        ({ latitude, lon, distance }: any) =>
+        ({ latitude, lon, distance }: {latitude: number; lon: number; distance: number}) =>
           window.probe.map.lookAt({
             target: { latitude, longitude: lon, altitude: 0 },
             distance,
@@ -107,7 +107,7 @@ async function main() {
     await snap("pan-east")
     await move(longitude, 8500)
     await page.waitForFunction(
-      (n: any) => window.probe.map.earth.roads.stats.bridgeLights === n,
+      (n: number) => window.probe.map.earth.roads.stats.bridgeLights === n,
       initial.bridgeLights,
     )
     await snap("return")
@@ -146,14 +146,14 @@ async function main() {
     // Confirm actual facade batches take over, and that still-visible proxies
     // recover if the user disables buildings at the same camera position.
     await move(longitude, 1800)
-    function hasCoverage(expected: any) {
+    function hasCoverage(expected: boolean) {
       const cells = window.probe.map.mapAnchors.children.filter(
-        (m: any) => m.material?.uniforms?.facadeCoverage,
+        (m: ProbeNode) => m.material?.uniforms?.facadeCoverage,
       )
       const peak = Math.max(
         0,
-        ...cells.flatMap((m: any) =>
-          m.material.uniforms.facadeCoverage.value.toArray(),
+        ...cells.flatMap((m: ProbeNode) =>
+          m.material!.uniforms.facadeCoverage.value.toArray(),
         ),
       )
       return cells.length > 0 && (expected ? peak > 0.8 : peak < 0.01)
@@ -175,7 +175,7 @@ async function main() {
     ] as const) {
       const revision = (await stats()).uploads
       await page.evaluate(
-        ({ distance, tilt, heading }: any) => {
+        ({ distance, tilt, heading }: {distance: number; tilt: number; heading: number}) => {
           window.probe.map.lookAt({
             target: { latitude: 33.749, longitude: -118.27, altitude: 0 },
             distance,
@@ -191,7 +191,7 @@ async function main() {
       )
       const coverage = await page.evaluate(() => {
         const m = window.probe.map,
-          view = m.earth.roads.stats.lightView,
+          view = m.earth.roads.stats.lightView!,
           n = 2 ** view.z
         const { clientWidth: w, clientHeight: h } = m.canvas
         let tested = 0,

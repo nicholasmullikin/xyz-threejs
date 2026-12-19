@@ -129,7 +129,7 @@ export class ShaderPass extends Pass {
         } else {
             this.uniforms = THREE.UniformsUtils.clone(shader.uniforms);
             this.material = new THREE.ShaderMaterial({
-                defines: { ...(shader as any).defines },
+                defines: { ...(shader as typeof shader & { defines?: Record<string, unknown> }).defines },
                 uniforms: this.uniforms,
                 vertexShader: shader.vertexShader,
                 fragmentShader: shader.fragmentShader
@@ -183,6 +183,6 @@ class FullScreenQuad {
     }
 
     render(renderer: THREE.WebGLRenderer) {
-        renderer.render((this.m_mesh as any) as THREE.Scene, this.m_camera);
+        renderer.render((this.m_mesh as unknown) as THREE.Scene, this.m_camera);
     }
 }

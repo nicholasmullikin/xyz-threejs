@@ -69,7 +69,7 @@ function simplifiedValue(value: com.mapbox.pb.Tile.IValue): Value {
                 throw new Error("unpexted undefined value");
             }
 
-            return Long.isLong(v) ? (v as any).toNumber() : v;
+            return Long.isLong(v) ? (v as Long).toNumber() : v;
         }
     }
 
@@ -535,8 +535,8 @@ export class OmvDataAdapter implements DataAdapter, OmvVisitor {
      */
     private filterAndModifyFeature(
         feature: com.mapbox.pb.Tile.IFeature,
-        filterFunc?: (...args: any[]) => boolean,
-        modifierFunc?: (...args: any[]) => boolean
+        filterFunc?: (layer: string, type: OmvGeometryType, level: number) => boolean,
+        modifierFunc?: (layer: string, env: MapEnv, level: number) => boolean
     ): ValueMap | undefined {
         const storageLevel = this.m_tileKey.level;
         const layerName = this.m_layer.name;

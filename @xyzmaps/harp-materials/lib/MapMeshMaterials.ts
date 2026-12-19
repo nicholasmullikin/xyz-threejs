@@ -87,7 +87,7 @@ export interface UniformsType {
  *
  * @hidden
  */
-type CompileCallback = (shader: THREE.Shader, renderer: any) => void;
+type CompileCallback = (shader: THREE.Shader, renderer: THREE.WebGLRenderer) => void;
 
 /**
  * Material properties used from THREE, which may not be defined in the type.
@@ -114,7 +114,7 @@ export interface HiddenThreeJSMaterialProperties {
     /**
      * Used internally for material shader defines.
      */
-    defines?: any;
+    defines?: Record<string, unknown>;
 
     /**
      * Defines callback available in THREE.js materials.
@@ -133,7 +133,7 @@ export interface MixinShaderProperties {
     /**
      * Used internally for material shader defines.
      */
-    shaderDefines?: any;
+    shaderDefines?: Record<string, unknown>;
 
     /**
      * Used internally for shader uniforms, holds references to material internal shader.uniforms.
@@ -248,8 +248,8 @@ export interface ExtrusionFeature extends HiddenThreeJSMaterialProperties, Mixin
  * @param material The material to check.
  * @returns Whether the given material supports extrusion.
  */
-export function hasExtrusionFeature(material: any): material is ExtrusionFeature {
-    return "extrusionRatio" in material;
+export function hasExtrusionFeature(material: unknown): material is ExtrusionFeature {
+    return typeof material === "object" && material !== null && "extrusionRatio" in material;
 }
 
 // See https://github.com/typescript-eslint/typescript-eslint/blob/master/packages/eslint-plugin/docs/rules/no-redeclare.md#ignoredeclarationmerge
@@ -280,7 +280,7 @@ namespace DisplacementFeature {
         // Whenever displacement feature state changes (between enabled/disabled) material will be
         // re-compiled, forcing new shader chunks to be added (or removed).
         const needsUpdate = setShaderDefine(
-            displacementMaterial.shaderDefines,
+            displacementMaterial.shaderDefines!,
             "USE_DISPLACEMENTMAP",
             useDisplacementMap
         );
@@ -347,8 +347,8 @@ namespace DisplacementFeature {
 export class DisplacementFeatureMixin implements DisplacementFeature, MixinShaderProperties {
     needsUpdate?: boolean;
     uniformsNeedUpdate?: boolean;
-    defines?: any;
-    shaderDefines?: any;
+    defines?: Record<string, unknown>;
+    shaderDefines?: Record<string, unknown>;
     shaderUniforms?: UniformsType;
     onBeforeCompile?: CompileCallback;
     private m_displacementMap: THREE.Texture | null = null;
@@ -496,7 +496,7 @@ export namespace FadingFeature {
         // feature state, it makes it easy to check for shader changes.
         const useFading = isEnabled(fadingMaterial);
         const needsUpdate = setShaderDefine(
-            fadingMaterial.shaderDefines,
+            fadingMaterial.shaderDefines!,
             "FADING_MATERIAL",
             useFading
         );
@@ -645,8 +645,8 @@ export namespace FadingFeature {
 export class FadingFeatureMixin implements FadingFeature {
     needsUpdate?: boolean;
     uniformsNeedUpdate?: boolean;
-    defines?: any;
-    shaderDefines?: any;
+    defines?: Record<string, unknown>;
+    shaderDefines?: Record<string, unknown>;
     shaderUniforms?: UniformsType;
     onBeforeCompile?: CompileCallback;
     private m_fadeNear: number = FadingFeature.DEFAULT_FADE_NEAR;
@@ -797,7 +797,7 @@ export namespace ExtrusionFeature {
         // Use shader define as marker if feature is enabled/disabled, this is not necessary
         // required, but material requires update (re-compile) anyway to add/remove shader chunks.
         const needsUpdate = setShaderDefine(
-            extrusionMaterial.shaderDefines,
+            extrusionMaterial.shaderDefines!,
             "EXTRUSION_MATERIAL",
             useExtrusion
         );
@@ -883,8 +883,8 @@ export namespace ExtrusionFeature {
 export class ExtrusionFeatureMixin implements ExtrusionFeature {
     needsUpdate?: boolean;
     uniformsNeedUpdate?: boolean;
-    defines?: any;
-    shaderDefines?: any;
+    defines?: Record<string, unknown>;
+    shaderDefines?: Record<string, unknown>;
     shaderUniforms?: UniformsType;
     onBeforeCompile?: CompileCallback;
     private m_extrusion: number = ExtrusionFeatureDefs.DEFAULT_RATIO_MAX;
@@ -932,7 +932,7 @@ export class ExtrusionFeatureMixin implements ExtrusionFeature {
         assert(this.shaderUniforms !== undefined);
 
         if (params && params.zFightingWorkaround === true) {
-            this.shaderDefines.ZFIGHTING_WORKAROUND = "";
+            this.shaderDefines!.ZFIGHTING_WORKAROUND = "";
         }
 
         // Create uniform with default value, this ensures that it is always created,
@@ -1009,11 +1009,11 @@ export class MapMeshBasicMaterial
 
     // overrides with THREE.js base classes are not recognized by tslint.
     clone(): this {
-        return new MapMeshBasicMaterial().copy(this);
+        return new MapMeshBasicMaterial().copy(this) as this;
     }
 
     // overrides with THREE.js base classes are not recognized by tslint.
-    copy(source: this): any {
+    copy(source: this): this {
         super.copy(source);
         this.copyFadingParameters(source);
         this.copyExtrusionParameters(source);
@@ -1196,11 +1196,11 @@ export class MapMeshStandardMaterial
 
     // overrides with THREE.js base classes are not recognized by tslint.
     clone(): this {
-        return new MapMeshStandardMaterial().copy(this);
+        return new MapMeshStandardMaterial().copy(this) as this;
     }
 
     // overrides with THREE.js base classes are not recognized by tslint.
-    copy(source: this): any {
+    copy(source: this): this {
         super.copy(source);
         this.copyFadingParameters(source);
         this.copyExtrusionParameters(source);

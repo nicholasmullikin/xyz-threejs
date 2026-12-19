@@ -53,7 +53,7 @@ export class TilerService extends WorkerService {
      * @returns A promise which resolves to a {@link WorkerServiceResponse}.
      * @override
      */
-    protected handleRequest(request: any): Promise<WorkerServiceResponse> {
+    protected handleRequest(request: unknown): Promise<WorkerServiceResponse> {
         if (WorkerTilerProtocol.isRegisterIndexRequest(request)) {
             return this.handleRegisterIndexRequest(request);
         } else if (WorkerTilerProtocol.isUpdateIndexRequest(request)) {

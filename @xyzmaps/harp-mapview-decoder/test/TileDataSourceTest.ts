@@ -83,13 +83,13 @@ function createMockTileDecoder() {
 }
 
 function createMockMapView() {
-    return ({
+    return {
         projection: webMercatorProjection,
         getDataSourceByName() {},
         statistics: new Statistics(),
         frameNumber: 0,
         clearTileCache: () => {}
-    } as any) as MapView;
+    } as unknown as MapView;
 }
 
 describe("TileDataSource", function () {
@@ -132,7 +132,7 @@ describe("TileDataSource", function () {
         const abortController = new AbortController();
         let getTileToken = abortController.signal;
         const getTileStub = sinon.stub(mockDataProvider, "getTile");
-        getTileStub.callsFake((_tileKey: any, cancellationToken: any) => {
+        getTileStub.callsFake((_tileKey: unknown, cancellationToken: unknown) => {
             assert(cancellationToken !== undefined);
             assert(cancellationToken instanceof AbortSignal);
             getTileToken = cancellationToken;
@@ -154,7 +154,7 @@ describe("TileDataSource", function () {
         const tile = testedDataSource.getTile(TileKey.fromRowColumnLevel(0, 0, 0))!;
         assert(tile);
 
-        const spyTileSetDecodedTile = sinon.spy(tile, "decodedTile", ["set"]) as any;
+        const spyTileSetDecodedTile = sinon.spy(tile, "decodedTile", ["set"]);
 
         const savedLoader = tile.tileLoader;
         const tileLoaderSettled = savedLoader!.waitSettled();
@@ -193,7 +193,7 @@ describe("TileDataSource", function () {
         const tile = testedDataSource.getTile(TileKey.fromRowColumnLevel(0, 0, 0))!;
         assert(tile);
 
-        const spyTileSetDecodedTile = sinon.spy(tile, "decodedTile", ["set"]) as any;
+        const spyTileSetDecodedTile = sinon.spy(tile, "decodedTile", ["set"]);
 
         // act
         testedDataSource.updateTile(tile);
@@ -232,13 +232,13 @@ describe("TileDataSource", function () {
             TileKey.fromRowColumnLevel(0, 0, 0)
         )!;
         assert(tile1);
-        const spyTileSetDecodedTile1 = sinon.spy(tile1, "decodedTile", ["set"]) as any;
+        const spyTileSetDecodedTile1 = sinon.spy(tile1, "decodedTile", ["set"]);
 
         const tile2 = mockedDataSource.testedDataSource.getTile(
             TileKey.fromRowColumnLevel(1, 1, 1)
         )!;
         assert(tile2);
-        const spyTileSetDecodedTile2 = sinon.spy(tile2, "decodedTile", ["set"]) as any;
+        const spyTileSetDecodedTile2 = sinon.spy(tile2, "decodedTile", ["set"]);
 
         // Waiting on the first tileloader doesn't influence the second one.
         await tile1.tileLoader!.waitSettled();

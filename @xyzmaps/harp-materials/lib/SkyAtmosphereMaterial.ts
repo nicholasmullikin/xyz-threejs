@@ -272,7 +272,7 @@ export class SkyAtmosphereMaterial extends RawShaderMaterial {
 
         if (params) {
             // Import shader chunks
-            const defines: { [key: string]: any } = {};
+            const defines: { [key: string]: unknown } = {};
             defines.CAMERA_IN_SPACE = "";
 
             shaderParams = {

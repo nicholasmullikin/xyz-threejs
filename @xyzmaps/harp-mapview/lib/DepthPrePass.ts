@@ -109,13 +109,13 @@ export function createDepthPrePassMaterial(baseMaterial: THREE.Material): THREE.
  * @internal
  */
 export function isDepthPrePassMesh(object: THREE.Object3D): boolean {
-    if ((object as any).isMesh !== true) {
+    if ((object as THREE.Mesh).isMesh !== true) {
         return false;
     }
     const mesh = object as THREE.Mesh;
     return mesh.material instanceof Array
-        ? mesh.material.every(material => (material as any).isDepthPrepassMaterial === true)
-        : (mesh.material as any).isDepthPrepassMaterial === true;
+        ? mesh.material.every(material => (material as THREE.Material & { isDepthPrepassMaterial?: boolean }).isDepthPrepassMaterial === true)
+        : (mesh.material as THREE.Material & { isDepthPrepassMaterial?: boolean }).isDepthPrepassMaterial === true;
 }
 
 /**
@@ -206,7 +206,7 @@ export function setDepthPrePassStencil(depthMesh: THREE.Mesh, colorMesh: THREE.M
         depthMaterial.stencilZPass = THREE.ReplaceStencilOp;
         depthMaterial.stencilFunc = THREE.AlwaysStencilFunc;
         depthMaterial.stencilRef = 0xff;
-        (depthMaterial as any).stencilFuncMask = DEPTH_PRE_PASS_STENCIL_MASK;
+        depthMaterial.stencilFuncMask = DEPTH_PRE_PASS_STENCIL_MASK;
     }
 
     function setupColorMaterialStencil(colorMeshMaterial: THREE.Material) {
@@ -221,7 +221,7 @@ export function setDepthPrePassStencil(depthMesh: THREE.Mesh, colorMesh: THREE.M
         colorMaterial.stencilZPass = THREE.ZeroStencilOp;
         colorMaterial.stencilFunc = THREE.EqualStencilFunc;
         colorMaterial.stencilRef = 0xff;
-        (colorMaterial as any).stencilFuncMask = DEPTH_PRE_PASS_STENCIL_MASK;
+        colorMaterial.stencilFuncMask = DEPTH_PRE_PASS_STENCIL_MASK;
     }
 
     if (depthMesh.material instanceof Array) {

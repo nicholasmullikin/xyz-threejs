@@ -1,6 +1,6 @@
 // Estimate visibility of a finite light disk from the lake surface using DEMs
 // already in memory. The elevation sampler handles the date line and poles.
-function diskVisibility(x: number, y: number, waterHeight: number, light: any, sampleHeight: any) {
+function diskVisibility(x: number, y: number, waterHeight: number, light: { x: number; y: number; z: number; }, sampleHeight: (x: number, y: number) => number) {
     const lon = (x - 0.5) * 2 * Math.PI,
         lat = Math.atan(Math.sinh((0.5 - y) * 2 * Math.PI));
     const co = Math.cos(lon),

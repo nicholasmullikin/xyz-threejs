@@ -63,12 +63,18 @@ describe("StyleSetEvaluator", function () {
         assert.notEqual(parsedStyles[1].renderOrder, undefined);
         assert.notEqual(parsedStyles[0]._whenExpr, undefined);
         assert.notEqual(parsedStyles[1]._whenExpr, undefined);
-        assert.equal((basicStyleSetAutoOrder[0] as any).renderOrder, undefined);
-        assert.equal((basicStyleSetAutoOrder[1] as any).renderOrder, undefined);
-        assert.equal((basicStyleSetAutoOrder[0] as any)._whenExpr, undefined);
-        assert.equal((basicStyleSetAutoOrder[1] as any)._whenExpr, undefined);
-        assert.equal((basicStyleSetAutoOrder[0] as any)._index, undefined);
-        assert.equal((basicStyleSetAutoOrder[1] as any)._index, undefined);
+        assert.equal(
+            (basicStyleSetAutoOrder[0] as { renderOrder?: number }).renderOrder,
+            undefined
+        );
+        assert.equal(
+            (basicStyleSetAutoOrder[1] as { renderOrder?: number }).renderOrder,
+            undefined
+        );
+        assert.equal((basicStyleSetAutoOrder[0] as { _whenExpr?: Expr })._whenExpr, undefined);
+        assert.equal((basicStyleSetAutoOrder[1] as { _whenExpr?: Expr })._whenExpr, undefined);
+        assert.equal((basicStyleSetAutoOrder[0] as { _index?: number })._index, undefined);
+        assert.equal((basicStyleSetAutoOrder[1] as { _index?: number })._index, undefined);
     });
 
     it("finds techniques with equality operator", function () {
@@ -404,7 +410,7 @@ describe("StyleSetEvaluator", function () {
 
             const techniques = sse.getMatchingTechniques(new MapEnv({ kind: "park" }));
             assert.equal(techniques.length, 1);
-            assert.strictEqual((techniques[0] as FillTechnique).color as any, bigObject);
+            assert.strictEqual((techniques[0] as FillTechnique).color as unknown, bigObject);
         });
     });
 
@@ -780,11 +786,14 @@ describe("StyleSetEvaluator", function () {
                         offset2: ["make-vector", 10, 20, 30],
                         offset3: ["make-vector", 10, 20, 30, 40]
                     }
-                } as any
+                } as unknown as Style
             ]
         });
 
-        const matchingTechnique = sse.getMatchingTechniques(new Env())[0] as any;
+        const matchingTechnique = sse.getMatchingTechniques(new Env())[0] as Record<
+            string,
+            unknown
+        >;
 
         assert.isTrue(
             (matchingTechnique.offset1 as THREE.Vector2).equals(new THREE.Vector2(10, 20))
@@ -800,7 +809,7 @@ describe("StyleSetEvaluator", function () {
 
         const decodedTechniques = sse.decodedTechniques;
 
-        const decodedTechnique = decodedTechniques[0] as any;
+        const decodedTechnique = decodedTechniques[0] as Record<string, unknown>;
 
         assert.deepStrictEqual(decodedTechnique.offset1, ["make-vector", 10, 20]);
         assert.deepStrictEqual(decodedTechnique.offset2, ["make-vector", 10, 20, 30]);
@@ -936,7 +945,7 @@ describe("StyleSetEvaluator", function () {
                         "ISO_COUNTRY_CODE",
                         ["ref", "masterlist_IsoCountryCode"]
                     ]
-                ] as any,
+                ] as unknown as string,
                 priority: [
                     "get",
                     "ICON_PRIORITY",

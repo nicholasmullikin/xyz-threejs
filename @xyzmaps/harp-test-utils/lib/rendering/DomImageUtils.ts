@@ -10,7 +10,7 @@ import * as THREE from "three";
 
 import { TestOptions } from "./RenderingTestHelper";
 
-declare const require: any;
+declare const require: NodeRequire;
 const pixelmatch = require("pixelmatch");
 
 const logger = LoggerManager.instance.create("DomImageUtils");

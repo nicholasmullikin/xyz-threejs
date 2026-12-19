@@ -81,9 +81,9 @@ export class GeoJsonDataProvider extends DataProvider {
     async connect(): Promise<void> {
         try {
             await this.m_tiler.connect();
-        } catch (error: any) {
+        } catch (error: unknown) {
             if (
-                WorkerServiceProtocol.isUnknownServiceError(error) &&
+                WorkerServiceProtocol.isUnknownServiceError(error as Error) &&
                 !missingTilerServiceInfoEmitted
             ) {
                 logger.info(

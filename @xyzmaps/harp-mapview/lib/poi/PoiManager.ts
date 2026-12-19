@@ -211,7 +211,7 @@ export class PoiManager {
             throw new Error(`addTextureAtlas: Cannot load textureAtlas: ${response.statusText}`);
         }
         try {
-            const jsonAtlas: any | undefined = await response.json();
+            const jsonAtlas: Record<string, ImageTextureDef> | undefined = await response.json();
 
             if (jsonAtlas === undefined) {
                 logger.info(`addTextureAtlas: TextureAtlas empty: ${atlas}`);

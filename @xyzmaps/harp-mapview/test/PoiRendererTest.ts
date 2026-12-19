@@ -38,7 +38,7 @@ describe("PoiRenderer", function () {
             const screenBox = new Math2D.Box();
 
             PoiRenderer.computeIconScreenBox(
-                poiInfo as any,
+                poiInfo as unknown as import("../lib/text/TextElement").PoiInfo,
                 new THREE.Vector2(),
                 1.0,
                 env,
@@ -65,7 +65,7 @@ describe("PoiRenderer", function () {
             const screenBox = new Math2D.Box();
 
             PoiRenderer.computeIconScreenBox(
-                poiInfo as any,
+                poiInfo as unknown as import("../lib/text/TextElement").PoiInfo,
                 new THREE.Vector2(),
                 1.0,
                 env,
@@ -92,7 +92,7 @@ describe("PoiRenderer", function () {
             const screenBox = new Math2D.Box();
 
             PoiRenderer.computeIconScreenBox(
-                poiInfo as any,
+                poiInfo as unknown as import("../lib/text/TextElement").PoiInfo,
                 new THREE.Vector2(),
                 0.5,
                 env,
@@ -140,7 +140,7 @@ describe("PoiRenderer", function () {
         let mapEnv: Env;
         let testCache: MapViewImageCache;
         beforeEach(() => {
-            poiManager = new PoiManager((mapViewStub as any) as MapView);
+            poiManager = new PoiManager((mapViewStub as unknown) as MapView);
             mapEnv = new Env();
             testCache = new MapViewImageCache();
         });

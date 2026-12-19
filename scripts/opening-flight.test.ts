@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { EarthConstants } from "@xyzmaps/harp-geoutils";
 import { openingFlight } from "../@xyzmaps/harp-examples/src/earth/opening-flight";
 import { openingPose } from "../@xyzmaps/harp-examples/src/earth/opening-pose";
@@ -19,8 +19,8 @@ test("the live camera and sun resume the displayed preview without replaying the
         (globalThis as Record<string, unknown>)[key] = value;
     }
     for (const aspect of [390 / 844, 16 / 9]) {
-        let pose!: {distance:number; tilt:number}, hour;
-        const map = { camera: { aspect, fov: 40 }, lookAt: (next: any) => { pose = next; } };
+        let pose!: Parameters<Parameters<typeof openingFlight>[0]["lookAt"]>[0], hour;
+        const map = { camera: { aspect, fov: 40 }, lookAt: (next: Parameters<Parameters<typeof openingFlight>[0]["lookAt"]>[0]) => { pose = next; } };
         const flight = openingFlight(map, false);
         const expected = openingPose(2150, aspect);
         assert.equal(preview.dataset.flightDone, "true");
@@ -45,15 +45,15 @@ test("the live camera and sun resume the displayed preview without replaying the
     }
 });
 
-function backdropFixture(t: any) {
+function backdropFixture(t: TestContext) {
     const { attachBackdrop } = require("../@xyzmaps/harp-examples/src/earth/demo-backdrop");
     const parent = { postMessage() {} }, events = new EventTarget();
-    let next: any, delay: any;
+    let next: (() => void) | undefined, delay: number | undefined;
     const browser = {
         parent, document: new EventTarget(), location: { origin: "https://fixture.test" },
         addEventListener: events.addEventListener.bind(events),
         removeEventListener: events.removeEventListener.bind(events),
-        window: { setTimeout(fn: any, ms: any) { next = fn; delay = ms; return 1; } }
+        window: { setTimeout(fn: () => void, ms: number) { next = fn; delay = ms; return 1; } }
     };
     for (const [key, value] of Object.entries(browser)) {
         const old = (globalThis as Record<string, unknown>)[key];
@@ -67,10 +67,10 @@ function backdropFixture(t: any) {
         }));
     }
     return {
-        attach(map: any) { attachBackdrop(map, undefined, null, null, () => false, { gpuFrameMs() {} }, () => {}); },
+        attach(map: import("@xyzmaps/harp-mapview").MapView) { attachBackdrop(map, undefined, null, null, () => false, { gpuFrameMs() {} }, () => {}); },
         activate,
         pending: () => !!next,
-        tick() { const run = next; next = undefined; run(); return delay; }
+        tick() { const run = next!; next = undefined; run(); return delay!; }
     };
 }
 
@@ -81,7 +81,7 @@ test("a still orbital backdrop sleeps until invalidated and coalesces asset upda
         mapView: undefined, canvas: { style: {} },
         renderSync(this: EventTarget) { if (++frames === 1) this.dispatchEvent(new Event("update")); }
     });
-    attach(map);
+    attach(map as unknown as import("@xyzmaps/harp-mapview").MapView);
     activate();
     tick();
     assert.ok(pending(), "an update during rendering needs one more draw");
@@ -107,7 +107,7 @@ test("the ground backdrop warms its tile queue only while loading and within its
             getDataSourceByName: () => ({}),
             getDataSourceTiles: () => ({ allVisibleTileLoaded: frames >= loadFrames })
         });
-        attach(map);
+        attach(map as unknown as import("@xyzmaps/harp-mapview").MapView);
         activate();
         let delay = tick();
         assert.ok(delay <= 1000 / 15);
@@ -124,7 +124,7 @@ test("a timed ground reveal requests a frame after loading stops", t => {
         document: { createElement: () => ({ style: {}, setAttribute() {}, remove() {} }) },
         window: new EventTarget(),
         matchMedia: () => ({ matches: false }),
-        setTimeout(fn: any) { timeout = fn; }
+        setTimeout(fn: () => void) { timeout = fn; }
     };
     for (const [key, value] of Object.entries(browser)) {
         const old = (globalThis as Record<string, unknown>)[key];

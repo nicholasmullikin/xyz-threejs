@@ -66,7 +66,7 @@ async function main() {
       const pose = poses[visit % poses.length],
         cycle = Math.floor(visit / poses.length)
       await page.evaluate(
-        ({ pose, cycle }: any) => {
+        ({ pose, cycle }: {pose: number[]; cycle: number}) => {
           const m = window.probe.map
           m.earth.setSunHour(cycle % 2 ? 23 : 14)
           m.lookAt({
@@ -88,7 +88,7 @@ async function main() {
           e = m.earth
         let tiles = 0,
           bytes = 0
-        m.visibleTileSet.forEachCachedTile((tile: any) => {
+        m.visibleTileSet.forEachCachedTile((tile: { memoryUsage: number }) => {
           tiles++
           bytes += tile.memoryUsage
         })
@@ -99,8 +99,8 @@ async function main() {
           rasterCacheBytes: e.stats.cacheBytes,
           buildings: { ...e.buildings.stats },
           objects: { ...m.renderer.info.memory },
-          programs: m.renderer.info.programs.length,
-          visible: m.visibleTileSet.dataSourceTileList.map((s: any) => [
+          programs: m.renderer.info.programs!.length,
+          visible: m.visibleTileSet.dataSourceTileList.map((s: import("@xyzmaps/harp-mapview").DataSourceTileList) => [
             s.dataSource.name,
             s.renderedTiles.size,
           ]),

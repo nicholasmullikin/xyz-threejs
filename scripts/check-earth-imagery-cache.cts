@@ -52,9 +52,9 @@ async function main() {
       const map = window.probe.map
       const imagery = map.earth.diagnosticImagery
       const terrain = map.visibleTileSet.dataSourceTileList.find(
-        (row: any) => row.dataSource.name === "terrain",
+        (row: { dataSource: { name: string } }) => row.dataSource.name === "terrain",
       )
-      for (const { tileKey: k } of terrain.renderedTiles.values()) {
+      for (const { tileKey: k } of terrain!.renderedTiles.values()) {
         const state = imagery.state({ z: k.level, x: k.column, y: k.row })
         if (!state || state.mix < 1 || state.to.entry.z < 0 || state.to.entry.compact) continue
         const native = state.to

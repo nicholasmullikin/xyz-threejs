@@ -26,7 +26,7 @@ const SUNSET_COLOR = new THREE.Color("hsl(30, 100%, 60%)");
 
 let map: MapView;
 let mapControls: MapControls;
-let trackball: any;
+let trackball: TrackballControls;
 let debugCamera: THREE.PerspectiveCamera;
 let directionalLightHelper: THREE.DirectionalLightHelper;
 let shadowCameraHelper: THREE.CameraHelper;
@@ -290,8 +290,8 @@ function addGuiElements() {
         }
     });
     gui.add(guiOptions, "textureSquareSize", 256, 4096, 32).onChange(size => {
-        (sun.shadow.map as any).dispose();
-        (sun.shadow as any).map = null;
+        sun.shadow.map.dispose();
+        (sun.shadow as unknown as { map: null }).map = null;
         sun.shadow.mapSize.width = size;
         sun.shadow.mapSize.height = size;
         map.update();

@@ -1,8 +1,9 @@
+import type { Sky, Environment } from "./render-types";
 import * as streetLightMeshModule from "./street-light-mesh.ts";
 import * as facadeSpillModule from "./facade-spill.ts";
 const ZOOM = 13,
     GRID = 2 ** ZOOM;
-function nearest(points: any, mx: number, my: number, metres: number, limit: number, view: any) {
+function nearest(points: ReadonlyMap<number, Uint16Array>, mx: number, my: number, metres: number, limit: number, view: { x: number; y: number; sin: number; cos: number; height: number; focus: number; px: number; py: number; }) {
     const list = [];
     for (const [id, record] of points) {
         const x = id % GRID,
@@ -37,7 +38,7 @@ function nearest(points: any, mx: number, my: number, metres: number, limit: num
     }
     return list;
 }
-function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, env: any, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"], small: boolean, cityDetail: boolean) {
+function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, env: Environment, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"], small: boolean, cityDetail: boolean) {
     const instanced =
         map.renderer.capabilities.isWebGL2 || map.renderer.extensions.has("ANGLE_instanced_arrays");
     const spill = cityDetail && !small && map.renderer.capabilities.isWebGL2 && map.renderer.capabilities.maxTextures >= 16
@@ -54,13 +55,13 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
     const records = new Map(),
         up = new THREE.Vector3(),
         size = new THREE.Vector2();
-    let API: any,
-        pending: any,
-        read: any,
-        mesh: any,
+    let API: typeof import("./street-light-catalog") | undefined,
+        pending: Promise<void> | undefined,
+        read: ReturnType<typeof import("./street-light-catalog").mappedLamps> | undefined,
+        mesh: ReturnType<typeof streetLightMeshModule.streetLightMesh> | undefined,
         timer: ReturnType<typeof setTimeout> | undefined,
-        drawTimer: any,
-        abort: any,
+        drawTimer: string | number | NodeJS.Timeout | undefined,
+        abort: AbortController | undefined,
         lastPlan = "",
         lastDraw = "",
         revision = 0,
@@ -81,7 +82,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         lastDraw = lastPlan = "";
         stats.fixtures = stats.records = stats.bytes = 0;
     }
-    function plan(keys: any, key: string) {
+    function plan(keys: number[], key: string) {
         clearTimeout(timer);
         abort?.abort();
         const task = new AbortController();
@@ -91,14 +92,14 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         for (const id of records.keys()) if (!needed.has(id)) records.delete(id);
         timer = setTimeout(async () => {
             try {
-                read ??= API.mappedLamps();
-                const missing = keys.filter((id: any) => !records.has(id));
+                read ??= API!.mappedLamps();
+                const missing = keys.filter((id) => !records.has(id));
                 let i = 0;
                 await Promise.all(
                     Array.from({ length: Math.min(2, missing.length) }, async () => {
                         while (i < missing.length && !task.signal.aborted) {
                             const id = missing[i++],
-                                data = await read(id % GRID, Math.floor(id / GRID), task.signal);
+                                data = await read!(id % GRID, Math.floor(id / GRID), task.signal);
                             if (task.signal.aborted) return;
                             records.set(id, data);
                             revision++;
@@ -117,7 +118,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         }, 180);
     }
     let nextGroundRefresh = 0;
-    function update(mode: string, streetMask: any, roadRevision: any) {
+    function update(mode: string, streetMask: ReturnType<typeof import("./roads").createRoads>["streetMask"] | undefined, roadRevision: number) {
         if (!stats.enabled) return;
         const pos = map.camera.position;
         const day = up.copy(pos).normalize().dot(sky.uniforms.sunDirection.value);

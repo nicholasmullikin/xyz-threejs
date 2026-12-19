@@ -20,10 +20,10 @@ const sections = source.slice(source.indexOf('<section id="helsinki"'))
     .replace('<a href="#daylight">Haze and water</a><a href="#routes">Repeat flights</a>', "")
     .replaceAll('preload="metadata"', 'preload="none"')
 const ramps = JSON.parse(fs.readFileSync(dir + "/../skyglow/ramp.json", "utf8"))
-function fadePlot(city: string, series: any) {
+function fadePlot(city: string, series: number[][]) {
     assert.equal(series.length, 2)
-    const peaks = series.map((values: any) => Math.max(...values).toFixed(3))
-    const lines = series.map((values: any, i: any) => {
+    const peaks = series.map((values) => Math.max(...values).toFixed(3))
+    const lines = series.map((values: number[], i) => {
         assert.equal(values.length, 31)
         assert(values.every((v: number) => Number.isFinite(v) && v >= 0 && v < .35))
         const points = values.map((value: number, j: number) => (40 + 15*j) + "," + (156 - 400*value)).join(" ")
@@ -51,7 +51,7 @@ function arrival(folder: string) {
     assert(Number.isFinite(transferred) && Number.isFinite(canceledBodyBytes), folder)
     return {folder, missing, kb: Math.round(transferred / 1000), canceled: Math.round(canceledBodyBytes / 1000)}
 }
-const arrivals: Record<string, any> = {}
+const arrivals: Record<string, unknown> = {}
 for (const route of ["descent", "city-descent", "chicago-descent", "tokyo-descent"]) {
     arrivals[route] = [["visbefore", "visparent"], ["check18513", "check18514"]].map(pair =>
         pair.map(prefix => arrival(prefix + "-" + route)))
@@ -88,7 +88,7 @@ for (const [body, id] of sections.matchAll(/<section id="([^"]+)"[^>]*>[\s\S]*?<
     panels[id as keyof typeof panels] = body
 }
 assert.equal(Object.keys(panels).length, standaloneCount + sections.match(/<section /g).length)
-const entries: any[] = []
+const entries: { id: string; title: string; place: string; topic: string; kind: string; formats: string[]; href: string; related: string[]; question?: string }[] = []
 for (const [topic, rows] of Object.entries(catalog)) {
     for (const [id, title, place, evidence, href] of rows) {
         const panel = panels[id as keyof typeof panels]
@@ -104,12 +104,13 @@ for (const [topic, rows] of Object.entries(catalog)) {
     }
 }
 assert(Object.keys(panels).every(id => entries.some(e => e.id === id)))
-const prompts: Record<string, any> = {}
+const prompts: Record<string, string> = {}
 for (const [question, [prompt, ids]] of Object.entries(questions)) {
     prompts[question] = prompt
     for (const id of ids.split(" ")) {
         const study = entries.find(s => s.id === id)
         assert(study && !study.question, id)
+        if (!study) throw Error(`Missing study ${id}`)
         study.question = question
     }
 }
@@ -129,13 +130,14 @@ for (const [topic, ids] of Object.entries(related)) {
     for (const id of ids) {
         const study = entries.find(s => s.id === id)
         assert(study && study.topic !== topic && !study.related.includes(topic), id)
+        if (!study) throw Error(`Missing study ${id}`)
         study.related.push(topic)
     }
 }
 async function build() {
     const diagrams = panels.partition.match(/<svg .*?<\/svg>/gs)
     await sharp({create:{width:480,height:240,channels:3,background:"#101e2b"}})
-        .composite(diagrams!.map((svg: any,i: number) => ({left:i*240,top:0,input:Buffer.from(svg.replace('<svg ', '<svg width="240" height="240" '))})))
+        .composite(diagrams!.map((svg,i: number) => ({left:i*240,top:0,input:Buffer.from(svg.replace('<svg ', '<svg width="240" height="240" '))})))
         .webp().toFile(dir + "/thumbs/partition.webp")
     for (const {id} of entries) fs.accessSync(dir + "/thumbs/" + id + ".webp")
     const templates = Object.entries(panels).map(([id, panel]) => `<template id="study-${id}">${panel.replace(/<img (?![^>]*loading=)/g, '<img loading="lazy" ').replaceAll(" poster=", " data-poster=")}</template>`).join("\n")

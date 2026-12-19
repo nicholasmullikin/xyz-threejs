@@ -284,7 +284,7 @@ export class TileGeometryCreator {
             return technique._kindState !== false;
         };
 
-        let texturesReady: Promise<any> = Promise.resolve();
+        let texturesReady: Promise<unknown> = Promise.resolve();
         const onNewTexture = (texturePromise: Promise<THREE.Texture>) => {
             texturesReady = Promise.all([
                 texturesReady,
@@ -296,7 +296,7 @@ export class TileGeometryCreator {
                         }
                         return new Promise<void>(resolve => {
                             texture.onUpdate = () => {
-                                (texture.onUpdate as any) = null;
+                                (texture as unknown as { onUpdate: null }).onUpdate = null;
                                 resolve();
                             };
                             tile.mapView.renderer.initTexture(texture);
@@ -325,7 +325,7 @@ export class TileGeometryCreator {
             // parent's geometry doesn't show through.
             addGroundPlane(tile, -1);
         }
-        return texturesReady;
+        return texturesReady as Promise<void>;
     }
 
     createLabelRejectionElements(tile: Tile, decodedTile: DecodedTile) {
@@ -363,12 +363,12 @@ export class TileGeometryCreator {
 
         // compile the dynamic expressions.
         const exprPool = tile.dataSource.exprPool;
-        decodedTile.techniques.forEach((technique: any) => {
+        decodedTile.techniques.forEach((technique) => {
             for (const propertyName in technique) {
                 if (!technique.hasOwnProperty(propertyName)) {
                     continue;
                 }
-                const value = technique[propertyName];
+                const value = (technique as unknown as Record<string, unknown>)[propertyName];
                 if (isJsonExpr(value) && propertyName !== "kind") {
                     // "kind" is reserved.
                     try {
@@ -376,7 +376,7 @@ export class TileGeometryCreator {
                         if (expr.dependencies().volatile !== true) {
                             expr = new MemoCallExpr(Expr.fromJSON(value));
                         }
-                        technique[propertyName] = expr.intern(exprPool);
+                        (technique as unknown as Record<string, unknown>)[propertyName] = expr.intern(exprPool);
                     } catch (error) {
                         logger.error("Failed to compile expression:", error);
                     }
@@ -717,7 +717,7 @@ export class TileGeometryCreator {
                     elevationEnabled
                 );
 
-                object.renderOrder = getPropertyValue(technique.renderOrder, mapView.env);
+                object.renderOrder = (getPropertyValue(technique.renderOrder, mapView.env) as number);
 
                 if (attachment.info.uuid !== undefined) {
                     object.uuid = attachment.info.uuid;
@@ -825,7 +825,7 @@ export class TileGeometryCreator {
                 }
 
                 const techniquePickability = transientToPickability(
-                    getPropertyValue(technique.transient, mapView.env)
+                    (getPropertyValue(technique.transient, mapView.env) as boolean | undefined)
                 );
                 // register all objects as pickable except solid lines with outlines, in that case
                 // it's enough to make outlines pickable.
@@ -1026,7 +1026,7 @@ export class TileGeometryCreator {
                         outlineMaterial.caps = getPropertyValue(
                             outlineTechnique.secondaryCaps,
                             mapView.env
-                        );
+                        ) as import("@xyzmaps/harp-datasource-protocol").LineCaps;
                     }
                     const outlineObj = buildObject(
                         technique,
@@ -1037,7 +1037,7 @@ export class TileGeometryCreator {
                     );
 
                     outlineObj.renderOrder =
-                        (getPropertyValue(outlineTechnique.secondaryRenderOrder, mapView.env) ??
+                        ((getPropertyValue(outlineTechnique.secondaryRenderOrder, mapView.env) as number) ??
                             0) - 0.0000001;
 
                     this.addUserData(tile, srcGeometry, technique, outlineObj);
@@ -1159,7 +1159,7 @@ export class TileGeometryCreator {
         }
 
         // Render terrain using height-based colors.
-        (material as any).onBeforeCompile = (shader: THREE.Shader) => {
+        material.onBeforeCompile = (shader: THREE.Shader) => {
             shader.fragmentShader = shader.fragmentShader.replace(
                 "#include <map_pars_fragment>",
                 `#include <map_pars_fragment>
@@ -1247,11 +1247,11 @@ export class TileGeometryCreator {
     ): FadingParameters {
         const fadeNear =
             technique.fadeNear !== undefined
-                ? getPropertyValue(technique.fadeNear, env)
+                ? (getPropertyValue(technique.fadeNear, env) as number)
                 : FadingFeature.DEFAULT_FADE_NEAR;
         const fadeFar =
             technique.fadeFar !== undefined
-                ? getPropertyValue(technique.fadeFar, env)
+                ? (getPropertyValue(technique.fadeFar, env) as number)
                 : FadingFeature.DEFAULT_FADE_FAR;
         return {
             fadeNear,
@@ -1270,7 +1270,7 @@ export class TileGeometryCreator {
         let colorMix = EdgeMaterial.DEFAULT_COLOR_MIX;
 
         if (technique.lineColor !== undefined) {
-            color = getPropertyValue(technique.lineColor, env);
+            color = (getPropertyValue(technique.lineColor, env) as number | string | undefined);
             if (isExtrudedPolygonTechnique(technique)) {
                 const extrudedPolygonTechnique = technique as ExtrudedPolygonTechnique;
                 colorMix =
@@ -1282,20 +1282,20 @@ export class TileGeometryCreator {
 
         const fadeNear =
             technique.fadeNear !== undefined
-                ? getPropertyValue(technique.fadeNear, env)
+                ? (getPropertyValue(technique.fadeNear, env) as number)
                 : FadingFeature.DEFAULT_FADE_NEAR;
         const fadeFar =
             technique.fadeFar !== undefined
-                ? getPropertyValue(technique.fadeFar, env)
+                ? (getPropertyValue(technique.fadeFar, env) as number)
                 : FadingFeature.DEFAULT_FADE_FAR;
 
         const lineFadeNear =
             technique.lineFadeNear !== undefined
-                ? getPropertyValue(technique.lineFadeNear, env)
+                ? (getPropertyValue(technique.lineFadeNear, env) as number)
                 : fadeNear;
         const lineFadeFar =
             technique.lineFadeFar !== undefined
-                ? getPropertyValue(technique.lineFadeFar, env)
+                ? (getPropertyValue(technique.lineFadeFar, env) as number)
                 : fadeFar;
 
         if (color === undefined) {

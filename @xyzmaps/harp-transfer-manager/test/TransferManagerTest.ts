@@ -59,12 +59,12 @@ describe("TransferManager", function () {
         // Act
         try {
             await downloadMgr.download(fakeDataUrl);
-        } catch (err: any) {
+        } catch (err: unknown) {
             // Assert
             assert(fetchStub.called);
             assert(fetchStub.callCount === 1);
             assert(fetchStub.getCall(0).args[0] === fakeDataUrl);
-            assert.equal(err.message, "Dummy error");
+            assert.equal((err as Error).message, "Dummy error");
         }
     });
 
@@ -88,7 +88,7 @@ describe("TransferManager", function () {
         const downloadResponse = downloadMgr.download(fakeDataUrl);
 
         await downloadResponse.catch(err => {
-            expect(err.message).contains("Max number of retries reached");
+            expect((err as Error).message).contains("Max number of retries reached");
         });
 
         // Assert
@@ -116,7 +116,7 @@ describe("TransferManager", function () {
             assert(fetchStub.getCall(0).args[0] === fakeDataUrl);
             assert.isDefined(err);
             // @ts-ignore
-            assert.equal(err.message, "Dummy error");
+            assert.equal((err as Error).message, "Dummy error");
         }
     });
 
@@ -186,7 +186,7 @@ describe("TransferManager", function () {
             });
         };
 
-        const dm = new TransferManager(fetchFunction as any);
+        const dm = new TransferManager(fetchFunction as typeof fetch);
 
         // do a couple of downloads
         const jsonResult = await Promise.all(Array(42).fill(dm.downloadJson("")));

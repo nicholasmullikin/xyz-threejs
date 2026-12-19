@@ -3,7 +3,7 @@ const fs = require("node:fs"),
     path = require("node:path"),
     zlib = require("node:zlib");
 const model = require("../@xyzmaps/harp-earth/src/cloud-noise.ts");
-function crc(data: any) {
+function crc(data: Buffer<ArrayBuffer>) {
     let c = 0xffffffff;
     for (const b of data) {
         c ^= b;
@@ -11,7 +11,7 @@ function crc(data: any) {
     }
     return (c ^ 0xffffffff) >>> 0;
 }
-function chunk(type: any, data: any) {
+function chunk(type: string, data: Buffer) {
     const t = Buffer.from(type),
         size = Buffer.alloc(4),
         sum = Buffer.alloc(4);
@@ -19,7 +19,7 @@ function chunk(type: any, data: any) {
     sum.writeUInt32BE(crc(Buffer.concat([t, data])));
     return Buffer.concat([size, t, data, sum]);
 }
-function build(destination: any) {
+function build(destination: string) {
     const { width, height, data } = model.generate(),
         head = Buffer.alloc(13);
     head.writeUInt32BE(width, 0);

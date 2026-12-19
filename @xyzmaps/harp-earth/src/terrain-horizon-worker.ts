@@ -22,7 +22,7 @@ self.onmessage = async ({ data: region }) => {
             for (let i = x0; i <= x1; i++) {
                 const x = ((i % 16) + 16) % 16;
                 jobs.push(
-                    source.read({ level: 4, column: x, row: y }).then(async (page: any) => {
+                    source.read({ level: 4, column: x, row: y }).then(async (page: Parameters<typeof import("@xyzmaps/harp-terrain-datasource/raster/baseline-heights").baselinePage>[0]) => {
                         if (page) pages.set(y * 16 + x, await baselinePage(page));
                     })
                 );

@@ -16,7 +16,7 @@ export interface IPassManager {
      * The render method to extend in `IPassManager`'s implementations. This is the place where the
      * desired setups and effect composing and chaining happen.
      */
-    render(renderer: THREE.WebGLRenderer, ...args: any[]): void;
+    render(renderer: THREE.WebGLRenderer, ...args: unknown[]): void;
 
     /**
      * The resize method to extend in {@link Pass} implementations

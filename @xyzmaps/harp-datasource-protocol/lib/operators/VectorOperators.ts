@@ -46,7 +46,7 @@ function toVector(
     call: CallExpr,
     type: "vector2" | "vector3" | "vector4"
 ): Value {
-    let VectorCtor: any;
+    let VectorCtor: typeof THREE.Vector2 | typeof THREE.Vector3 | typeof THREE.Vector4;
     let components: number;
 
     switch (type) {

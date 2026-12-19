@@ -96,7 +96,7 @@ const launches = {
   ],
   software: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
 }
-function summary(values: any) {
+function summary(values: number[]) {
   if (!values.length) return null
   const sorted = [...values].sort((a, b) => a - b)
   return {
@@ -146,7 +146,7 @@ async function main() {
       cdp = await context.newCDPSession(p),
       errors = browserErrors(p)
     const requests = new Map(),
-      net: Record<string, any> = {}
+      net: Record<string, {started: number; finished: number; failed: number; transferred: number; canceled: number; canceledBodyBytes: number}> = {}
     await cdp.send("Network.enable")
     if (process.env.EARTH_FLIGHT_NETWORK === "constrained") {
       await cdp.send("Network.emulateNetworkConditions", {
@@ -156,7 +156,7 @@ async function main() {
         uploadThroughput: 125000,
       })
     }
-    cdp.on("Network.requestWillBeSent", (e: any) => {
+    cdp.on("Network.requestWillBeSent", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
       const url = new URL(e.request.url)
       const group = url.pathname.includes("/mapbox.satellite/")
         ? "imagery"
@@ -176,11 +176,11 @@ async function main() {
       net[group].started++
     })
     // Canceled downloads never emit loadingFinished. Count the encoded body chunks seen so far.
-    cdp.on("Network.dataReceived", (e: any) => {
+    cdp.on("Network.dataReceived", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
       const request = requests.get(e.requestId)
       if (request) request.received += e.encodedDataLength
     })
-    cdp.on("Network.loadingFinished", (e: any) => {
+    cdp.on("Network.loadingFinished", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
       const group = requests.get(e.requestId)?.group
       if (group) {
         net[group].finished++
@@ -188,7 +188,7 @@ async function main() {
         requests.delete(e.requestId)
       }
     })
-    cdp.on("Network.loadingFailed", (e: any) => {
+    cdp.on("Network.loadingFailed", (e: {request: {url: string}; requestId: string; encodedDataLength: number; canceled?: boolean}) => {
       const request = requests.get(e.requestId)
       if (request) {
         const totals = net[request.group]
@@ -218,11 +218,11 @@ async function main() {
     if (city) url.searchParams.set("sun", route === "tokyo-descent" ? "19.21" : "9.46")
     await p.goto(url.href, { waitUntil: "domcontentloaded" })
     await p.waitForFunction(() => window.probe?.map.earth)
-    const run = await p.evaluate(async ({ views, city, shotTimes }: any) => {
-      const shots: any[] = []
+    const run = await p.evaluate(async ({ views, city, shotTimes }: {views: number[][]; city: boolean; shotTimes: number[]}) => {
+      const shots: {t: number; distance: number; png: string}[] = []
       const m = window.probe.map,
-        frames: any[] = [],
-        trace: any[] = []
+        frames: {ms: number; t: number; moving: boolean; distance: number; [k: string]: number | boolean | null}[] = [],
+        trace: Record<string, unknown>[] = []
       const gl = m.renderer.getContext(),
         ext = gl.getExtension("WEBGL_debug_renderer_info")
       const renderer = ext
@@ -231,20 +231,20 @@ async function main() {
       let previous: number | undefined,
         moving = false
       const buildings = city && m.getDataSourceByName("buildings")
-      const key = buildings && buildings.getTilingScheme().getTileKey(m.target, 14).mortonCode()
+      const key = buildings && buildings.getTilingScheme().getTileKey(m.target, 14)!.mortonCode()
       const start = performance.now()
       const draw = () => {
         const now = performance.now()
         if (previous !== undefined) {
           const { matchedSamples, feedbackSamples, meanMissingLevels } = m.earth.stats
-          const terrain = m.visibleTileSet.dataSourceTileList.find((e: any) => e.dataSource.name === "terrain")
+          const terrain = m.visibleTileSet.dataSourceTileList.find((e: { dataSource: { name: string } }) => e.dataSource.name === "terrain")
           let centerElevationLevel = null
           if (terrain) {
-            const { latitude, longitude } = m.target
-            const target = { latitude, longitude }
+            const target = m.target.clone()
+            target.altitude = undefined
             for (const tile of terrain.renderedTiles.values()) {
               if (!tile.geoBox.contains(target)) continue
-              const mesh = tile.objects.find((o: any) => o.isMesh)
+              const mesh = (tile.objects as ProbeMesh[]).find(o => o.isMesh)
               if (!mesh) continue
               // A cropped parent can be drawn under a finer tile key.
               const meta = mesh.geometry.userData.attributeMetadata?.position
@@ -255,10 +255,10 @@ async function main() {
           let centerBuildingFade
           if (city) {
             centerBuildingFade = 0
-            const entry = m.visibleTileSet.dataSourceTileList.find((e: any) => e.dataSource === buildings)
+            const entry = m.visibleTileSet.dataSourceTileList.find((e: import("@xyzmaps/harp-mapview").DataSourceTileList) => e.dataSource === buildings)
             for (const tile of entry?.renderedTiles.values() ?? []) {
               if (tile.tileKey.mortonCode() !== key) continue
-              centerBuildingFade = tile.objects.find((o: any) => o.isMesh)?.material.uniforms.tileFade.value ?? 0
+              centerBuildingFade = (tile.objects as ProbeMesh[]).find(o => o.isMesh)?.material.uniforms.tileFade.value ?? 0
               break
             }
           }
@@ -285,8 +285,8 @@ async function main() {
       const startFrame = () => {
         uploads.frame++
       }
-      if (uploads) m.addEventListener("render", startFrame)
-      m.addEventListener("didrender", draw)
+      if (uploads) m.addEventListener("render" as import("@xyzmaps/harp-mapview").MapViewEventNames.Render, startFrame)
+      m.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, draw)
       const lerp = (a: number, b: number, t: number) => a + (b - a) * t
       let bucket = -1
       await new Promise<void>(resolve => {
@@ -321,7 +321,7 @@ async function main() {
           if (Math.floor(t) !== bucket) {
             bucket = Math.floor(t)
             const terrain = m.visibleTileSet.dataSourceTileList.find(
-              (e: any) => e.dataSource.name === "terrain",
+              (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
             )
             trace.push({
               t,
@@ -338,8 +338,8 @@ async function main() {
         }
         requestAnimationFrame(tick)
       })
-      m.removeEventListener("didrender", draw)
-      if (uploads) m.removeEventListener("render", startFrame)
+      m.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, draw)
+      if (uploads) m.removeEventListener("render" as import("@xyzmaps/harp-mapview").MapViewEventNames.Render, startFrame)
       return {
         renderer,
         shots,
@@ -360,9 +360,9 @@ async function main() {
       }
     } else delete run.shots
     await p.screenshot({ path: path.join(out, "orbit.jpg") })
-    const frames = summary(run.frames.filter((f: any) => f.moving).map((f: any) => f.ms))
+    const frames = summary(run.frames.filter((f: {moving: boolean}) => f.moving).map((f: {ms: number}) => f.ms))
     const arrivals = route.endsWith("descent") ? stops.map(([t]) => arrivalDetail(run.frames, t)) : undefined
-    const centerReady = hold && run.frames.find((frame: any) => frame.centerBuildingFade >= .9)
+    const centerReady = hold && run.frames.find((frame: { centerBuildingFade: number }) => frame.centerBuildingFade >= .9)
     const centerWaitMs = hold ? (centerReady ? Math.round(1000 * Math.max(0, centerReady.t - views[2][0])) : null) : undefined
     const result = {
       engine,
@@ -391,19 +391,19 @@ async function main() {
       JSON.stringify({ renderer: run.renderer, frames, arrivals, centerWaitMs, net, errors }, null, 2),
     )
     assert.deepEqual(errors, [])
-    assert.ok(run.frames.some((f: any) => f.drawCalls > 0 && f.triangles > 0), "Missing renderer statistics")
+    assert.ok(run.frames.some((f: { drawCalls: number; triangles: number }) => f.drawCalls > 0 && f.triangles > 0), "Missing renderer statistics")
     for (const totals of Object.values(net)) {
       assert.ok(totals.canceled <= totals.failed)
       assert.ok(Number.isFinite(totals.canceledBodyBytes) && totals.canceledBodyBytes >= 0)
     }
     if (hold) assert.ok(centerReady, "The central building tile never reached 90% opacity")
     else if (city)
-      assert.ok(run.frames.some((f: any) => f.centerBuildingFade > 0), "No central buildings during either descent")
+      assert.ok(run.frames.some((f: { centerBuildingFade: number }) => f.centerBuildingFade > 0), "No central buildings during either descent")
     if (arrivals) {
       for (const { t, meanMissingLevels } of arrivals) {
         assert.ok(Number.isFinite(meanMissingLevels), "Missing imagery statistics at " + t + " s")
         assert.ok(
-          run.frames.some((f: any) => Math.abs(f.t - t) < 0.3 && f.distance < routes[route as keyof typeof routes][2][4] * 1.12 && f.matchedSamples && Number.isFinite(f.centerElevationLevel)),
+          run.frames.some((f: {t: number; distance: number; matchedSamples: number; centerElevationLevel: number | null}) => Math.abs(f.t - t) < 0.3 && f.distance < routes[route as keyof typeof routes][2][4] * 1.12 && f.matchedSamples && Number.isFinite(f.centerElevationLevel)),
           "No terrain samples at the bottom of the descent near " + t + " s",
         )
       }

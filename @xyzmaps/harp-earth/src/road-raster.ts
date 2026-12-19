@@ -5,8 +5,8 @@ import { regionalLights } from "./regional-light-points.ts";
 import Pbf from "pbf";
 const SIZE = 256;
 const strengths: Record<string, number> = { motorway: 255, trunk: 245, primary: 225, secondary: 205, tertiary: 180 };
-export function roadStrength(properties: any) {
-    const strength = strengths[properties.class] || 0;
+export function roadStrength(properties: Record<string, string | number | boolean>) {
+    const strength = strengths[String(properties.class)] || 0;
     if (!strength || properties.brunnel === "tunnel" || properties.brunnel === "bridge" ||
         properties.surface === "unpaved" || properties.indoor || properties.lit === "no" ||
         properties.lit === false) return 0;
@@ -23,7 +23,7 @@ function clip(x0: number, y0: number, x1: number, y1: number) {
     }
     return [x0+lo*dx,y0+lo*dy,x0+hi*dx,y0+hi*dy];
 }
-function segment(mask: any, x0: number, y0: number, x1: number, y1: number, value: number) {
+function segment(mask: number[] | Uint8Array<ArrayBuffer>, x0: number, y0: number, x1: number, y1: number, value: number) {
     // Vector coordinates start on tile edges. The sampler reads texel centers.
     const c = clip(x0-.5,y0-.5,x1-.5,y1-.5);
     if (!c) return;
@@ -40,7 +40,7 @@ function segment(mask: any, x0: number, y0: number, x1: number, y1: number, valu
         }
     }
 }
-export function rasterRoads(buffer: any, tile: any) {
+export function rasterRoads(buffer: ArrayBuffer | Uint8Array, tile: import("./math").PageAddress) {
     const mask = new Uint8Array(SIZE*SIZE);
     if (!buffer.byteLength) return { mask, features: 0, points: undefined, appearance: undefined };
     const layers = new VectorTile(new Pbf(buffer)).layers;

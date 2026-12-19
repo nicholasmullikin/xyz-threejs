@@ -33,7 +33,7 @@ function createSurfaceLookup(requestFrame: () => void) {
         fading = false;
         memo.clear();
     }
-    function get(tileKey: TileKey, active: Iterable<SurfaceState>, samples: readonly {mx: number; my: number}[], cache: ReadonlyMap<string, ResidentPage>, limit = 4, now = performance.now()) {
+    function get(tileKey: Pick<TileKey, "column" | "row" | "level">, active: Iterable<SurfaceState>, samples: readonly {mx: number; my: number}[], cache: ReadonlyMap<string, ResidentPage>, limit = 4, now = performance.now()) {
         // A roof can span several terrain meshes with different transition clocks.
         // Blend from page arrival instead of inheriting any one mesh's opacity.
         function page(entry: ResidentPage): SurfacePage {

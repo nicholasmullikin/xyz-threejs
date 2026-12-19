@@ -15,9 +15,8 @@ import * as Survey from "./survey.ts";
 import * as WaterPlanar from "./water-planar.ts";
 import * as WaterReflections from "./water-reflections.ts";
 import type { EarthTerrainDataSource } from "./terrain-data-source";
-import type { MapView, Tile, ElevationProvider, DataSourceTileList } from "@xyzmaps/harp-mapview";
+import type { MapView, DataSourceTileList } from "@xyzmaps/harp-mapview";
 import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
-import type { Material } from "three";
 import { BuildingsDataSource } from "./building-data-source";
 import { createStyle } from "./building-material";
 import { create as createBuildings } from "./buildings.ts";
@@ -25,46 +24,7 @@ import { createElevation } from "./elevation.ts";
 import { createImagery } from "./imagery.ts";
 import { createPlanet } from "./planet.ts";
 
-export interface EarthRuntime {
-    update(entries: ReadonlyArray<DataSourceTileList>): void;
-    createTileMaterial(tile?: Tile): Material;
-    dispose(): void;
-    performance: { snapshot(): unknown; readonly gpuSample: number; gpuFrameMs(): number | undefined };
-    stats: {
-        requests: number;
-        failures: number;
-        fading: number;
-        fallback: number;
-        cache: number;
-        cacheBytes: number;
-        pending: number;
-        untextured: number;
-    };
-    setSunHour(hour: number): void;
-    setMode(mode: EarthMode): void;
-    setContours(value: boolean): void;
-    setHillshade(value: number): void;
-    readonly sun: import("three").Vector3;
-    readonly cacheSize: number;
-    readonly pendingCount: number;
-    protectCamera(): void;
-    elevationProvider: ElevationProvider;
-    buildings: { stats: import("./building-data-source").BuildingStats; dispose(): void };
-    environment: {
-        status: { nightReady: boolean; cloudReady: boolean; noiseReady: boolean; errors: string[] };
-        uniforms: Record<string, { value: unknown }>;
-        cloudStats: {
-            quality: string;
-            steps: number;
-            width: number;
-            height: number;
-            lowResolution: boolean;
-            historyFrames?: number;
-        };
-        setCloudPreset(id: number | "forecast"): void;
-        setCloudQuality(name: string): void;
-    };
-}
+export type EarthRuntime = ReturnType<typeof create>;
 
 export type EarthMode = "a" | "c" | "reference";
 export interface EarthControlsContext {
@@ -77,7 +37,7 @@ export interface EarthControlsContext {
     lamps: ReturnType<typeof StreetLights.streetLights>;
     water: ReturnType<typeof MappedWater.mappedWater>;
     shadows: ReturnType<typeof LocalShadows.createShadows>;
-    environment: EarthRuntime["environment"];
+    environment: ReturnType<typeof Environment.create>;
     setOceanRelief: ReturnType<typeof createImagery>["setOceanRelief"];
     openMoon(): void;
     setSunHour(hour: number): void;
@@ -101,8 +61,9 @@ export function create(
     createControls?: (context: EarthControlsContext) => Controls,
     reference?: { url: string; west: number; south: number; east: number; north: number },
     orbit?: ReturnType<typeof import("../startup").beginOrbit>
-): EarthRuntime {
-    const planet = orbit ? orbit.takeOver(map) : createPlanet(THREE, map);
+) {
+    const handoff = orbit?.takeOver(map);
+    const planet = handoff ?? createPlanet(THREE, map);
     const { sky, environment, profiler, waterModel, waterDebug, orbitWater } = planet;
     const navigationQuality = Performance.createNavigationQuality(map, profiler);
     // The movement detector runs after tile preparation. Read the completed
@@ -151,7 +112,7 @@ export function create(
         ? DeepWater.createDeepWater(THREE,map,sky,environment,cloudProbe,windScale,slopeGlint,waterDebug) : undefined;
     const imagery = createImagery(THREE, map, source, token, sky, environment, {
         reference,
-        initialSurface: orbit && planet,
+        initialSurface: handoff,
         cacheBytes: budget.rasterMiB * 1024 * 1024,
         openImagery: new URLSearchParams(location.search).get("imagery"),
         compressedPages: params.get("texture_cache"),
@@ -193,8 +154,7 @@ export function create(
         lamps.spill
     );
     const buildings = createBuildings(THREE, map, elevation.terrainHeight, style, new BuildingsDataSource(style));
-    const elevationProvider: ElevationProvider = elevation.elevationProvider;
-    elevationProvider.getPanAltitude = buildings.getPanAltitude;
+    const elevationProvider = Object.assign(elevation.elevationProvider, { getPanAltitude: buildings.getPanAltitude });
     let disposed = false,
         playing = false,
         mode: EarthMode = "a",
@@ -277,7 +237,7 @@ export function create(
             imagery.update(entries, surfaceRevision, !!buildings.source.approachFilter);
             deepWater?.update(mode==="a" && water.stats.enabled,now);
             const waterVisible = mode === "a" && (water.stats.active || imagery.stats.oceanTiles > 0 || deepWater?.stats.visible);
-            cloudProbe?.update(waterVisible,now);
+            cloudProbe?.update(!!waterVisible,now);
             planarProbe?.update(entries,water.stats.shore && mode === "a",now);
             canopy.update(mode);
             shadows.update(entries, mode);

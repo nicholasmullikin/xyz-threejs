@@ -24,21 +24,21 @@ async function main() {
       const result=await page.evaluate(()=>{
         const m=window.probe.map,e=m.earth.environment
         e.setCloudQuality("low");e.setClouds(true);e.setCloudPreset(10)
-        const meshes=()=>m.scene.children.filter((o: any)=>o.renderOrder>=11000&&o.renderOrder<=11004)
+        const meshes=()=>m.scene.children.filter((o: { renderOrder: number })=>o.renderOrder>=11000&&o.renderOrder<=11004)
         function view(local: boolean) {m.lookAt(local?{target:{latitude:49.95,longitude:-123.04,altitude:1650},distance:1800,tilt:76,heading:330}:{target:{latitude:20,longitude:-30},distance:11000000,tilt:0,heading:0});m.renderSync()}
-        view(false);const orbital=meshes().map((o: any)=>o.visible)
+        view(false);const orbital=meshes().map(o=>o.visible)
         const before=e.cloudStats.reused
         for(let i=0;i<5;i++)m.renderSync()
-        const after=e.cloudStats.reused,afterReuse=meshes().map((o: any)=>o.visible)
-        view(true);const local=meshes().map((o: any)=>o.visible),draws=e.cloudStats.draws
+        const after=e.cloudStats.reused,afterReuse=meshes().map(o=>o.visible)
+        view(true);const local=meshes().map(o=>o.visible),draws=e.cloudStats.draws
         m.lookAt({target:{latitude:49.95,longitude:-123.04,altitude:1650},distance:1800,tilt:76,heading:335});m.renderSync()
         const moved=e.cloudStats.draws>draws
         const litDraws=e.cloudStats.draws
         e.setLights(false);m.renderSync()
         const relit=e.cloudStats.draws>litDraws
         e.setLights(true);m.renderSync()
-        e.setClouds(false);m.renderSync();const off=meshes().every((o: any)=>!o.visible)
-        e.setClouds(true);m.renderSync();const restored=meshes().map((o: any)=>o.visible)
+        e.setClouds(false);m.renderSync();const off=meshes().every(o=>!o.visible)
+        e.setClouds(true);m.renderSync();const restored=meshes().map(o=>o.visible)
         return {lowResolution:e.cloudStats.lowResolution,orbital,afterReuse,local,restored,reused:after-before,moved,relit,off}
       })
       if(result.lowResolution) {

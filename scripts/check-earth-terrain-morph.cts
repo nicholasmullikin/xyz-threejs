@@ -13,18 +13,18 @@ const {
 async function compareSurfaces() {
   const { map, THREE } = window.probe
   const renderer = map.renderer
-  const source = map.getDataSourceByName("terrain")
+  const source = map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource
   const deadline = performance.now() + 15000
   let tiles
   for (;;) {
     const cut = map.visibleTileSet.dataSourceTileList.find(
-      (entry: any) => entry.dataSource === source,
+      (entry: import("@xyzmaps/harp-mapview").DataSourceTileList) => entry.dataSource === source,
     )
     tiles = Array.from(cut?.renderedTiles.values() || [])
     if (
       tiles.filter(
-        (tile: any) =>
-          tile.objects[0]?.geometry.userData.terrainTransition?.factor > 0.0002,
+        (tile) =>
+          (tile.objects[0] as import("three").Mesh | undefined)?.geometry.userData.terrainTransition?.factor > 0.0002,
       ).length >= 2
     )
       break
@@ -45,29 +45,29 @@ async function compareSurfaces() {
     heightErrors = [],
     rayErrors = []
   const point = new THREE.Vector3()
-  function meshFor(tile: any, geometry: any, relative: boolean) {
-    const mesh = new THREE.Mesh(geometry, tile.objects[0].material)
+  function meshFor(tile: import("@xyzmaps/harp-mapview").Tile, geometry: import("three").BufferGeometry, relative: boolean) {
+    const mesh = new THREE.Mesh(geometry, (tile.objects[0] as import("three").Mesh).material)
     mesh.frustumCulled = false
     mesh.position.copy(tile.center)
     if (relative) mesh.position.sub(map.camera.position)
     mesh.setRotationFromMatrix(tile.boundingBox.getRotationMatrix())
     return mesh
   }
-  function pixels(scene: any) {
+  function pixels(scene: import("three").Scene) {
     renderer.setRenderTarget(target)
     renderer.clear()
-    renderer.render(scene, map.m_rteCamera)
+    renderer.render(scene, map["m_rteCamera"])
     const bytes = new Uint8Array(width * height * 4)
     renderer.readRenderTargetPixels(target, 0, 0, width, height, bytes)
     return bytes
   }
-  function percentile(values: any, q: number) {
+  function percentile(values: number[], q: number) {
     values.sort((a: number, b: number) => a - b)
     return values[Math.floor(q * values.length)]
   }
   try {
-    for (const tile of tiles as Iterable<any>) {
-      const mesh = tile.objects[0]
+    for (const tile of tiles) {
+      const mesh = tile.objects[0] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
       if (!mesh?.isMesh) continue
       const original = mesh.geometry
       let geometry = original
@@ -80,7 +80,7 @@ async function compareSurfaces() {
           light: mesh.material.uniforms.terrainNormalMix.value,
         })
         const { position, uv, normal, terrainSourceNormal } =
-          geometry.attributes
+          geometry.attributes as Record<string, import("three").BufferAttribute>
         if (terrainSourceNormal) {
           const mixed = new Float32Array(3 * normal.count)
           const weight = mesh.material.uniforms.terrainNormalMix.value
@@ -116,7 +116,7 @@ async function compareSurfaces() {
             longitude: x * 360 - 180,
             latitude:
               (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI,
-          })
+          } as import("@xyzmaps/harp-geoutils").GeoCoordinates)
           const exact =
             point
               .fromBufferAttribute(position, i)
@@ -219,7 +219,7 @@ async function main() {
     const errors = browserErrors(page)
     await installProbe(page)
     let hold = true
-    const waiting: any[] = []
+    const waiting: import("playwright").Route[] = []
     await page.route("**/mapbox.terrain-rgb/**", (route: import("playwright").Route) => {
       const nativeLevel = new URL(route.request().url()).pathname.match(
         /terrain-rgb\/(\d+)/,
@@ -241,10 +241,10 @@ async function main() {
     // Wait for native requests *and* visible coarse tiles for the same footprint.
     await page.waitForFunction(() => {
       const cut = window.probe.map.visibleTileSet.dataSourceTileList.find(
-        (entry: any) => entry.dataSource.name === "terrain",
+        (entry: { dataSource: { name: string } }) => entry.dataSource.name === "terrain",
       )
       return Array.from(cut?.renderedTiles.values() || []).some(
-        (tile: any) => tile.tileKey.level >= 12,
+        (tile) => tile.tileKey.level >= 12,
       )
     })
     for (let i = 0; !waiting.length && i < 100; i++)

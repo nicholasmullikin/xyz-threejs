@@ -1,9 +1,10 @@
+import type { CanvasTexture, Texture } from "three";
 // The default covers Los Angeles. The regional experiment follows the viewer. Red is
 // display brightness. Transparent pixels represent unlit ground.
 import { drawRaster } from "./textures.ts";
 const root = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/2016-01-01/GoogleMapsCompatible_Level8";
 
-function regionalWindow({ latitude, longitude }: any, current: any) {
+function regionalWindow({ latitude, longitude }: {latitude: number; longitude: number}, current: { x: number; y: number; } | undefined) {
     let x = ((longitude + 180) % 360 + 360) % 360 / 360 * 128;
     if (current) x -= 128 * Math.round((x - current.x - 2) / 128);
     const row = 64 * (1 - Math.asinh(Math.tan(latitude * Math.PI / 180)) / Math.PI);
@@ -16,17 +17,17 @@ function regionalWindow({ latitude, longitude }: any, current: any) {
 function canvas(width: number, height: number) {
     return Object.assign(document.createElement("canvas"), { width, height });
 }
-function createNightPilot(THREE: typeof import("../three"), map: any, loader: any, uniforms: any, status: any, scalarFormat: any) {
+function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, loader: ReturnType<typeof import("./textures").createTextureLoader>, uniforms: Record<string, import("three").IUniform>, status: import("./environment").EnvironmentStatus, scalarFormat: typeof import("./night-detail").scalarFormat) {
     const mode = new URLSearchParams(globalThis.location?.search).get("nightImagery");
     const regional = mode === "regional";
     const side = regional ? 4 : 2;
     const tiles = new Map();
     let region = regional ? undefined : { x: 43, y: 101 };
-    let keys: any[] = [], displayed: any;
-    let cancel: any, wake: any, eligibleAt: number | undefined, retryAt = 0, packed: any, source: any, last: any;
+    let keys: string[] = [], displayed: { x: number; y: number; } | undefined;
+    let cancel: (() => void) | undefined, wake: string | number | NodeJS.Timeout | undefined, eligibleAt: number | undefined, retryAt = 0, packed: CanvasTexture | undefined, source: Texture | undefined, last: number;
 
     const stats = status.nightPilot = { requests: 0, bytes: 0, failures: 0, ready: 0, blend: 0 };
-    function pack(page: any, previous?: any) {
+    function pack(page: Texture, previous?: { image: CanvasImageSource; } | undefined) {
         const sheet = canvas(1024, 2048);
         const ctx = sheet.getContext("2d");
         if (!ctx) throw new Error("Canvas unavailable");
@@ -55,7 +56,7 @@ function createNightPilot(THREE: typeof import("../three"), map: any, loader: an
         clearTimeout(wake);
         wake = setTimeout(() => map.update(), ms + 1);
     }
-    function update(page: any, target: any, now: number) {
+    function update(page: Texture | undefined, target: import("@xyzmaps/harp-geoutils").GeoCoordinates | undefined, now: number) {
         const wanted = mode !== "local" && page && target && !document.hidden &&
             !globalThis.navigator?.connection?.saveData &&
             (regional ? Math.abs(target.latitude) < 85 : target.latitude > 32.8 && target.latitude < 36.5 &&
@@ -83,7 +84,7 @@ function createNightPilot(THREE: typeof import("../three"), map: any, loader: an
             const key = keys.find(k => !tiles.has(k));
             if (key && !cancel && now >= Math.max(eligibleAt, retryAt)) {
                 stats.requests++;
-                cancel = loader.load(root + "/" + key + ".png", (t: any) => {
+                cancel = loader.load(root + "/" + key + ".png", (t) => {
                     cancel = undefined;
                     tiles.set(key, t);
                     stats.bytes += t.userData.encodedBytes || 0;

@@ -48,7 +48,7 @@ describe("MapViewFog", function () {
         const scene = new Scene();
         const box = new Mesh(
             new BoxGeometry(1, 1, 1),
-            new SolidLineMaterial({ rendererCapabilities: { isWebGL2: false } as any })
+            new SolidLineMaterial({ rendererCapabilities: { isWebGL2: false } as import("three").WebGLCapabilities })
         );
         scene.fog = new Fog(0x000000);
         scene.add(box);

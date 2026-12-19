@@ -16,7 +16,7 @@ async function main() {
   assert.equal(leaves.data.byteLength, h.leafDirectoryLength)
   const local = {
     getKey: () => "leaves",
-    getBytes: async (offset: any, length: any) => ({ data: leaves.data.slice(offset, offset + length) })
+    getBytes: async (offset: number, length: number) => ({ data: leaves.data.slice(offset, offset + length) })
   }
   const present = new Uint8Array(zxyToTileId(13, 0, 0))
   for (const entry of root) {
@@ -38,7 +38,7 @@ async function main() {
   const response = await fetch("https://download.mapterhorn.com/download_urls.json")
   assert.ok(response.ok)
   const {items} = await response.json()
-  assert.ok(items.length > 1 && items.some((item: any) => item.name === "planet.pmtiles"))
+  assert.ok(items.length > 1 && items.some((item: { name: string }) => item.name === "planet.pmtiles"))
   for (const {name} of items) {
     if (name === "planet.pmtiles") continue
     const match = /^6-([0-9]+)-([0-9]+)\.pmtiles$/.exec(name)!

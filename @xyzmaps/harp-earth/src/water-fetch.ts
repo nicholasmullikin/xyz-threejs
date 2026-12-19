@@ -3,7 +3,7 @@
 // cells remain exposed until a survey supplies a shoreline.
 import { oceanAt } from "./water-mask.ts";
 const SIDE = 128;
-function fillFetch(mask: number[], stride: number, present: any, metres: number, out: number[]) {
+function fillFetch(mask: Uint8Array, stride: number, present: (Uint8Array | undefined)[], metres: number, out: Uint8ClampedArray) {
     const distance = new Float32Array(SIDE);
     distance.fill(1800);
     for (let y = SIDE - 1; y >= 0; y--) {
@@ -28,7 +28,7 @@ function fillFetch(mask: number[], stride: number, present: any, metres: number,
 }
 // Distance to the nearest non-ocean or unknown cell in two-metre units. Two
 // sweeps of the coarse shoreline grid keep the work bounded as tiles arrive.
-function fillOffshore(mask: any, stride: number, present: any, metres: number, out: any) {
+function fillOffshore(mask: Uint8Array, stride: number, present: (Uint8Array | undefined)[], metres: number, out: Uint8ClampedArray) {
     const step = Math.max(1, Math.round(metres / 2));
     const scale = stride / SIDE;
     for (let y = 0; y < SIDE; y++) {

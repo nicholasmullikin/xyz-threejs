@@ -9,19 +9,6 @@
 
 import * as fs from "fs";
 
-//
-// `performance`, `PerformanceObserver`, ... are global in Browser environment, but only available
-// from `perf_hooks` in node env.
-// Note, the following had to be commented out, because "karma-typescript" tries to resolve the
-// require, even before executing the if condition, see HARP-15322
-// if (typeof window === "undefined") {
-//     const perfHooks = require("perf_hooks");
-
-//     (global as any).performance = perfHooks.performance;
-//     (global as any).PerformanceObserver = perfHooks.PerformanceObserver;
-//     (global as any).PerformanceEntry = perfHooks.PerformanceEntry;
-// }
-
 export interface PerformanceTestStats {
     min: number;
     sum: number;
@@ -566,15 +553,15 @@ export function countCall(name: string, delta = 1) {
  *     ProfileHelper: Foo#push called=123
  *     ProfileHelper: bar called=1111
  */
-export function countCalls<T extends (...args: any[]) => any>(name: string, fun?: T): T;
-export function countCalls<T extends (...args: any[]) => any>(fun?: T): T;
+export function countCalls<T extends (...args: unknown[]) => unknown>(name: string, fun?: T): T;
+export function countCalls<T extends (...args: unknown[]) => unknown>(fun?: T): T;
 export function countCalls(): MethodDecorator;
 
-export function countCalls(): any {
-    let fun: ((...args: any[]) => any) | undefined;
+export function countCalls(): unknown {
+    let fun: ((...args: unknown[]) => unknown) | undefined;
     let name: string;
     if (arguments.length === 1 && typeof arguments[0] === "function") {
-        fun = arguments[0] as () => any;
+        fun = arguments[0] as () => unknown;
         name = fun.name;
     } else if (
         arguments.length === 2 &&
@@ -582,20 +569,20 @@ export function countCalls(): any {
         typeof arguments[1] === "function"
     ) {
         name = arguments[0];
-        fun = arguments[1] as (...args: any[]) => any;
+        fun = arguments[1] as (...args: unknown[]) => unknown;
     }
 
     if (fun !== undefined) {
         // classic functional composition
         // const foo = countCalls(function foo() { })
-        return function (this: any, ...args: any[]) {
+        return function (this: unknown, ...args: unknown[]) {
             countCall(name);
             return fun!.call(this, args);
         };
     }
 
     // typescript member function decorator
-    return function (this: any, target: any, key: string, descriptor: PropertyDescriptor) {
+    return function (this: unknown, target: object, key: string, descriptor: PropertyDescriptor) {
         if (descriptor === undefined) {
             descriptor = Object.getOwnPropertyDescriptor(target, key)!;
         }

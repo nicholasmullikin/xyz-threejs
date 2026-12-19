@@ -24,11 +24,11 @@ const good = {
   body: fixture,
 }
 
-async function scenario(browser: any, kind: string) {
+async function scenario(browser: import("playwright").Browser, kind: string) {
   const page = await browser.newPage({ viewport: { width: 640, height: 420 } })
   const errors = browserErrors(page),
     denied = [],
-    allowed: any[] = []
+    allowed: number[] = []
   const requestedFormats = new Map()
   let damagedKey: string | undefined,
     first,
@@ -43,30 +43,31 @@ async function scenario(browser: any, kind: string) {
   try {
     await installProbe(page)
     if (kind === "decode")
-      await page.addInitScript((size: any) => {
-        const decode: Function = window.createImageBitmap,
-          waiters: any[] = []
+      await page.addInitScript((size) => {
+        const decode = window.createImageBitmap,
+          waiters: (() => void)[] = []
         let held = true
         window.releaseRasterDecodes = () => {
           held = false
           for (const done of waiters) done()
         }
-        window.createImageBitmap = async (blob: any, ...options: any[]) => {
-          const image = await decode.call(window, blob, ...options)
+        window.createImageBitmap = async (blob, ...options: (number | ImageBitmapOptions | undefined)[]) => {
+          const image = await Reflect.apply(decode, window, [blob, ...options])
           if (
             held &&
-            blob.size === size &&
+            blob instanceof Blob && blob.size === size &&
+            typeof options[0] === "object" &&
             options[0]?.imageOrientation === "flipY"
           )
-            await new Promise(done => waiters.push(done))
+            await new Promise<void>(done => waiters.push(done))
           return image
         }
       }, fixture.length)
-    await page.route("**/mapbox.terrain-rgb/**", (r: any) =>
+    await page.route("**/mapbox.terrain-rgb/**", (r) =>
       r.fulfill({ status: 404, headers: cors, body: "No elevation tile" }),
     )
-    await page.route("**/tile.openstreetmap.org/**", (r: any) => r.fulfill(good))
-    await page.route("**/mapbox.satellite/**", async (r: any) => {
+    await page.route("**/tile.openstreetmap.org/**", (r) => r.fulfill(good))
+    await page.route("**/mapbox.satellite/**", async (r) => {
       const now = performance.now()
       first ??= now
       const path = new URL(r.request().url()).pathname
@@ -114,7 +115,7 @@ async function scenario(browser: any, kind: string) {
     await page.waitForFunction(() => window.probe?.map.earth)
     // The cache can look idle between the corrupt WebP and its JPEG retry.
     await Promise.all([
-      kind === "damaged" && page.waitForResponse((response: any) =>
+      kind === "damaged" && page.waitForResponse((response: { url: () => string | string[] }) =>
         response.url().includes(`/mapbox.satellite/${damagedKey}@2x.jpg80`),
       ),
       page.evaluate(() => {
@@ -132,7 +133,7 @@ async function scenario(browser: any, kind: string) {
       await page.waitForFunction(() => {
         const m = window.probe.map
         let full = false
-        m.scene.traverse((o: any) => {
+        m.scene.traverse((o: ProbeNode) => {
           if (
             o.material?.uniforms?.fallbackSurface?.value?.image?.width === 4096
           )
@@ -143,7 +144,7 @@ async function scenario(browser: any, kind: string) {
       const before = denied.length
       await page.evaluate(() => {
         const m = window.probe.map
-        m.earth.setMode("b")
+        m.earth.setMode("c")
         m.lookAt({
           target: { latitude: 45, longitude: 15 },
           distance: 1500,

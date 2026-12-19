@@ -20,8 +20,8 @@ async function main() {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
     })
-    const errors: any[] = []
-    page.on("pageerror", (e: any) => errors.push(e.message))
+    const errors: string[] = []
+    page.on("pageerror", (e: Error) => errors.push(e.message))
     await page.addInitScript(() => {
       sessionStorage.setItem(
         "earth-background-orbit-v1",
@@ -61,7 +61,7 @@ async function main() {
         heading: 0,
       })
       const update = p.environment.update
-      p.environment.update = (mode: any) => update(mode, 0)
+      p.environment.update = (mode: Parameters<typeof update>[0]) => update(mode, 0)
       p.environment.uniforms.cloudTime.value = 0
     })
     const results = []
@@ -72,7 +72,7 @@ async function main() {
     ]) {
       results.push(
         await frame.evaluate(
-          async (options: any) => {
+          async (options: [boolean, boolean]) => {
             const [clouds, moving] = options
             const p = window.probe,
               gl = p.map.renderer.getContext()
@@ -108,7 +108,7 @@ async function main() {
                 completed.push(performance.now() - start)
               }
             }
-            const stats = (values: any) => {
+            const stats = (values: number[]) => {
               values.sort((a: number, b: number) => a - b)
               return {
                 median: values[Math.floor(values.length / 2)],

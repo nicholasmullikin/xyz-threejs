@@ -18,7 +18,7 @@ async function main() {
     await installProbe(page)
     const errors = browserErrors(page),
       requested = new Map()
-    let absent: any
+    let absent: { key: string; x: number; y: number; z: number } | undefined
     await page.route("**/mapbox.satellite/**", async (route: import("playwright").Route) => {
       const path = new URL(route.request().url()).pathname
       const match = path.match(/satellite\/(\d+)\/(\d+)\/(\d+)@2x\./)
@@ -40,18 +40,18 @@ async function main() {
       const m = window.probe.map
       m.earth.environment.setClouds(false)
       const metrics = (window.streamCheck = { maxPending: 0, intermediate: 0 })
-      m.addEventListener("didrender", () => {
+      m.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, () => {
         metrics.maxPending = Math.max(metrics.maxPending, m.earth.stats.pending)
         for (const t of m.visibleTileSet.dataSourceTileList
-          .find((e: any) => e.dataSource.name === "terrain")
+          .find((e: { dataSource: { name: string } }) => e.dataSource.name === "terrain")
           ?.renderedTiles.values() || []) {
           for (const o of t.objects)
             for (
               let i = 0;
-              i < (o.material?.defines?.EARTH_DETAIL_SLOTS || 0);
+              i < ((o as ProbeMesh).material?.defines?.EARTH_DETAIL_SLOTS || 0);
               i++
             ) {
-              const f = o.material.uniforms["detailFade" + i].value
+              const f = (o as ProbeMesh).material.uniforms["detailFade" + i].value
               if (f > 0 && f < 1) metrics.intermediate++
             }
         }
@@ -67,14 +67,14 @@ async function main() {
           !s.pending &&
           !s.fading &&
           m.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )?.allVisibleTileLoaded
         )
       },
       null,
       { timeout: 90000, polling: 100 },
     )
-    assert.ok(absent)
+    if (!absent) throw Error("Missing high zoom request")
     const parent = [
       absent.z - 1,
       Math.floor(absent.x / 2),
@@ -131,7 +131,7 @@ async function main() {
           !s.fading &&
           !s.detailBindings &&
           m.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )?.allVisibleTileLoaded
         )
       },

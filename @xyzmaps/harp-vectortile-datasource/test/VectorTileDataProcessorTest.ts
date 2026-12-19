@@ -98,7 +98,7 @@ describe("VectorTileDataProcessor", function () {
     interface TestInstance {
         processorMethod: "processPointFeature" | "processLineFeature" | "processPolygonFeature";
         geometryType: "point" | "line" | "polygon";
-        geometryGenerator: () => any;
+        geometryGenerator: () => THREE.Vector3[] | ILineGeometry[] | IPolygonGeometry[];
     }
     const testInstances: TestInstance[] = [
         {
@@ -134,12 +134,14 @@ describe("VectorTileDataProcessor", function () {
                         geometryProcessor[processorMethod](
                             layerName,
                             dummyExtents,
-                            geometryGenerator(),
+                            geometryGenerator() as THREE.Vector3[] &
+                                ILineGeometry[] &
+                                IPolygonGeometry[],
                             {},
                             featureId
                         );
                     });
-                emitterSpy = sinon.spy(VectorTileDataEmitter.prototype, processorMethod as any);
+                emitterSpy = sinon.spy(VectorTileDataEmitter.prototype, processorMethod);
             });
 
             it("sets reserved feature properties", function () {

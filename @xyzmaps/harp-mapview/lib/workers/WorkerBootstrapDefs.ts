@@ -25,18 +25,20 @@ export interface WorkerBootstrapResponse {
     resolvedDependencies: string[];
 }
 
-export function isWorkerBootstrapRequest(message: any): message is WorkerBootstrapRequest {
+export function isWorkerBootstrapRequest(message: unknown): message is WorkerBootstrapRequest {
     return (
-        message &&
+        typeof message === "object" && message !== null &&
+        "type" in message &&
         message.type === "worker-bootstrap-request" &&
-        Array.isArray(message.dependencies)
+        "dependencies" in message && "dependencies" in message && Array.isArray(message.dependencies)
     );
 }
 
-export function isWorkerBootstrapResponse(message: any): message is WorkerBootstrapResponse {
+export function isWorkerBootstrapResponse(message: unknown): message is WorkerBootstrapResponse {
     return (
-        message &&
+        typeof message === "object" && message !== null &&
+        "type" in message &&
         message.type === "worker-bootstrap-response" &&
-        Array.isArray(message.resolvedDependencies)
+        "resolvedDependencies" in message && "resolvedDependencies" in message && Array.isArray(message.resolvedDependencies)
     );
 }

@@ -86,7 +86,7 @@ describe("MapMaterialAdapter", function () {
         });
 
         it("creates texture from dynamic property with URL", function () {
-            const fakeImageElement: HTMLImageElement = {} as any;
+            const fakeImageElement: HTMLImageElement = {} as HTMLImageElement;
             const oldTexture = new THREE.Texture(
                 undefined,
                 undefined,

@@ -101,10 +101,10 @@ export class TransferManager implements ITransferManager {
             } else {
                 throw new Error("Max number of retries reached");
             }
-        } catch (err: any) {
+        } catch (err: unknown) {
             if (
-                err.hasOwnProperty("isCancelled") ||
-                err.name === "AbortError" ||
+                (err as Error).hasOwnProperty("isCancelled") ||
+                (err as Error).name === "AbortError" ||
                 retryCount >= maxRetries
             ) {
                 throw err;
@@ -121,14 +121,17 @@ export class TransferManager implements ITransferManager {
 
     private activeDownloadCount = 0;
     private readonly downloadQueue = new Array<DeferredPromise<Response>>();
-    private readonly activeDownloads = new Map<RequestInfo, Promise<any>>();
+    private readonly activeDownloads = new Map<RequestInfo, Promise<unknown>>();
     /**
      * Constructs a new [[TransferManager]].
      *
      * @param fetchFunction - The default fetch function to use.
      * @param maxRetries - The maximum amount to try to re-fetch a resource.
      */
-    constructor(readonly fetchFunction = fetch, readonly maxRetries: number = 5) {}
+    constructor(
+        readonly fetchFunction = fetch,
+        readonly maxRetries: number = 5
+    ) {}
     /**
      * Downloads a JSON object. Merges downloads of string URLs if requested multiple times.
      *
@@ -214,7 +217,7 @@ export class TransferManager implements ITransferManager {
         const cacheKey = url;
         const pendingFetch = this.activeDownloads.get(cacheKey);
         if (pendingFetch !== undefined) {
-            return Promise.resolve(pendingFetch);
+            return Promise.resolve(pendingFetch as Promise<T>);
         }
         const newFetch = this.download(url, init)
             .then(response => {

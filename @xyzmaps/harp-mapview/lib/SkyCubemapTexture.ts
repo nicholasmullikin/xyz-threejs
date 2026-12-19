@@ -82,7 +82,7 @@ export class SkyCubemapTexture {
             undefined
         ];
         for (let i = 0; i < SKY_CUBEMAP_FACE_COUNT; ++i) {
-            const face: string | undefined = (sky as any)[SkyCubemapFaceId[i]];
+            const face: string | undefined = (sky as unknown as Record<string, string | undefined>)[SkyCubemapFaceId[i]];
             if (face === undefined) {
                 logger.error(`Face "${SkyCubemapFaceId[i]}" was not defined.`);
                 return;

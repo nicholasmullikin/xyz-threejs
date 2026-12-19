@@ -27,7 +27,7 @@ export class FakeTileLoader implements ITileLoader {
         geometries: []
     };
 
-    reject?: (reason?: any) => void;
+    reject?: (reason?: TileLoaderState) => void;
 
     isFinished: boolean = false;
 

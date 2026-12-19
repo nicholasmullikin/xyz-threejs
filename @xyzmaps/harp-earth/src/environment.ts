@@ -1,3 +1,14 @@
+export interface EnvironmentStatus {
+    nightReady: boolean;
+    nightPageRequests: number;
+    nightPage?: string;
+    nightPilot?: {requests: number; bytes: number; failures: number; ready: number; blend: number};
+    cloudReady: boolean;
+    noiseReady: boolean;
+    errors: string[];
+    forecast?: string;
+}
+import type { Sky } from "./render-types";
 import * as cloudForecastModule from "./cloud-forecast.ts";
 import * as texturesModule from "./textures.ts";
 import * as cloudVolumeModule from "./cloud-volume.ts";
@@ -8,7 +19,7 @@ import { createNightDetail, scalarFormat } from "./night-detail.ts";
 import { createClouds } from "./clouds.ts";
 // Cloud wind is the only autonomous animation in the main map. User input,
 // loading and fades retain their own immediate MapView updates.
-function scheduleCloudWind(map: any, lifetime: any, active: any) {
+function scheduleCloudWind(map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, lifetime: ReturnType<typeof import("./lifetime").createLifetime>, active: () => boolean) {
     let visible = true,
         lastRequest = -Infinity,
         lastFrame = -1,
@@ -25,11 +36,11 @@ function scheduleCloudWind(map: any, lifetime: any, active: any) {
     lifetime.interval(() => {
         if (!visible || document.hidden || !active()) return;
         const now = performance.now();
-        const view = map.mapView ?? map;
+        const view = (("mapView" in map && map.mapView) || map) as {cameraIsMoving?: boolean; earth?: {performance?: {gpuFrameMs(): number | undefined}}};
         if (map.frameNumber !== lastFrame) {
             lastFrame = map.frameNumber;
             const gpu = view.earth?.performance?.gpuFrameMs();
-            if (Number.isFinite(gpu)) averageGpu = averageGpu ? averageGpu * 0.8 + gpu * 0.2 : gpu;
+            if (gpu !== undefined && Number.isFinite(gpu)) averageGpu = averageGpu ? averageGpu * 0.8 + gpu * 0.2 : gpu;
         }
         // Bound sustained GPU occupancy to roughly 20% on slower devices,
         // without throttling input-driven frames or capable hardware.
@@ -116,7 +127,7 @@ float cloudShadow(vec3 p){
  return 1.-.45*cloudCover(p+sunDirection*max(0.,hit.y))*smoothstep(.025,.2,day);
 }
 `;
-function create(THREE: typeof import("../three"), map: any, sky: any, options: Record<string, any> = {}) {
+function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, options: {nightMapUrl?: string; cloudMapUrl?: string; cloudNoiseUrl?: string; orbitalCoverage?: boolean; deferCloudNoise?: boolean; forecast?: boolean; initialTime?: number; autonomousAnimation?: boolean} = {}) {
     const lifetime = lifetimeModule.createLifetime();
     const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
     black.needsUpdate = true;
@@ -142,10 +153,10 @@ function create(THREE: typeof import("../three"), map: any, sky: any, options: R
     };
     if (sky.uniforms.fallbackRoadUv) {
         for (const name of ["nightDetailMap", "nightCenter", "nightOverlap", "nightRegion", "nightRegionOverlap", "nightDetailFade", "nightPilotBlend"]) {
-            sky.uniforms[name] = uniforms[name];
+            (sky.uniforms as Record<string, import("three").IUniform>)[name] = uniforms[name];
         }
     }
-    const status: {nightReady: boolean; cloudReady: boolean; noiseReady: boolean; errors: string[]; [flag: string]: boolean | string[] | number | undefined} = {
+    const status: EnvironmentStatus = {
         nightReady: false,
         nightPageRequests: 0,
         nightPage: undefined,
@@ -153,7 +164,7 @@ function create(THREE: typeof import("../three"), map: any, sky: any, options: R
         noiseReady: false,
         errors: []
     };
-    let historical: any, forecast: any, refineCoverage: any, startNoise: any;
+    let historical: import("three").Texture | undefined, forecast: { setPreset: (id: string | number) => void; readonly active: boolean; dispose(): void; } | undefined, refineCoverage: (() => (() => void) | undefined) | undefined, startNoise: (() => (() => void) | undefined) | undefined;
     const loader = texturesModule.createTextureLoader(THREE);
     const localLights =
         !options.nightMapUrl && map.renderer.capabilities.maxTextures >= 12
@@ -163,8 +174,8 @@ function create(THREE: typeof import("../three"), map: any, sky: any, options: R
         ["nightMap", "night/global.webp", "nightReady"],
         ["cloudMap", options.orbitalCoverage ? "cloud-coverage-orbit.webp" : "cloud-coverage.webp", "cloudReady"],
         ["cloudNoise", "cloud-noise.webp", "noiseReady"]
-    ]) {
-        const customUrl = options[name + "Url"];
+    ] as const) {
+        const customUrl = options[`${name}Url`];
         const load = (url: string, fallback?: string | undefined) =>
             loader.load(
                 url,
@@ -231,7 +242,7 @@ function create(THREE: typeof import("../three"), map: any, sky: any, options: R
         }
         startNoise = () => {
             if (!volume || customUrl) return loadRaster();
-            volume.generate(THREE,lifetime,(texture: any)=>{
+            volume.generate(THREE,lifetime,(texture)=>{
                 uniforms.cloudNoise.value = texture;
                 status.noiseReady = true;
                 map.update();
@@ -302,11 +313,11 @@ function create(THREE: typeof import("../three"), map: any, sky: any, options: R
             enabled = mode === "a";
             cloudSystem.update(enabled && uniforms.cloudsEnabled.value > 0 && status.cloudReady, status.noiseReady);
         },
-        setClouds(value: any) {
+        setClouds(value: boolean) {
             uniforms.cloudsEnabled.value = value ? 1 : 0;
             map.update();
         },
-        setLights(value: any) {
+        setLights(value: boolean) {
             uniforms.lightsEnabled.value = value ? 1 : 0;
             map.update();
         }

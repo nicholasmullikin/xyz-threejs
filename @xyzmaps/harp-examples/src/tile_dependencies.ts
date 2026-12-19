@@ -186,7 +186,7 @@ export namespace TileDependenciesExample {
 
         let usableIntersections = mapViewUsed
             .intersectMapObjects(x, y)
-            .filter(pr => (pr.intersection as any).object.userData.dataSource !== "background");
+            .filter(pr => (pr.intersection as import("three").Intersection).object.userData.dataSource !== "background");
         if (usableIntersections.length > 1) {
             usableIntersections = usableIntersections.filter(item => item !== current);
         }

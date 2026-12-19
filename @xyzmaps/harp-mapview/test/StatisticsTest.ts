@@ -18,7 +18,7 @@ import {
 
 //    Mocha discourages using arrow functions, see https://mochajs.org/#arrow-functions
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 const isNode = typeof window === "undefined";
 
@@ -360,7 +360,7 @@ describe("mapview-statistics", function () {
         assert.equal(stats.currentFrame.entries.size, 0);
 
         if (isNode) {
-            const theGlobal: any = global;
+            const theGlobal = global;
             theGlobal.window = {
                 window: {}
             };
@@ -369,7 +369,7 @@ describe("mapview-statistics", function () {
 
     afterEach(() => {
         if (isNode) {
-            const theGlobal: any = global;
+            const theGlobal = global;
             delete theGlobal.window;
         }
     });
@@ -380,7 +380,7 @@ describe("mapview-statistics", function () {
         assert.instanceOf(PerformanceStatistics.instance, PerformanceStatistics);
     });
 
-    function addFrameValues(frameInfo: any) {
+    function addFrameValues(frameInfo: Record<string, number>) {
         const stats = PerformanceStatistics.instance;
 
         for (const property in frameInfo) {

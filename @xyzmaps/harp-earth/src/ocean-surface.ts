@@ -1,3 +1,7 @@
+type VisibleWater = ReadonlyMap<import("@xyzmaps/harp-mapview").Tile, {
+    water?: number[];
+    state?: { material: import("three").ShaderMaterial; from: {entry: {flatWater?: number[]}}; mix: number }
+}>;
 import * as waterReflectionsModule from "./water-reflections.ts";
 import * as waterLightingModule from "./water-lighting.ts";
 import * as skyViewModule from "./sky-view.ts";
@@ -101,11 +105,11 @@ void main(){
 // Whole numbers of periods around Earth close at the date line. Blend two
 // adjacent octaves with latitude to keep the physical wavelength consistent.
 // Reducing the tile origin modulo 1 on the CPU preserves sub-metre precision.
-function waveTransform(key: any, band: number, out: any) {
+function waveTransform(key: import("@xyzmaps/harp-geoutils").TileKey, band: number, out: import("three").Vector3) {
     const scale = 2 ** (18 + band - key.level);
     return out.set(scale, (key.column * scale) % 1, (-(key.row + 1) * scale) % 1);
 }
-function certifiedRange(visible: any, samples: any, camera: any) {
+function certifiedRange(visible: VisibleWater, samples: import("./imagery-coverage").CoverageSample[], camera: import("three").PerspectiveCamera) {
     let km = MAX_DISTANCE;
     for (const [tile, info] of visible) {
         if (info.water) continue;
@@ -118,8 +122,8 @@ function certifiedRange(visible: any, samples: any, camera: any) {
     return km > MIN_DISTANCE ? km : 0;
 }
 
-function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, lifetime: any, ready: any) {
-    let texture: any,
+function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, lifetime: ReturnType<typeof import("./lifetime").createLifetime>, ready: { (): void; (): void; }) {
+    let texture: import("three").DataTexture | undefined,
         building = false,
         range = 0,
         last = 0;
@@ -147,7 +151,7 @@ function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/har
         lifetime.timeout(advance, 0);
     }
     lifetime.own(() => texture?.dispose());
-    return function update(visible: any, samples: any, enabled: any, now: number, terrainShader: any, stats: any) {
+    return function update(visible: VisibleWater, samples: import("./imagery-coverage").CoverageSample[], enabled: boolean, now: number, terrainShader: string, stats: { oceanTiles: number; fading: number; }) {
         if (!enabled && !stats.oceanTiles) {
             range = 0;
             return;
@@ -182,7 +186,7 @@ function createOcean(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 m.fragmentShader = shader;
                 m.needsUpdate = true;
             }
-            if (!water) continue;
+            if (!water || !info.water) continue;
             stats.oceanTiles++;
             const u = m.uniforms;
             if (!u.oceanSlope) {

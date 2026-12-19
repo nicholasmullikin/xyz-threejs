@@ -108,7 +108,7 @@ const operators = {
             }
             let end: number | undefined;
             if (call.args.length > 2) {
-                end = context.evaluate(call.args[2]) as any;
+                end = context.evaluate(call.args[2]) as number;
                 if (typeof end !== "number") {
                     throw new Error("expected an index");
                 }

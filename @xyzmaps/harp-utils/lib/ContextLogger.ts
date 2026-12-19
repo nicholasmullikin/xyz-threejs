@@ -9,9 +9,9 @@
  * Refinement of `console` interface only for important information i.e `info`, `warn` and `errors`.
  */
 export interface ISimpleChannel {
-    info(message?: any, ...optionalParams: any[]): void;
-    warn(message?: any, ...optionalParams: any[]): void;
-    error(message?: any, ...optionalParams: any[]): void;
+    info(message?: unknown, ...optionalParams: unknown[]): void;
+    warn(message?: unknown, ...optionalParams: unknown[]): void;
+    error(message?: unknown, ...optionalParams: unknown[]): void;
 }
 
 /**
@@ -78,7 +78,7 @@ export class ContextLogger implements IContextLogger {
     error = this.createLogMethod("error");
 
     private createLogMethod(severity: "warn" | "info" | "error") {
-        return (message: string, ...rest: any[]) => {
+        return (message: string, ...rest: unknown[]) => {
             if (!this.m_headerLogged) {
                 this.m_logger.info(this.headerMessage);
                 this.m_headerLogged = true;

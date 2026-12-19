@@ -62,7 +62,7 @@ function sourceAt(lat: number, lon: number) {
     const x = lon * 1000,
         y = lat * 1000;
     if (source.id === "plateau")
-        return areas.some(([w, s, e, n]: any) => x >= w && y >= s && x <= e && y <= n)
+        return areas.some(([w, s, e, n]) => x >= w && y >= s && x <= e && y <= n)
             ? source
             : undefined;
     for (const ring of areas) {

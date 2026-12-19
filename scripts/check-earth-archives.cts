@@ -13,8 +13,8 @@ async function main() {
     const page = await browser.newPage()
     await installProbe(page)
     const errors = browserErrors(page)
-    const ranges: any[] = []
-    page.on("response", (response: any) => {
+    const ranges: [string, number][] = []
+    page.on("response", (response: import("playwright").Response) => {
       const path = new URL(response.url()).pathname
       if (path.endsWith(".pmtiles")) ranges.push([path, response.status()])
     })
@@ -22,7 +22,7 @@ async function main() {
     await page.waitForFunction(() => {
       const earth = window.probe?.map?.earth
       return earth?.buildings.stats.shapedRoofs > 0 && earth.lamps.stats.fixtures > 0
-    }, null, { timeout: 45000 }).catch((error: any) => {
+    }, null, { timeout: 45000 }).catch((error: unknown) => {
       console.error("Archive responses", ranges, errors)
       throw error
     })

@@ -19,7 +19,7 @@ test("stationary cloud reuse expires and invalidates for view, light and data ch
 
 test("night atlas fades refresh stationary clouds without discarding every frame", () => {
   const {lightStep}=load("cloud-lighting")
-  const u: Record<string, any>={lightsEnabled:{value:1}, nightDetailMap:{value:{}}, nightDetailFade:{value:0}, nightOverlap:{value:{z:0}}}
+  const u={lightsEnabled:{value:1}, nightDetailMap:{value:{} as object | null}, nightDetailFade:{value:0}, nightOverlap:{value:{z:0}}}
   const steps=new Set()
   for(let i=0;i<=350;i++){
     u.nightDetailFade.value=i/350

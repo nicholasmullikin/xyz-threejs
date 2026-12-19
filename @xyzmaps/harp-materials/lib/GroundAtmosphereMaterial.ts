@@ -354,7 +354,7 @@ export class GroundAtmosphereMaterial extends RawShaderMaterial {
     constructor(params?: GroundAtmosphereMaterialParameters) {
         let shaderParams: RawShaderMaterialParameters | undefined;
         if (params) {
-            const defines: { [key: string]: any } = {};
+            const defines: { [key: string]: unknown } = {};
             defines.CAMERA_IN_SPACE = "";
 
             shaderParams = {

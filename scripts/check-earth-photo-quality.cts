@@ -1,5 +1,8 @@
 // Opt-in reference comparison. Fetch nine native satellite pages per pose,
 // render them on the same frozen DEM, and measure only their visible pixels.
+
+import { WithImplicitCoercion } from "buffer"
+
 // Usage: EARTH_PREVIEW_URL=... node scripts/check-earth-photo-quality.cts [output-directory]
 const assert = require("node:assert/strict")
 const fs = require("node:fs/promises")
@@ -108,7 +111,7 @@ const suites = {
 }
 
 // This function runs in the page, after the ordinary streaming workload has settled.
-async function captureReference([level, col, row]: any) {
+async function captureReference([level, col, row]: number[]) {
   const { map, THREE } = window.probe
   map.lockVisibleTileSet = true
   map.prepareRenderTiles = () => {}
@@ -138,14 +141,14 @@ async function captureReference([level, col, row]: any) {
   texture.anisotropy = Math.min(8, map.renderer.capabilities.getMaxAnisotropy())
   texture.minFilter = THREE.LinearMipmapLinearFilter
   const terrain = map.visibleTileSet.dataSourceTileList.find(
-    (e: any) => e.dataSource.name === "terrain",
+    (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
   )
-  const materials: any[] = []
-  for (const tile of terrain.renderedTiles.values()) {
+  const materials: import("three").ShaderMaterial[] = []
+  for (const tile of terrain!.renderedTiles.values()) {
     const k = tile.tileKey,
       scale = 2 ** (level - k.level)
     for (const mesh of tile.objects) {
-      const mat = mesh.material
+      const mat = (mesh as ProbeMesh).material
       if (!mat?.userData?.earthTerrain) continue
       materials.push(mat)
       mat.uniforms.photoReference = { value: texture }
@@ -200,7 +203,7 @@ async function captureReference([level, col, row]: any) {
 
 // Non-overlapping 8x8 luminance blocks. Only blocks completely inside the
 // reference footprint contribute, excluding silhouettes, page aprons and UI.
-async function compare(actual: any, reference: any, mask: any) {
+async function compare(actual: Buffer, reference: Buffer, mask: Uint8Array) {
   const [a, b, m] = await Promise.all(
     [actual, reference, mask].map(buffer =>
       sharp(buffer).removeAlpha().raw().toBuffer({ resolveWithObject: true }),
@@ -318,7 +321,7 @@ async function main() {
           const m = window.probe.map,
             s = m.earth.stats,
             t = m.visibleTileSet.dataSourceTileList.find(
-              (e: any) => e.dataSource.name === "terrain",
+              (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
             )
           return (
             t?.allVisibleTileLoaded &&
@@ -337,7 +340,7 @@ async function main() {
         ...window.probe.map.earth.stats,
       }))
       const images = await page.evaluate(captureReference, pose.reference)
-      const frames = images.map((data: any) => Buffer.from(data, "base64"))
+      const frames = images.map((data: WithImplicitCoercion<string>) => Buffer.from(data, "base64"))
       if (out) {
         const labels = ["candidate", "reference", "mask", "supersampled"]
         for (const [i, kind] of labels.entries())

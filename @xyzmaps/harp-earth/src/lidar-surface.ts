@@ -1,9 +1,13 @@
+import type { PageAddress } from "./math";
+type TerrainState = ReturnType<typeof import("./imagery").createImagery>["getTerrainState"];
+type LidarMesh = NonNullable<ReturnType<ReturnType<typeof import("./lidar-grid").createRaster>["mesh"]>>;
+import type { TerrainHeight } from "./render-types";
 import * as workerUrlModule from "./worker-url.ts";
 import * as terrainPickingModule from "./terrain-picking.ts";
 import { lidarEnterDistance, lidarExitDistance } from "./survey-budget.ts";
 import { coordinates, tileFrame, heightInGrid } from "./lidar-grid.ts";
 import { transform } from "./math.ts";
-function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, terrainState: any, getHeight: any, tile: any, data: any, previousPatch: any) {
+function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, terrainState: TerrainState, getHeight: TerrainHeight, tile: PageAddress, data: LidarMesh, previousPatch?: { height: (arg0: number, arg1: number) => number; }) {
     const { lat, lon, metres } = tileFrame(tile.x, tile.y, tile.z);
     const up = new THREE.Vector3(
         Math.cos(lat) * Math.cos(lon),
@@ -109,7 +113,7 @@ function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmap
     };
     const transition = { delta: offset.array, min: minDelta, max: maxDelta, scale: 1, factor: 1 };
     geometry.userData.terrainTransition = transition;
-    let start, previous: any, version: any, level: any, priorFactor = 0, retreatRevision: any;
+    let start, previous: import("three").ShaderMaterial | undefined, version: number | undefined, level: number | undefined, priorFactor = 0, retreatRevision: string | number | undefined;
     function refreshRetreatBase() {
         const revision = getHeight.revisionForTile?.(tile.x, tile.y, tile.z);
         if (retreatRevision === revision) return false;
@@ -233,26 +237,26 @@ function createLidarPatch(THREE: typeof import("../three"), map: import("@xyzmap
 function createLidarSurface(
     THREE: typeof import("../three"),
     map: import("@xyzmaps/harp-mapview").MapView,
-    source: any,
-    small: any,
-    stats: any,
-    terrainState: any,
-    getHeight: any,
-    networkBudget: any
+    source: {id: string; title: string; credit: string},
+    small: boolean,
+    stats: import("./survey").SurveyStats,
+    terrainState: TerrainState,
+    getHeight: TerrainHeight,
+    networkBudget: { available(): number; reserve(size: number): boolean; release(size: number): void; pay(size: number): void; delay(size: number): number; }
 ) {
     let revision = 0,
         pickRevision = 0,
         worker: Worker | undefined,
         serial = 0,
-        active: any,
-        settle: any,
+        active: {id: number; tile: PageAddress} | undefined,
+        settle: string | number | NodeJS.Timeout | undefined,
         previous = "",
         disposed = false;
     const ready = new Map(),
         misses = new Map(),
         owner = {};
-    let desired: any[] = [];
-    const idOf = (t: any) => t.x + "/" + t.y;
+    let desired: (PageAddress & {rank: number})[] = [];
+    const idOf = (t: PageAddress) => t.x + "/" + t.y;
     const picker = terrainPickingModule.createTerrainPicker(THREE);
     function updateStats() {
         stats.visible = ready.size;
@@ -265,7 +269,7 @@ function createLidarSurface(
         }
         stats.pending = active ? 1 : 0;
     }
-    function needsMeasurements(t: any) {
+    function needsMeasurements(t: PageAddress) {
             // Compare samples across the same ground footprint. A ready regional
             // mesh can already resolve the local worker grid without downloading points.
             const state = terrainState(t);
@@ -375,12 +379,12 @@ function createLidarSurface(
                 iy = Math.floor(y);
             return ready.get(ix + "/" + iy)?.height(x - ix, y - iy);
         },
-        pickFinished(ray: any, mx: number, my: number, onHit: any) {
+        pickFinished(ray: import("three").Ray, mx: number, my: number, onHit?: (record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile}) => void) {
             const n = 2 ** 17;
             const patch = ready.get(Math.floor(mx * n) + "/" + Math.floor(my * n));
             if (patch) return picker(ray, [patch.record], onHit, true);
         },
-        pick(ray: any, onHit: any) {
+        pick(ray: import("three").Ray, onHit?: (record: {mesh: import("three").Mesh; tile: import("@xyzmaps/harp-mapview").Tile}) => void) {
             return picker(
                 ray,
                 Array.from(ready.values())
@@ -389,7 +393,7 @@ function createLidarSurface(
                 onHit
             );
         },
-        roofSamples(tileKey: any) {
+        roofSamples(tileKey: import("@xyzmaps/harp-geoutils").TileKey) {
             const n = 2 ** (17 - tileKey.level),
                 left = tileKey.column * n,
                 top = tileKey.row * n;

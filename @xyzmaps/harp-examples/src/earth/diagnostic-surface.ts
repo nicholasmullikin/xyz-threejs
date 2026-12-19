@@ -2,31 +2,36 @@
 // geographic patch so a moving camera cannot masquerade as a changing surface.
 import { getTerrainMorph, terrainTopology, samplePosition } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
 import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
+import type { Tile } from "@xyzmaps/harp-mapview";
+import type { TileKey } from "@xyzmaps/harp-geoutils";
+import type { Mesh, BufferGeometry } from "three";
+export type Coordinates = { z: number; x: number; y: number };
+export type CoordinateLike = Coordinates | TileKey | { tileKey: TileKey };
 const side = 17;
-function coordinates(item: any) {
-    const k = item.tileKey || item;
-    return { z: k.level ?? k.z, x: k.column ?? k.x, y: k.row ?? k.y };
+function coordinates(item: CoordinateLike) {
+    const k = "tileKey" in item ? item.tileKey : item;
+    return "level" in k ? { z: k.level, x: k.column, y: k.row } : { z: k.z, x: k.x, y: k.y };
 }
-function contains(item: any, x: number, y: number) {
+function contains(item: CoordinateLike, x: number, y: number) {
     const k = coordinates(item),
         n = 2 ** k.z;
     return Math.floor(x * n) === k.x && Math.floor(y * n) === k.y;
 }
-function sourceLevel(tile: any) {
+function sourceLevel(tile: Tile) {
     return (
-        tile.objects[0]?.geometry.userData.attributeMetadata?.position?.terrainSourceLevel ??
+        (tile.objects[0] as Mesh<BufferGeometry> | undefined)?.geometry.userData.attributeMetadata?.position?.terrainSourceLevel ??
         tile.objects[0]?.userData.terrainCropLevel ??
         tile.tileKey.level
     );
 }
-function indexTiles(tiles: any, bySource = false) {
-    const sorted = [...tiles].filter(t => !t.disposed && t.objects[0]?.geometry?.attributes.uv);
+function indexTiles(tiles: Tile[], bySource = false) {
+    const sorted = [...tiles].filter(t => !t.disposed && (t.objects[0] as Mesh<BufferGeometry> | undefined)?.geometry?.attributes.uv);
     sorted.sort(
         (a, b) => (bySource && sourceLevel(b) - sourceLevel(a)) || b.tileKey.level - a.tileKey.level
     );
     return sorted;
 }
-function samplePatch(THREE: any, key: any, sorted: any, native = false) {
+function samplePatch(THREE: typeof import("@xyzmaps/harp-earth/three"), key: { z: number; x: number; y: number; }, sorted: Tile[], native = false) {
     const records = new Map(),
         out = new Float64Array(side * side * 3);
     out.fill(NaN);
@@ -36,13 +41,13 @@ function samplePatch(THREE: any, key: any, sorted: any, native = false) {
         for (let i = 0; i < side; i++) {
             const x = (key.x + Math.min(1 - 1e-8, i / (side - 1))) / n;
             const y = (key.y + Math.min(1 - 1e-8, j / (side - 1))) / n;
-            const tile = sorted.find((t: any) => contains(t, x, y));
+            const tile = sorted.find((t) => contains(t, x, y));
             if (!tile) continue;
             let record = records.get(tile);
             if (!record) {
-                const g = tile.objects[0].geometry;
+                const g = (tile.objects[0] as Mesh<BufferGeometry>).geometry;
                 record = {
-                    positions: g.attributes.position.array,
+                    positions: (g.attributes.position as import("three").BufferAttribute).array,
                     width: gridWidth(g),
                     topology: terrainTopology(g),
                     diagonal: g.userData.attributeMetadata?.position?.terrainDiagonal,
@@ -58,7 +63,7 @@ function samplePatch(THREE: any, key: any, sorted: any, native = false) {
         }
     return out;
 }
-function projectPatch(THREE: any, map: import("@xyzmaps/harp-mapview").MapView, grid: any) {
+function projectPatch(THREE: typeof import("@xyzmaps/harp-earth/three"), map: import("@xyzmaps/harp-mapview").MapView, grid: Float64Array<ArrayBuffer>) {
     const p = new THREE.Vector3(),
         w = map.canvas.width,
         h = map.canvas.height;
@@ -73,9 +78,9 @@ function projectPatch(THREE: any, map: import("@xyzmaps/harp-mapview").MapView, 
     }
     return screen;
 }
-function outline(screen: any, w: number, h: number) {
+function outline(screen: (number[] | null)[], w: number, h: number) {
     const envelope = new Float64Array(256).fill(Infinity);
-    function edge(a: number[], b: number[]) {
+    function edge(a: number[] | null, b: number[] | null) {
         if (!a || !b) return;
         if (b[0] < a[0]) [a, b] = [b, a];
         const scale = w / envelope.length;
@@ -97,7 +102,7 @@ function outline(screen: any, w: number, h: number) {
         }
     return envelope;
 }
-function difference(a: any, b: any) {
+function difference(a: Float64Array<ArrayBuffer>, b: Float64Array<ArrayBuffer>) {
     let max = null;
     for (let i = 0; i < a.length; i++)
         if (Number.isFinite(a[i]) && Number.isFinite(b[i]))

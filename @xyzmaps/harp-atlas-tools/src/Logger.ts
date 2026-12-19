@@ -15,7 +15,7 @@ export enum LogLevel {
 }
 
 export interface Logger {
-    log(level: LogLevel, msg?: any, ...optionalParams: any[]): void;
+    log(level: LogLevel, msg?: unknown, ...optionalParams: unknown[]): void;
 }
 
 export function getLogger(verbose: boolean): Logger {
@@ -27,7 +27,7 @@ export function getLogger(verbose: boolean): Logger {
 }
 
 class LoggerVerbose implements Logger {
-    log(level: LogLevel, msg?: any, ...optionalParams: any[]): void {
+    log(level: LogLevel, msg?: unknown, ...optionalParams: unknown[]): void {
         const paramsToShow = optionalParams.length ? optionalParams : "";
         switch (level) {
             case LogLevel.DEBUG:
@@ -47,7 +47,7 @@ class LoggerVerbose implements Logger {
 }
 
 class LoggerCritical implements Logger {
-    log(level: LogLevel, msg?: any, ...optionalParams: any[]) {
+    log(level: LogLevel, msg?: unknown, ...optionalParams: unknown[]) {
         const paramsToShow = optionalParams.length ? optionalParams : "";
         if (level === LogLevel.INFO) {
             console.info(msg, paramsToShow);

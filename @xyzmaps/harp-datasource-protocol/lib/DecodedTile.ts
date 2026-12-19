@@ -348,7 +348,7 @@ export function getFeatureId(attributeMap: AttributeMap | undefined): string | n
     if (typeof attributeMap === "string" || typeof attributeMap === "number") {
         return attributeMap;
     } else if (attributeMap.hasOwnProperty("$id")) {
-        const id = (attributeMap as any).$id;
+        const id = (attributeMap as { $id?: unknown }).$id;
 
         if (typeof id === "string" || typeof id === "number") {
             return id;

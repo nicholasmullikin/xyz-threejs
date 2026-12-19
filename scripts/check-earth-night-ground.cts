@@ -8,10 +8,11 @@ const { mapboxToken, installProbe, settleImagery, previewURL, reportFailure } = 
 async function checkHighlights(page: import("playwright").Page, browser: string) {
   const samples = await page.evaluate(() => {
     const { map, THREE } = window.probe
-    const terrain = map.visibleTileSet.dataSourceTileList.find((e: any) => e.dataSource.name === "terrain")
-    const shader = Array.from(terrain.renderedTiles.values())
-      .flatMap((tile: any) => tile.objects).find(mesh => mesh.material?.userData.earthTerrain).material.fragmentShader
+    const terrain = map.visibleTileSet.dataSourceTileList.find((e: { dataSource: { name: string } }) => e.dataSource.name === "terrain")
+    const shader = Array.from(terrain!.renderedTiles.values())
+      .flatMap((tile) => tile.objects as ProbeMesh[]).find(mesh => mesh.material?.userData.earthTerrain)!.material.fragmentShader
     const functions = shader.match(/vec3 (?:photographicRadiance|photographicReflectance|displayColor)\([^]*?\n}/g)
+    if (!functions) throw Error("Night shader functions missing")
     const material = new THREE.ShaderMaterial({
       vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: functions.join("\n") + `
@@ -71,8 +72,8 @@ async function main() {
           return fs.existsSync(file) ? route.fulfill({ path: file, contentType: "application/javascript" }) : route.continue()
         })
       }
-      const page = await context.newPage(), errors: any[] = []
-      page.on("pageerror", (error: any) => errors.push(error.message))
+      const page = await context.newPage(), errors: string[] = []
+      page.on("pageerror", (error: Error) => errors.push(error.message))
       await installProbe(page)
       await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?view=40.751,-73.986,45,920,71,22&mapbox_token=${token}`)
       await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })

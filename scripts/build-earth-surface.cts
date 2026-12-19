@@ -34,7 +34,7 @@ function repairArctic(rgb: number[], width: number) {
 async function build(file: string) {
   const dir = path.join(example, "resources/background")
   const source = await fs.readFile(file)
-  const hash = (bytes: any) => createHash("sha256").update(bytes).digest("hex")
+  const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex")
   assert.equal(hash(source), "3e062d96fb926346feb0e34b1f16b2f291e1acff4e022d121e640c589f4cbd1a")
   const relief = path.join(dir, "surface-relief.webp")
   const alpha = await sharp(relief).extractChannel(3).raw().toBuffer()

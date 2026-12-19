@@ -40,7 +40,10 @@ describe("TextCanvas", function () {
         canvas.height = 100;
 
         // Enable backward compatibility with three.js <= 0.117
-        renderer = new ((THREE as any).WebGL1Renderer ?? THREE.WebGLRenderer)({ canvas });
+        renderer = new (
+            (THREE as typeof THREE & { WebGL1Renderer?: typeof THREE.WebGLRenderer })
+                .WebGL1Renderer ?? THREE.WebGLRenderer
+        )({ canvas });
         renderer.autoClear = false;
         renderer.setClearColor(0xffffff);
         renderer.setSize(canvas.width, canvas.height);

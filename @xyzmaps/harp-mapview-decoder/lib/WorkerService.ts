@@ -19,7 +19,7 @@ export interface WorkerServiceResponse {
     /**
      * Response object.
      */
-    response: any;
+    response: object | undefined;
 
     /**
      * Transfer list containing a list of `ArrayBuffer` which transfer ownership from web worker
@@ -94,8 +94,8 @@ export abstract class WorkerService {
      *
      * @param message - `MessageEvent.data` as received by `WorkerService`.
      */
-    protected handleMessage(message: any): void {
-        logger.error(`[${this.serviceId}]: Invalid message ${message.type}`);
+    protected handleMessage(message: unknown): void {
+        logger.error(`[${this.serviceId}]: Invalid message ${(message as { type?: unknown }).type}`);
     }
 
     /**
@@ -103,8 +103,8 @@ export abstract class WorkerService {
      *
      * @param request - `RequestMessage.request` as received by `WorkerService`.
      */
-    protected handleRequest(request: any): Promise<WorkerServiceResponse> {
-        throw new Error(`ServiceAdapter[${this.serviceId}]: Invalid request '${request.type}'`);
+    protected handleRequest(request: unknown): Promise<WorkerServiceResponse> {
+        throw new Error(`ServiceAdapter[${this.serviceId}]: Invalid request '${(request as { type?: unknown }).type}'`);
     }
 
     /**
@@ -154,25 +154,25 @@ export abstract class WorkerService {
                 this.tryHandleMessage(message.data);
             }
         } catch (err) {
-            logger.error(`[${this.serviceId}]: Unhandled exception when handling ${message.type}`);
+            logger.error(`[${this.serviceId}]: Unhandled exception when handling ${(message as { type?: unknown }).type}`);
         }
     };
 
     /**
      * Safety belt over `handleMessage` for correct exception handling & logging.
      */
-    private tryHandleMessage(message: any): void {
+    private tryHandleMessage(message: unknown): void {
         try {
             this.handleMessage(message);
         } catch (error) {
-            logger.error(`[${this.serviceId}]: Failed, handling message ${message.type}`);
+            logger.error(`[${this.serviceId}]: Failed, handling message ${(message as { type?: unknown }).type}`);
         }
     }
 
     /**
      * Safety belt over `handleRequest` for correct exception handling in promise chain.
      */
-    private tryHandleRequest(request: any): Promise<WorkerServiceResponse> {
+    private tryHandleRequest(request: unknown): Promise<WorkerServiceResponse> {
         try {
             return this.handleRequest(request);
         } catch (error) {

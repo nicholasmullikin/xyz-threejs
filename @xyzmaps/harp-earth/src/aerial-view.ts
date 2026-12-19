@@ -33,7 +33,7 @@ vec3 cachedAerial(vec3 dir,float distance,out vec3 transmission){
  transmission=1.-loss*loss;
  scattered*=scattered;return scattered/max(vec3(.0001),1.-scattered);
 }`;
-function create(THREE: typeof import("../three"),map: import("@xyzmaps/harp-mapview").MapView,uniforms: any,glsl: string){
+function create(THREE: typeof import("../three"),map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView,uniforms: Record<string, import("three").IUniform>,glsl: string){
  const renderer=map.renderer;
  const target=new THREE.WebGLRenderTarget(width,height,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
  Object.assign(uniforms,{aerialViewAtlas:{value:target.texture},aerialViewEnabled:{value:0},aerialHeight:{value:0}});

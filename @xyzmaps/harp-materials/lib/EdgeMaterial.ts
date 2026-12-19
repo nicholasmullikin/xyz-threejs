@@ -158,7 +158,7 @@ export class EdgeMaterial
     constructor(params?: EdgeMaterialParameters) {
         let shaderParams: RawShaderMaterialParameters | undefined;
         if (params) {
-            const defines: { [key: string]: any } = {};
+            const defines: { [key: string]: unknown } = {};
             const hasExtrusion =
                 params.extrusionRatio !== undefined &&
                 params.extrusionRatio >= ExtrusionFeatureDefs.DEFAULT_RATIO_MIN &&
@@ -204,7 +204,7 @@ export class EdgeMaterial
                 // Color may be set directly on object (omitting class setter), because we already
                 // know that is does no require any special handling nor material update
                 // (see: set color()).
-                this.color.set(params.color as any);
+                this.color.set(params.color as THREE.ColorRepresentation);
             }
             if (params.colorMix !== undefined) {
                 this.colorMix = params.colorMix;

@@ -16,37 +16,37 @@ export class MultiChannel implements IChannel {
         this.channels = channels;
     }
 
-    error(message?: any, ...optionalParams: any[]) {
+    error(message?: unknown, ...optionalParams: unknown[]) {
         for (const channel of this.channels) {
             channel.error(message, ...optionalParams);
         }
     }
 
-    debug(message?: any, ...optionalParams: any[]) {
+    debug(message?: unknown, ...optionalParams: unknown[]) {
         for (const channel of this.channels) {
             channel.debug(message, ...optionalParams);
         }
     }
 
-    info(message?: any, ...optionalParams: any[]) {
+    info(message?: unknown, ...optionalParams: unknown[]) {
         for (const channel of this.channels) {
             channel.info(message, ...optionalParams);
         }
     }
 
-    log(message?: any, ...optionalParams: any[]) {
+    log(message?: unknown, ...optionalParams: unknown[]) {
         for (const channel of this.channels) {
             channel.log(message, ...optionalParams);
         }
     }
 
-    trace(message?: any, ...optionalParams: any[]) {
+    trace(message?: unknown, ...optionalParams: unknown[]) {
         for (const channel of this.channels) {
             channel.trace(message, ...optionalParams);
         }
     }
 
-    warn(message?: any, ...optionalParams: any[]) {
+    warn(message?: unknown, ...optionalParams: unknown[]) {
         for (const channel of this.channels) {
             channel.warn(message, ...optionalParams);
         }

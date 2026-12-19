@@ -122,7 +122,7 @@ export interface PickResult {
      * stored in {@link MapView}, and should
      * not be modified.
      */
-    userData?: any;
+    userData?: unknown;
 
     /**
      * The tile key containing the picked object.

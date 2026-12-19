@@ -1,3 +1,4 @@
+import type { BufferGeometry, BufferAttribute } from "three";
 function perimeterIndices(width: number, height = width) {
     const edge = [];
     for (let x = 0; x < width - 1; x++) edge.push(x);
@@ -6,7 +7,7 @@ function perimeterIndices(width: number, height = width) {
     for (let y = height - 1; y > 0; y--) edge.push(y * width);
     return edge;
 }
-function skirtIndexBuffer(main: any, surfaceVertices: number, edgeLength: number) {
+function skirtIndexBuffer(main: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> | Uint16Array<ArrayBufferLike> | Uint32Array<ArrayBufferLike>, surfaceVertices: number, edgeLength: number) {
     const IndexArray = surfaceVertices + 2 * edgeLength > 65536 ? Uint32Array : Uint16Array;
     const indices = new IndexArray(main.length + 12 * edgeLength);
     indices.set(main);
@@ -19,7 +20,7 @@ function skirtIndexBuffer(main: any, surfaceVertices: number, edgeLength: number
     }
     return indices;
 }
-function gridWidth(geometry: any) {
+function gridWidth(geometry: BufferGeometry): number {
     return (
         geometry.userData?.attributeMetadata?.position?.terrainGridWidth ??
         Math.sqrt(geometry.attributes.position.count)
@@ -27,10 +28,10 @@ function gridWidth(geometry: any) {
 }
 // Older decoded grids have just the surface. Grow their arrays before the
 // first draw so the seam pass can update the same packed layout.
-function prepareTerrainGrid(THREE: any, geometry: any, width: number, edge: any) {
+function prepareTerrainGrid(THREE: Pick<typeof import("three"), "BufferAttribute">, geometry: BufferGeometry, width: number, edge: number[]) {
     if (geometry.userData?.attributeMetadata?.position?.terrainGridWidth) return;
     const count = width * width;
-    for (const [name, source] of Object.entries<import("three").BufferAttribute>(geometry.attributes)) {
+    for (const [name, source] of Object.entries(geometry.attributes) as [string, BufferAttribute][]) {
         const stride = source.itemSize;
         const array = new (source.array.constructor as new (length: number) => Float32Array | Uint16Array | Uint32Array | Int8Array)((count + 2 * edge.length) * stride);
         array.set(source.array);
@@ -45,7 +46,7 @@ function prepareTerrainGrid(THREE: any, geometry: any, width: number, edge: any)
             new THREE.BufferAttribute(array, stride, source.normalized).setUsage(source.usage)
         );
     }
-    const index = skirtIndexBuffer(geometry.index.array, count, edge.length);
+    const index = skirtIndexBuffer(geometry.index!.array as Uint16Array | Uint32Array, count, edge.length);
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     if (geometry.groups.length === 1 && geometry.groups[0].start === 0)
         geometry.groups[0].count = index.length;

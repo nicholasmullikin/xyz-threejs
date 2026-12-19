@@ -104,7 +104,7 @@ export class AnimatedExtrusionHandler {
         }
 
         if (technique.hasOwnProperty("minZoomLevel")) {
-            this.m_minZoomLevel = (technique as any).minZoomLevel;
+            this.m_minZoomLevel = technique.minZoomLevel as number;
         }
 
         if (this.forceEnabled) {

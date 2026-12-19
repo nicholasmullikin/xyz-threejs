@@ -1,3 +1,5 @@
+type XY = { x: number; y: number };
+interface RoofTag {shape: number; across: boolean; bearing?: number; measured: boolean; rise: number}
 // Geometry in the MVT tangent plane. The min of a small set of linear ramps
 // gives a continuous roof surface. Clip the footprint's existing triangulation
 // to each ramp and pitch change, preserving courtyards and concave boundaries.
@@ -40,9 +42,9 @@ const onion = [
     [0.74, 0.75],
     [1, 1]
 ];
-const value = (plane: any, p: any) => plane[0] * p.x + plane[1] * p.y + plane[2];
-const between = (a: any, b: any, t: number) => ({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
-function clip(points: any, plane: any) {
+const value = (plane: number[], p: { x: number; y: number; }) => plane[0] * p.x + plane[1] * p.y + plane[2];
+const between = (a: { x: number; y: number; }, b: { x: number; y: number; }, t: number) => ({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+function clip(points: XY[], plane: number[]) {
     const output = [];
     let before = points[points.length - 1],
         start = value(plane, before);
@@ -55,11 +57,11 @@ function clip(points: any, plane: any) {
     }
     return output;
 }
-function orientedBounds(points: any, across: boolean, bearing: number) {
+function orientedBounds(points: XY[], across: boolean, bearing?: number) {
     if (Number.isFinite(bearing)) {
         // MVT +Y points south. A documented roof:direction is downhill, so
         // the increasing skillion plane points in the opposite direction.
-        const angle = (bearing * Math.PI) / 180,
+        const angle = (bearing! * Math.PI) / 180,
             x = Math.cos(angle),
             y = Math.sin(angle);
         const axis = (dx: number, dy: number) => {
@@ -87,7 +89,7 @@ function orientedBounds(points: any, across: boolean, bearing: number) {
     // Minimum-area oriented box. A footprint with many digitized points needs
     // only its convex hull to find candidate axes and support distances.
     const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
-    function chain(points: any) {
+    function chain(points: XY[]) {
         const out = [];
         for (const p of points) {
             while (out.length > 1) {
@@ -136,7 +138,7 @@ function orientedBounds(points: any, across: boolean, bearing: number) {
 function ramp(axis: number[], offset: number, slope: number) {
     return [axis[0] * slope, axis[1] * slope, offset + axis[2] * slope];
 }
-function surface(kind: string, box: any) {
+function surface(kind: string, box: { u: number[]; v: number[]; du: number; dv: number; area: number; }) {
     const { u, v } = box;
     const aspect = box.du / box.dv;
     const planes =
@@ -169,7 +171,7 @@ function surface(kind: string, box: any) {
                 : linear;
     return { planes, profile };
 }
-function pitch(profile: any, r: number) {
+function pitch(profile: number[][], r: number) {
     if (r <= 0) return 0;
     for (let i = 1; i < profile.length; i++) {
         const [end, high] = profile[i],
@@ -178,7 +180,7 @@ function pitch(profile: any, r: number) {
     }
     return 1;
 }
-function buildRoof(tag: any, rings: any, points: any, indices: any, height: number, bottom: number, metresPerUnit: number) {
+function buildRoof(tag: RoofTag, rings: XY[][], points: XY[], indices: number[], height: number, bottom: number, metresPerUnit: number) {
     const kind = names[tag.shape],
         outer = rings[0];
     if (!kind || outer.length > 512 || !indices.length) return;
@@ -192,7 +194,7 @@ function buildRoof(tag: any, rings: any, points: any, indices: any, height: numb
         eaves = height - rise;
     }
     const { planes, profile } = surface(kind, box);
-    const roofHeight = (p: any) =>
+    const roofHeight = (p: { x: number; y: number; }) =>
         eaves + rise * pitch(profile, Math.min(...planes.map(t => value(t, p))));
     const faces = [];
     const cuts = planes.map((plane, i) =>
@@ -240,8 +242,8 @@ function buildRoof(tag: any, rings: any, points: any, indices: any, height: numb
         }
     }
     // Split the vertical gable ends at the same ridge and profile breaks.
-    const walls = rings.map((ring: any) =>
-        ring.flatMap((p: any, i: number) => {
+    const walls = rings.map((ring) =>
+        ring.flatMap((p, i: number) => {
             const q = ring[(i + 1) % ring.length],
                 at = [0];
             const start = planes.map(t => value(t, p)),

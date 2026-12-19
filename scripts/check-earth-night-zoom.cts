@@ -60,7 +60,7 @@ async function main() {
       const t = i / steps,
         distance = 700 * Math.pow(4500000 / 700, t)
       const row = await page.evaluate(
-        async ({ target, distance, tilt, heading }: any) => {
+        async ({ target, distance, tilt, heading }: {target: {latitude: number; longitude: number; altitude: number}; distance: number; tilt: number; heading: number}) => {
           const map = window.probe.map
           map.lookAt({ target, distance, tilt, heading })
           await new Promise(resolve =>

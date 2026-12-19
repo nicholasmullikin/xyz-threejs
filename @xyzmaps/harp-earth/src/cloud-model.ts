@@ -23,7 +23,7 @@ const quality: Record<string, {steps: number; pixels: number; scale: number}> = 
     high: { steps: 64, pixels: 560000, scale: 0.65 }
 };
 const defaultQuality = "high";
-function renderBudget(width: number, height: number, name = defaultQuality, depthTexture = true, limit: any, sceneScale = 1) {
+function renderBudget(width: number, height: number, name = defaultQuality, depthTexture = true, limit?: {pixels: number; steps: number}, sceneScale = 1) {
     const q = quality[name] || quality[defaultQuality];
     const steps = Math.min(q.steps, limit?.steps || q.steps);
     if (!depthTexture) return {

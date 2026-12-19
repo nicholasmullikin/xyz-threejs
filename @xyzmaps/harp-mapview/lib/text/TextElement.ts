@@ -270,7 +270,7 @@ export class TextElement {
     /**
      * Optional user data. Will be retrieved during picking.
      */
-    userData?: any;
+    userData?: unknown;
 
     /**
      * If specified, determines the render order between `TextElement`s. The number different

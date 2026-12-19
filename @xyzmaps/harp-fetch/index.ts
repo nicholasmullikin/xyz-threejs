@@ -11,7 +11,7 @@ import * as fs from "fs";
 import { URL } from "url";
 const node_fetch = require("node-fetch");
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 class AbortSignal {
     aborted = false;
@@ -53,7 +53,7 @@ export type FetchFunction = typeof fetch;
  *
  * Example:
  * ```
- *     const fetchStub = sandbox.stub(global as any, "fetch");
+ *     const fetchStub = sandbox.stub(globalThis, "fetch");
  *     fetchStub.callsFake(fetchWithFileSupport);
  *     await someApi.loadSomethingWithFetch("./test/resources/x.json");
  *     assert.equal(fetchStub, 1);
@@ -81,7 +81,7 @@ function fetchWithFileSupport(input: RequestInfo, init?: RequestInit): Promise<R
                     url: actualUrl.toString(),
                     size: buffer.byteLength,
                     timeout: 0,
-                    body: null as any,
+                    body: null as unknown,
                     bodyUsed: false,
                     buffer() {
                         return Promise.resolve(buffer);
@@ -99,7 +99,7 @@ function fetchWithFileSupport(input: RequestInfo, init?: RequestInit): Promise<R
                         return Object.assign({}, this);
                     }
                 };
-                resolve((response as any) as Response);
+                resolve(response as unknown as Response);
             });
         });
     } else {

@@ -1104,7 +1104,7 @@ export class PerformanceStatistics {
      */
     addMemoryInfo() {
         if (window !== undefined && window.performance !== undefined) {
-            const memory = (window.performance as any).memory as ChromeMemoryInfo;
+            const memory = (window.performance as Performance & { memory?: ChromeMemoryInfo }).memory;
             if (memory !== undefined) {
                 this.currentFrame.setValue("memory.totalJSHeapSize", memory.totalJSHeapSize);
                 this.currentFrame.setValue("memory.usedJSHeapSize", memory.usedJSHeapSize);
@@ -1158,14 +1158,15 @@ export class PerformanceStatistics {
      * Convert to a plain object that can be serialized. Required to copy the test results over to
      * nightwatch.
      */
-    getAsPlainObject(onlyLastFrame: boolean = false): any {
-        const appResults: any = {};
-        const configs: any = {};
-        const frames: any = {};
-        const plainObject: any = {
+    getAsPlainObject(onlyLastFrame: boolean = false) {
+        const appResults: Record<string, number> = {};
+        const configs: Record<string, string> = {};
+        const frames: Record<string, number | number[] | undefined> = {};
+        const plainObject = {
             configs,
             appResults,
-            frames
+            frames,
+            messages: this.m_frameEvents.messages.asArray()
         };
 
         const appResultValues = this.appResults;
@@ -1187,7 +1188,6 @@ export class PerformanceStatistics {
                 frames[name] = buffer.asArray();
             }
         }
-        plainObject.messages = this.m_frameEvents.messages.asArray();
         return plainObject;
     }
 
@@ -1195,7 +1195,7 @@ export class PerformanceStatistics {
      * Convert the last frame values to a plain object that can be serialized. Required to copy the
      * test results over to nightwatch.
      */
-    getLastFrameStatistics(): any {
+    getLastFrameStatistics() {
         return this.getAsPlainObject(true);
     }
 

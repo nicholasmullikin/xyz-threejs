@@ -1,3 +1,4 @@
+import type { Sky, Environment } from "./render-types";
 import { R } from "./math.ts";
 import { createSurfacePreview } from "./surface-preview.ts";
 const URLS: Record<number, string> = {
@@ -36,7 +37,7 @@ function projectedTier(map: import("@xyzmaps/harp-mapview").MapView | import("@x
     return 1024;
 }
 
-function createGlobalSurface(THREE: typeof import("../three"), loader: any, map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, token: string, options: any, changed: any) {
+function createGlobalSurface(THREE: typeof import("../three"), loader: ReturnType<typeof import("./textures").createTextureLoader>, map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, token: string, options: { stageSurface?: boolean; baseUrl?: string; orbital?: boolean }, changed: () => void) {
     const custom = options.baseUrl && options.baseUrl !== URLS[4096];
     // GPU staging keeps an extra 32 MiB copy of the 4K panorama until eviction.
     const stageSurface = options.stageSurface && !custom && (globalThis.navigator?.deviceMemory ?? 0) >= 8 &&
@@ -46,15 +47,15 @@ function createGlobalSurface(THREE: typeof import("../three"), loader: any, map:
         pending = new Map(),
         failed = new Set();
     let small: ReturnType<typeof createSurfacePreview> | undefined = createSurfacePreview(THREE),
-        wanted: any,
+        wanted: number,
         displayed = 0,
         far = false,
-        upgrade: any,
-        release: any,
-        retryTimer: any,
+        upgrade: string | number | NodeJS.Timeout | undefined,
+        release: string | number | NodeJS.Timeout | undefined,
+        retryTimer: string | number | NodeJS.Timeout | undefined,
         mayRelease = false,
         disposed = false;
-    const base = { texture: small, z: -1, x: 0, y: 0, key: "earth", last: 0 };
+    const base = { texture: small, z: -1, x: 0, y: 0, key: "earth", last: 0, readyAt: 0 };
     function display(size: number) {
         if (size === displayed) return;
         displayed = size;
@@ -81,13 +82,13 @@ function createGlobalSurface(THREE: typeof import("../three"), loader: any, map:
         failed.clear();
         if (wanted !== undefined) request(wanted);
     }
-    function request(size: any) {
+    function request(size: number) {
         if (disposed || loaded.has(size) || pending.has(size) || failed.has(size)) return;
-        const job: Record<string, any> = {};
+        const job: {cancel?: () => void} = {};
         pending.set(size, job);
         job.cancel = loader.load(
-            custom ? options.baseUrl : URLS[size],
-            (texture: any) => {
+            custom ? options.baseUrl! : URLS[size],
+            (texture) => {
                 if (disposed) return texture.dispose();
                 pending.delete(size);
                 texture.wrapS = THREE.RepeatWrapping;
@@ -130,13 +131,13 @@ function createGlobalSurface(THREE: typeof import("../three"), loader: any, map:
     else if (custom || !map.camera) select(4096, true);
     return {
         base,
-        bind(sky: any, environment: any, texture = base.texture) {
-            sky.uniforms.fallbackSurface.value = texture;
-            sky.uniforms.fallbackLights.value = environment.uniforms.nightMap.value;
-            sky.uniforms.fallbackLightStrength.value = environment.uniforms.lightsEnabled.value;
-            sky.uniforms.fallbackRegionalNight.value = environment.uniforms.regionalNight.value;
+        bind(sky: Sky, environment: Environment, texture: import("three").Texture = base.texture) {
+            sky.uniforms.fallbackSurface!.value = texture;
+            sky.uniforms.fallbackLights!.value = environment.uniforms.nightMap.value;
+            sky.uniforms.fallbackLightStrength!.value = environment.uniforms.lightsEnabled.value;
+            sky.uniforms.fallbackRegionalNight!.value = environment.uniforms.regionalNight.value;
         },
-        setChanged(callback: any) { changed = callback; },
+        setChanged(callback: () => void) { changed = callback; },
         retry,
         get ready() {
             return displayed > 0;

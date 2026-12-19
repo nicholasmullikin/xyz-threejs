@@ -11,9 +11,10 @@ import { getOptionValue, ILogger, LoggerManager } from "@xyzmaps/harp-utils";
 import { CopyrightInfo } from "./CopyrightInfo";
 import { CopyrightProvider } from "./CopyrightProvider";
 
-declare const require: any;
+declare const require: NodeRequire;
 
-const RBush = require("rbush");
+const RBush = require("rbush") as new () => { insert(entry: AreaCopyrightInfo & Bounds): void; search(bounds: Bounds): AreaCopyrightInfo[] };
+interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 
 /**
  * Schema of [Map Tile API copyright
@@ -67,7 +68,7 @@ export abstract class CopyrightCoverageProvider implements CopyrightProvider {
     /** Logger instance. */
     protected readonly logger: ILogger = LoggerManager.instance.create("CopyrightCoverageProvider");
 
-    private m_cachedTreePromise: Promise<any> | undefined;
+    private m_cachedTreePromise: Promise<InstanceType<typeof RBush>> | undefined;
 
     /** Asynchronously retrieves copyright coverage data.
      * @param abortSignal - Optional AbortSignal to cancel the request.
@@ -75,7 +76,7 @@ export abstract class CopyrightCoverageProvider implements CopyrightProvider {
     abstract getCopyrightCoverageData(abortSignal?: AbortSignal): Promise<AreaCopyrightInfo[]>;
 
     /** @inheritdoc */
-    getTree(): Promise<any> {
+    getTree(): Promise<InstanceType<typeof RBush>> {
         if (this.m_cachedTreePromise !== undefined) {
             return this.m_cachedTreePromise;
         }
@@ -123,7 +124,7 @@ export abstract class CopyrightCoverageProvider implements CopyrightProvider {
      * @param entries - Entries for tree.
      * @returns RBush instance.
      */
-    initRBush(entries: AreaCopyrightInfo[]): any {
+    initRBush(entries: AreaCopyrightInfo[]): InstanceType<typeof RBush> {
         const tree = new RBush();
 
         if (!entries) {

@@ -70,7 +70,11 @@ describe("GeoJsonDataAdapter", function () {
     });
 
     it("canProcess returns true for a FeatureCollection", function () {
-        expect(adapter.canProcess(featureCollection as any)).to.be.true;
+        expect(
+            adapter.canProcess(
+                featureCollection as unknown as import("../lib/adapters/geojson/GeoJsonDataAdapter").GeoJsonFeatureCollection
+            )
+        ).to.be.true;
     });
 
     it("sets the specified layer name", () => {

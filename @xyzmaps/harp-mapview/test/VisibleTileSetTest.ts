@@ -90,7 +90,7 @@ class Fixture {
         this.mapView = new FakeMapView(
             getOptionValue(params.projection, mercatorProjection)
         ) as MapView;
-        (this.mapView as any).camera = this.camera;
+        (this.mapView as unknown as { camera: THREE.Camera }).camera = this.camera;
         this.tileGeometryManager = new TileGeometryManager(this.mapView);
         this.ds[0].attach(this.mapView);
         this.frustumIntersection = new FrustumIntersection(

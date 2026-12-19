@@ -23,7 +23,7 @@ const baked = atmosphere_lutData;
 const multiple = multiple_scatteringData;
 const atlasHeight = baked.height + multiple.height;
 const lunar = lunar_albedoData;
-let lutData: any;
+let lutData: Uint8Array<ArrayBuffer> | undefined;
 function makeLut(THREE: typeof import("../three")) {
     // Shared immutable bytes; each renderer owns its own GPU texture.
     if (!lutData) {
@@ -224,21 +224,21 @@ vec3 displayColor(vec3 color){
  return pow(color,vec3(1./2.2));
 }
 `;
-function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, options: Record<string, any> = {}) {
+function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, options: {surfaceFallback?: boolean; orbitWater?: boolean; orbitalCache?: boolean; backdrop?: boolean; allowWebGPU?: boolean} = {}) {
     const { ephemeris, direction } = ephemerisModule;
     const lunarCenter = new THREE.Vector3();
     const localLights = options.surfaceFallback && map.renderer.capabilities.maxTextures >= 12;
     const uniforms = {
         ...(localLights ? {
-            roadAtlas: { value: null },
+            roadAtlas: { value: null as import("three").Texture | null },
             fallbackRoadUv: { value: new THREE.Vector4(0, 0, 0, 0) },
             fallbackRoadHeight: { value: 0 }
         } : {}),
-        ...(options.orbitWater ? {globalWaterMask:{value:null},globalWaterStrength:{value:0}} : {}),
+        ...(options.orbitWater ? {globalWaterMask:{value:null as import("three").Texture | null},globalWaterStrength:{value:0}} : {}),
         oceanReliefWeight: { value: 0 },
         ...(options.surfaceFallback
             ? {
-                  fallbackSurface: { value: null },
+                  fallbackSurface: { value: null as import("three").Texture | null },
                   fallbackPreview: { value: null as import("three").Texture | null },
                   fallbackPage: { value: new THREE.Vector4() },
                   fallbackLights: { value: null },
@@ -410,11 +410,11 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
     sky.renderOrder = 10000;
     map.scene.add(sky);
     let disposed = false;
-    let starRequest: any,
+    let starRequest: AbortController | undefined,
         starReadyAt: number | undefined,
         starRetry = 0,
         starEligibleSince: number | undefined,
-        starWake: any;
+        starWake: string | number | NodeJS.Timeout | undefined;
     function requestStars() {
         if (
             options.orbitalCache ||

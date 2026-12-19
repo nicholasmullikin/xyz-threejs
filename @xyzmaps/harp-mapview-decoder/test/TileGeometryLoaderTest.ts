@@ -72,7 +72,7 @@ class MockDataSource extends DataSource {
 }
 
 function createFakeMapView() {
-    return ({
+    return {
         projection: webMercatorProjection,
         getDataSourceByName() {},
         statistics: new Statistics(),
@@ -82,7 +82,7 @@ function createFakeMapView() {
         taskQueue: new TaskQueue({
             groups: [TileTaskGroups.CREATE, TileTaskGroups.FETCH_AND_DECODE]
         })
-    } as any) as MapView;
+    } as unknown as MapView;
 }
 
 function createFakeDecodedTile(): DecodedTile {
@@ -111,7 +111,8 @@ describe("TileGeometryLoader", function () {
         dataSource.useGeometryLoader = true;
         dataSource.attach(mapView);
         tile = dataSource.getTile(tileKey)!;
-        geometryLoader = (tile as any).m_tileGeometryLoader!;
+        geometryLoader = (tile as unknown as { m_tileGeometryLoader: TileGeometryLoader })
+            .m_tileGeometryLoader!;
     });
 
     afterEach(function () {
@@ -156,8 +157,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spySetDecodedTile = sinon.spy(geometryLoader, "setDecodedTile") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spySetDecodedTile = sinon.spy(geometryLoader, "setDecodedTile");
             expect(spyProcessTechniques.callCount).equal(0);
             expect(spySetDecodedTile.callCount).equal(0);
 
@@ -205,8 +206,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries");
             expect(spyCreateGeometries.callCount).equal(0);
             expect(spyProcessTechniques.callCount).equal(0);
 
@@ -232,8 +233,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries");
             expect(spyCreateGeometries.callCount).equal(0);
             expect(spyProcessTechniques.callCount).equal(0);
 
@@ -254,8 +255,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries");
             expect(spyCreateGeometries.callCount).equal(0);
             expect(spyProcessTechniques.callCount).equal(0);
 
@@ -277,8 +278,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries");
             expect(spyCreateGeometries.callCount).equal(0);
             expect(spyProcessTechniques.callCount).equal(0);
 
@@ -315,8 +316,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries");
             expect(spyCreateGeometries.callCount).equal(0);
             expect(spyProcessTechniques.callCount).equal(0);
 
@@ -351,8 +352,8 @@ describe("TileGeometryLoader", function () {
             tile.decodedTile = createFakeDecodedTile();
 
             const geometryCreator = TileGeometryCreator.instance;
-            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques") as any;
-            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries") as any;
+            const spyProcessTechniques = sinon.spy(geometryCreator, "processTechniques");
+            const spyCreateGeometries = sinon.spy(geometryCreator, "createAllGeometries");
             expect(spyCreateGeometries.callCount).equal(0);
             expect(spyProcessTechniques.callCount).equal(0);
 

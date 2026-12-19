@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { withDeadline } from "../@xyzmaps/harp-earth/src/network.ts";
 import { createRoofCatalog } from "../@xyzmaps/harp-earth/src/roof-catalog.ts";
 import { PMTiles } from "pmtiles";
+import { TileKey } from "@xyzmaps/harp-geoutils";
 
 test("network deadline aborts a stalled response body and releases its timer", async () => {
     let aborted = false;
@@ -33,13 +34,11 @@ test("roof archive reads stay bounded and queued records eventually load", async
         completed++;
         return { data: new Uint8Array(4) };
     };
-    const repairs: any[] = [];
-    const catalog = createRoofCatalog((codes: any) => repairs.push(...codes));
+    const repairs: number[] = [];
+    const catalog = createRoofCatalog(codes => { repairs.push(...codes); });
     t.after(() => catalog.dispose());
-    const records = Array.from({ length: 20 }, (_, column) => catalog.get({
-        row: 0, column: column * 4, mortonCode: () => column
-    }));
-    const extra = { row: 0, column: 80 };
+    const records = Array.from({ length: 20 }, (_, column) => catalog.get(TileKey.fromRowColumnLevel(0, column * 4, 0)));
+    const extra = TileKey.fromRowColumnLevel(0, 80, 0);
     assert.equal(catalog.get(extra), null);
     assert.deepEqual(repairs, []);
     await Promise.all(records.map(record => record.promise));
@@ -53,7 +52,7 @@ test("the global terrain index skips missing branches but permits neighbors and 
     const { WorldTerrain } = require("../@xyzmaps/harp-earth/src/world-terrain");
     const { TileKey } = require("@xyzmaps/harp-geoutils");
     const world = new WorldTerrain(() => {});
-    const requests: any[] = [];
+    const requests: string[] = [];
     const fetch = globalThis.fetch;
     t.after(() => {
         globalThis.fetch = fetch;
@@ -80,7 +79,7 @@ test("regional terrain skips empty Pacific archives but probes surveys and expli
     const { WorldTerrain } = require("../@xyzmaps/harp-earth/src/world-terrain");
     const { TileKey } = require("@xyzmaps/harp-geoutils");
     const world = new WorldTerrain(() => {});
-    const requests: any[] = [];
+    const requests: string[] = [];
     t.after(() => world.dispose());
     t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
         requests.push(new URL(url instanceof Request ? url.url : url).pathname);

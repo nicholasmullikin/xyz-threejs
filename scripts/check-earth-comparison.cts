@@ -17,7 +17,7 @@ const assert = require("node:assert/strict")
       const page = await b.newPage({ viewport: { width: 900, height: 500 } })
       const errors = browserErrors(page)
       const resources: string[] = []
-      page.on("request", (r: any) => resources.push(new URL(r.url()).pathname))
+      page.on("request", (r: { url: () => string | URL; }) => resources.push(new URL(r.url()).pathname))
       await installProbe(page)
       // Exercise the configured API path with a test double, and the keyless path in Firefox.
       const keyed = name === "chromium"
@@ -46,11 +46,11 @@ const assert = require("node:assert/strict")
       await page.waitForFunction(
         () =>
           window.probe.map.visibleTileSet.dataSourceTileList.some(
-            (e: any) =>
+            e =>
               e.dataSource.name === "terrain" &&
-              Array.from(e.renderedTiles.values()).some((t: any) =>
-                t.objects.some(
-                  (o: any) =>
+              Array.from(e.renderedTiles.values()).some((t) =>
+                (t.objects as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[]).some(
+                  o =>
                     o.material?.defines?.EARTH_REFERENCE &&
                     o.material.uniforms.referenceMap.value.image.width === 1621,
                 ),
@@ -64,7 +64,7 @@ const assert = require("node:assert/strict")
           longitude: -119.77037,
         })
         return {
-          west: p.x,
+          west: p!.x,
           expected:
             (innerWidth -
               1621 * Math.min(innerWidth / 1621, innerHeight / 883)) /
@@ -93,7 +93,7 @@ const assert = require("node:assert/strict")
       await page.waitForFunction(() => {
         const map = window.probe.map
         const terrain = map.getDataSourceByName("terrain")
-        const tiles = map.getDataSourceTiles(terrain)?.renderedTiles
+        const tiles = map.getDataSourceTiles(terrain!)?.renderedTiles
         return tiles?.size && [...tiles.values()].every(tile => tile.tileKey.level >= 8)
       })
       await page.evaluate(() =>

@@ -7,7 +7,7 @@ const { chromium, firefox } = require("playwright")
 const { source } = require("./lib/earth-source.cts")
 const { previewURL, reportFailure } = require("./lib/earth-browser.cts")
 
-async function run(engine: any, label: string, options: any) {
+async function run(engine: import("playwright").BrowserType, label: string, options: { args?: string[]; firefoxUserPrefs?: { "webgl.enable-webgl2": boolean } }) {
   const browser = await engine.launch(options)
   try {
     const page = await browser.newPage()
@@ -86,7 +86,7 @@ async function run(engine: any, label: string, options: any) {
         const ext = gl.getExtension(extension)
         if (!ext) continue
         const worker = new Worker("earth-bc7.bundle.js")
-        function encode(id: number, blob: any) {
+        function encode(id: number, blob: Blob) {
           return new Promise<{bytes?: Uint8Array; image?: ImageBitmap}>((resolve, reject) => {
             const timeout = setTimeout(
               () => reject(Error("worker timed out")),
@@ -119,7 +119,7 @@ async function run(engine: any, label: string, options: any) {
           const page = {
             id: output.length + 1,
             userData: { pageCodec: codec },
-            mipmaps: [] as any[],
+            mipmaps: [] as {width: number; height: number; data: Uint8Array}[],
           }
           let offset = 0
           for (

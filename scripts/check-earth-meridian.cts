@@ -54,10 +54,10 @@ async function main() {
       const map = window.probe.map
       return (
         map.visibleTileSet.dataSourceTileList.find(
-          (e: any) => e.dataSource.name === "terrain",
+          (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
         )?.allVisibleTileLoaded &&
         map.scene.children.some(
-          (node: any) =>
+          (node: ProbeNode) =>
             node.material?.uniforms?.fallbackSurface?.value.image.width ===
             4096,
         )
@@ -83,9 +83,9 @@ async function main() {
         8,
         map.renderer.capabilities.getMaxAnisotropy(),
       )
-      const materials: any[] = []
+      const materials: import("three").ShaderMaterial[] = []
       const marker = "vec3 radial=normalize(worldKm),normal="
-      map.scene.traverse((node: any) => {
+      map.scene.traverse((node: ProbeNode) => {
         const mat = node.material
         if (!mat?.userData.earthTerrain) return
         if (!mat.fragmentShader.includes(marker))
@@ -109,7 +109,7 @@ async function main() {
         materials.push(mat)
       })
       if (!materials.length) throw Error("No visible panorama terrain")
-      window.renderComparison = (reference: any) => {
+      window.renderComparison = (reference) => {
         for (const mat of materials)
           mat.uniforms.useRotatedPhoto.value = reference ? 1 : 0
         const frame = map.frameNumber
@@ -121,7 +121,7 @@ async function main() {
       const longitude = await page.evaluate(() => window.probe.map.target.longitude)
       assert.ok(Math.abs(longitude - 179.8) < 0.01, "Camera left the date line")
       const frame = await page.evaluate(
-        (value: any) => window.renderComparison(value),
+        (value: boolean) => window.renderComparison(value),
         reference,
       )
       await page.waitForFunction(

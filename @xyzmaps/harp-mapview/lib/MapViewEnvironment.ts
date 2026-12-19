@@ -146,7 +146,7 @@ export class MapViewEnvironment {
                 }
                 this.m_mapView.scene.add(light);
 
-                if ((light as any).isDirectionalLight) {
+                if ((light as THREE.DirectionalLight).isDirectionalLight) {
                     const directionalLight = light as THREE.DirectionalLight;
                     // This is needed so that the target is updated automatically, see:
                     // https://threejs.org/docs/#api/en/lights/DirectionalLight.target

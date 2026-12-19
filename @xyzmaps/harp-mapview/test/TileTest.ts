@@ -64,9 +64,9 @@ function createFakeTextElement(): TextElement {
 }
 describe("Tile", function () {
     const tileKey = TileKey.fromRowColumnLevel(0, 0, 0);
-    let stubDataSource: any;
-    let mapView: any;
-    let sandbox: any;
+    let stubDataSource: TileTestStubDataSource;
+    let mapView: MapView;
+    let sandbox: sinon.SinonSandbox;
 
     before(function () {
         sandbox = sinon.createSandbox();
@@ -80,7 +80,7 @@ describe("Tile", function () {
             }),
             projection: mercatorProjection,
             frameNumber: 1,
-            visibleTileSet: { disposeTile: () => {} } as any
+            visibleTileSet: { disposeTile: () => {} } as unknown as import("../lib/VisibleTileSet").VisibleTileSet
         } as MapView;
         stubDataSource.attach(mapView);
     });
@@ -342,7 +342,7 @@ describe("Tile", function () {
     describe("isVisible", function () {
         it("doesn't throw on isVisible if not attached to a MapView", function () {
             const tile = new Tile(stubDataSource, tileKey);
-            mapView.frameNumber = 2;
+            (mapView as unknown as { frameNumber: number }).frameNumber = 2;
             tile.frameNumLastRequested = 2;
             expect(tile.isVisible).not.throw;
             expect(tile.isVisible).is.true;
@@ -356,7 +356,7 @@ describe("Tile", function () {
         it("cancels geometry loader if tile is made invisible", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader = tile["m_tileGeometryLoader"]!;
             const cancelSpy: sinon.SinonSpy = sandbox.spy(geometryLoader, "cancel");
 
             tile.isVisible = false;
@@ -367,7 +367,7 @@ describe("Tile", function () {
         it("does not cancel geometry loader if tile is made visible", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader = tile["m_tileGeometryLoader"]!;
             const cancelSpy: sinon.SinonSpy = sandbox.spy(geometryLoader, "cancel");
 
             tile.isVisible = true;
@@ -386,7 +386,7 @@ describe("Tile", function () {
         it("does not update geometry loader if tile loader is not done", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader = tile["m_tileGeometryLoader"]!;
             (tile.tileLoader as FakeTileLoader).isFinished = false;
             const updateSpy: sinon.SinonSpy = sandbox.spy(geometryLoader, "update");
 
@@ -397,7 +397,7 @@ describe("Tile", function () {
         it("finishes geometry loader if decoded tile is empty", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader: TileGeometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader: TileGeometryLoader = tile["m_tileGeometryLoader"]!;
             (tile.tileLoader as FakeTileLoader).isFinished = true;
             const updateSpy: sinon.SinonSpy = sandbox.spy(geometryLoader, "update");
 
@@ -409,7 +409,7 @@ describe("Tile", function () {
         it("does not update geometry loader if it's canceled", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader: TileGeometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader: TileGeometryLoader = tile["m_tileGeometryLoader"]!;
             geometryLoader.cancel();
             (tile.tileLoader as FakeTileLoader).isFinished = true;
             tile.decodedTile = { techniques: [], geometries: [] };
@@ -422,7 +422,7 @@ describe("Tile", function () {
         it("cancels geometry loader if data source is detached from map view", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader: TileGeometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader: TileGeometryLoader = tile["m_tileGeometryLoader"]!;
             (tile.tileLoader as FakeTileLoader).isFinished = true;
             tile.decodedTile = { techniques: [], geometries: [] };
             stubDataSource.detach(mapView);
@@ -437,7 +437,7 @@ describe("Tile", function () {
         it("does not update geometry loader for disposed tile", function () {
             stubDataSource.useGeometryLoader = true;
             const tile = stubDataSource.getTile(tileKey);
-            const geometryLoader = (tile as any).m_tileGeometryLoader;
+            const geometryLoader = tile["m_tileGeometryLoader"]!;
             (tile.tileLoader as FakeTileLoader).isFinished = true;
             tile.dispose();
             const updateSpy: sinon.SinonSpy = sandbox.spy(geometryLoader, "update");

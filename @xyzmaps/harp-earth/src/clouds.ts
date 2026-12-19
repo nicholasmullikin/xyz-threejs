@@ -1,3 +1,4 @@
+import type { Sky } from "./render-types";
 import * as cloudOrbitModule from "./cloud-orbit.ts";
 import * as cloudLightingModule from "./cloud-lighting.ts";
 import * as Atmosphere from "./atmosphere.ts";
@@ -6,7 +7,7 @@ import { createCloudReuse } from "./cloud-reuse.ts";
 import { densityGLSL, renderBudget, presets, quality, defaultQuality } from "./cloud-model.ts";
 const vertexShader =
     "varying vec2 ndc;void main(){ndc=position.xy;gl_Position=vec4(position.xy,1.,1.);}";
-function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, uniforms: any, environmentGLSL: string) {
+function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, sky: Sky, uniforms: Record<string, import("three").IUniform>, environmentGLSL: string) {
     const renderer = map.renderer;
     const orbitalMix = { value: 0 };
     const hasDepth =
@@ -335,9 +336,9 @@ void main(){
     const reuse = createCloudReuse();
     let disposed = false,
         wasEnabled = false,
-        previousLights: any,
-        budgetLimit: any;
-    function update(enabled: boolean, noiseReady: any) {
+        previousLights: import("three").Texture | undefined,
+        budgetLimit: { pixels: number; steps: number; } | undefined;
+    function update(enabled: boolean, noiseReady: boolean) {
         if (disposed) return;
         const altitude = map.camera.position.length() * 0.001 - 6378.137;
         const regional = uniforms.cloudPreset.value === 0 && altitude > 20 ? 1 : 0;
@@ -465,7 +466,7 @@ void main(){
         status,
         update,
         presets,
-        setPreset(id: number) {
+        setPreset(id: number | string) {
             const p = presets.find(p => p.id === (id === -1 ? 0 : Number(id)));
             if (!p) return;
             uniforms.cloudPreset.value = Number(id);

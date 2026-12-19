@@ -14,8 +14,8 @@ const {
 function compareCoverage() {
   const { map, THREE } = window.probe
   const renderer = map.renderer
-  const clouds = map.scene.children.filter(
-    (o: any) => o.material?.uniforms?.sampleOffset,
+  const clouds = (map.scene.children as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[]).filter(
+    (o: import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>) => o.material?.uniforms?.sampleOffset,
   )
   const color = new THREE.DataTexture(
     new Uint8Array([255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
@@ -55,7 +55,7 @@ function compareCoverage() {
       const pixels = new Uint8Array(size * size * 4)
       renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels)
       images.push(pixels)
-      scene.children.forEach((o: any) => o.material.dispose())
+      scene.children.forEach(o => (o as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>).material.dispose())
     }
   } finally {
     renderer.setRenderTarget(previous)
@@ -95,7 +95,7 @@ async function main() {
     )
     const pose = async (distance: number, tilt: number) => {
       const previous = await page.evaluate(
-        ({ distance, tilt }: any) => {
+        ({ distance, tilt }: {distance: number; tilt: number}) => {
           const map = window.probe.map
           const frame = map.frameNumber
           map.lookAt({
@@ -114,16 +114,16 @@ async function main() {
         previous,
       )
       return page.evaluate(() =>
-        window.probe.map.scene.children
+        (window.probe.map.scene.children as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[])
           .filter(
-            (o: any) =>
+            (o: import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>) =>
               o.material?.uniforms?.sampleOffset &&
               o.renderOrder >= 11000 &&
               o.renderOrder <= 11004 &&
               o.visible &&
               o.material.visible,
           )
-          .map((o: any) => o.renderOrder)
+          .map((o: import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>) => o.renderOrder)
           .sort(),
       )
     }
@@ -144,16 +144,16 @@ async function main() {
     await page.waitForTimeout(250)
     assert.deepEqual(
       await page.evaluate(() =>
-        window.probe.map.scene.children
+        (window.probe.map.scene.children as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[])
           .filter(
-            (o: any) =>
+            (o: import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>) =>
               o.material?.uniforms?.sampleOffset &&
               o.renderOrder >= 11000 &&
               o.renderOrder <= 11004 &&
               o.visible &&
               o.material.visible,
           )
-          .map((o: any) => o.renderOrder),
+          .map((o: import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>) => o.renderOrder),
       ),
       [],
     )

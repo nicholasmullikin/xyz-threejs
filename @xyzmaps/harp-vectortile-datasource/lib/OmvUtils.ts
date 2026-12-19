@@ -18,7 +18,7 @@ import { DecodeInfo } from "./DecodeInfo";
 /**
  * @hidden
  */
-export function isArrayBufferLike(data: any): data is ArrayBufferLike {
+export function isArrayBufferLike(data: unknown): data is ArrayBufferLike {
     if (typeof SharedArrayBuffer !== "undefined") {
         return data instanceof ArrayBuffer || data instanceof SharedArrayBuffer;
     } else {

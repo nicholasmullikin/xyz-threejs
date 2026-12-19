@@ -25,37 +25,37 @@ export class Logger implements ILogger {
         }
     }
 
-    error(message?: any, ...optionalParams: any[]) {
+    error(message?: unknown, ...optionalParams: unknown[]) {
         if (this.enabled && this.level <= LogLevel.Error) {
             this.m_channel.error(this.prefix, message, ...optionalParams);
         }
     }
 
-    debug(message?: any, ...optionalParams: any[]) {
+    debug(message?: unknown, ...optionalParams: unknown[]) {
         if (this.enabled && this.level <= LogLevel.Debug) {
             this.m_channel.debug(this.prefix, message, ...optionalParams);
         }
     }
 
-    info(message?: any, ...optionalParams: any[]) {
+    info(message?: unknown, ...optionalParams: unknown[]) {
         if (this.enabled && this.level <= LogLevel.Info) {
             this.m_channel.info(this.prefix, message, ...optionalParams);
         }
     }
 
-    log(message?: any, ...optionalParams: any[]) {
+    log(message?: unknown, ...optionalParams: unknown[]) {
         if (this.enabled && this.level <= LogLevel.Log) {
             this.m_channel.log(this.prefix, message, ...optionalParams);
         }
     }
 
-    trace(message?: any, ...optionalParams: any[]) {
+    trace(message?: unknown, ...optionalParams: unknown[]) {
         if (this.enabled && this.level <= LogLevel.Trace) {
             this.m_channel.trace(this.prefix, message, ...optionalParams);
         }
     }
 
-    warn(message?: any, ...optionalParams: any[]) {
+    warn(message?: unknown, ...optionalParams: unknown[]) {
         if (this.enabled && this.level <= LogLevel.Warn) {
             this.m_channel.warn(this.prefix, message, ...optionalParams);
         }

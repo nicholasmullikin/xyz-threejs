@@ -23,11 +23,11 @@ export interface GeoBoxExtentLike {
 /**
  * Type guard to assert that `object` conforms to {@link GeoBoxExtentLike} interface.
  */
-export function isGeoBoxExtentLike(obj: any): obj is GeoBoxExtentLike {
+export function isGeoBoxExtentLike(obj: unknown): obj is GeoBoxExtentLike {
     return (
-        obj &&
         typeof obj === "object" &&
-        typeof obj.latitudeSpan === "number" &&
-        typeof obj.longitudeSpan === "number"
+        obj !== null &&
+        "latitudeSpan" in obj && typeof obj.latitudeSpan === "number" &&
+        "longitudeSpan" in obj && typeof obj.longitudeSpan === "number"
     );
 }

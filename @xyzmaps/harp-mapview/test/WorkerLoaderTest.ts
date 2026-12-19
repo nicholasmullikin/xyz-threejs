@@ -25,7 +25,7 @@ import * as sinon from "sinon";
 import { WorkerLoader } from "../lib/workers/WorkerLoader";
 import { FakeWebWorker, willExecuteWorkerScript } from "./FakeWebWorker";
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 const workerDefined = typeof Worker !== "undefined" && typeof Blob !== "undefined";
 const describeWithWorker = workerDefined ? describe : xdescribe;
@@ -128,7 +128,7 @@ describe("WorkerLoader", function () {
                 // We intentionally throw error in global context to see if it is caught by
                 // workerLoader.
 
-                (null as any).foo = "aa";
+                (null as unknown as { foo: string }).foo = "aa";
             });
 
             await assertRejected(
@@ -187,9 +187,9 @@ describe("WorkerLoader", function () {
                 const blob = new Blob([script], { type: "application/javascript" });
 
                 const listener = () => {
-                    (Mocha as any).process.removeListener("uncaughtException", listener);
+                    (Mocha as typeof Mocha & { process: NodeJS.Process }).process.removeListener("uncaughtException", listener);
                 };
-                (Mocha as any).process.on("uncaughtException", listener);
+                (Mocha as typeof Mocha & { process: NodeJS.Process }).process.on("uncaughtException", listener);
 
                 return expect(
                     WorkerLoader.startWorker(URL.createObjectURL(blob))
@@ -209,8 +209,9 @@ describe("WorkerLoader", function () {
                 // immediately from Worker constructor
 
                 const originalWorkerConstructor = Worker;
-                const workerConstructorStub = stubGlobalConstructor(sandbox, "Worker") as any;
-                workerConstructorStub.callsFake(function (this: Worker, scriptUrl: string) {
+                const workerConstructorStub = stubGlobalConstructor(sandbox, "Worker");
+                workerConstructorStub.callsFake(function (this: Worker, ...args: unknown[]) {
+                    const scriptUrl = args[0] as string;
                     if (!scriptUrl.startsWith("blob:")) {
                         throw new Error("content policy violated, ouch");
                     } else {
@@ -256,8 +257,9 @@ describe("WorkerLoader", function () {
                 // asynchronously with 'error' event
 
                 const originalWorkerConstructor = Worker;
-                const workerConstructorStub = stubGlobalConstructor(sandbox, "Worker") as any;
-                workerConstructorStub.callsFake(function (this: Worker, scriptUrl: string) {
+                const workerConstructorStub = stubGlobalConstructor(sandbox, "Worker");
+                workerConstructorStub.callsFake(function (this: Worker, ...args: unknown[]) {
+                    const scriptUrl = args[0] as string;
                     const actualWorker = new originalWorkerConstructor(scriptUrl);
                     if (!scriptUrl.startsWith("blob:")) {
                         setTimeout(() => {

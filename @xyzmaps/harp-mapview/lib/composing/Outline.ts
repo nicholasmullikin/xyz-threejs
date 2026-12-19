@@ -120,10 +120,10 @@ export class OutlineEffect {
     private readonly m_defaultKeepAlive: boolean = false;
     private m_ghostExtrudedPolygons: boolean = false;
 
-    private m_cache: any = {};
+    private m_cache: Record<string, { material: THREE.ShaderMaterial; used: boolean; keepAlive: boolean; count: number }> = {};
     private readonly m_removeThresholdCount: number = 60;
-    private m_originalMaterials: any = {};
-    private m_originalOnBeforeRenders: any = {};
+    private m_originalMaterials: Record<string, THREE.Material | undefined> = {};
+    private m_originalOnBeforeRenders: Record<string, THREE.Object3D["onBeforeRender"] | undefined> = {};
 
     private readonly m_shaderIDs: { [key: string]: string } = {
         MeshBasicMaterial: "basic",
@@ -273,8 +273,8 @@ export class OutlineEffect {
             const shader = THREE.ShaderLib[shaderID];
             originalUniforms = shader.uniforms;
             originalVertexShader = shader.vertexShader;
-        } else if ((originalMaterial as any).isRawShaderMaterial === true) {
-            originalVertexShader = (originalMaterial as any).vertexShader;
+        } else if ((originalMaterial as THREE.RawShaderMaterial & { isRawShaderMaterial?: boolean }).isRawShaderMaterial === true) {
+            originalVertexShader = (originalMaterial as THREE.ShaderMaterial).vertexShader;
 
             if (
                 !/attribute\s+vec3\s+position\s*;/.test(originalVertexShader) ||
@@ -282,15 +282,15 @@ export class OutlineEffect {
             ) {
                 return this.createInvisibleMaterial();
             }
-        } else if ((originalMaterial as any).isShaderMaterial === true) {
-            originalVertexShader = (originalMaterial as any).vertexShader;
+        } else if ((originalMaterial as THREE.ShaderMaterial).isShaderMaterial === true) {
+            originalVertexShader = (originalMaterial as THREE.ShaderMaterial).vertexShader;
         } else {
             return this.createInvisibleMaterial();
         }
 
         const isExtrusionMaterial =
             (originalMaterial as MixinShaderProperties).shaderUniforms !== undefined &&
-            (originalMaterial as any).shaderUniforms.extrusionRatio !== undefined;
+            (originalMaterial as MixinShaderProperties).shaderUniforms!.extrusionRatio !== undefined;
 
         const isFadingMaterial = FadingFeature.isDefined(originalMaterial as FadingFeature);
 
@@ -326,13 +326,13 @@ export class OutlineEffect {
             // TODO: consider safer way
             .replace(/#include\s+<[\w_]*light[\w_]*>/g, "");
 
-        const defines: any = {};
+        const defines: Record<string, number | boolean> = {};
 
         if (
             !/vec3\s+transformed\s*=/.test(originalVertexShader) &&
             !/#include\s+<begin_vertex>/.test(originalVertexShader)
         ) {
-            (defines as any).DECLARE_TRANSFORMED = true;
+            defines.DECLARE_TRANSFORMED = true;
         }
 
         if (isExtrusionMaterial) {
@@ -450,15 +450,15 @@ export class OutlineEffect {
             ) {
                 ((object as THREE.Mesh).material as THREE.Material[])[i] = this.m_originalMaterials[
                     ((object as THREE.Mesh).material as THREE.Material[])[i].uuid
-                ];
+                ]!;
             }
         } else {
             (object as THREE.Mesh).material = this.m_originalMaterials[
                 ((object as THREE.Mesh).material as THREE.Material).uuid
-            ];
+            ]!;
         }
 
-        object.onBeforeRender = this.m_originalOnBeforeRenders[object.uuid];
+        object.onBeforeRender = this.m_originalOnBeforeRenders[object.uuid]!;
     }
 
     private onBeforeRender(
@@ -486,9 +486,9 @@ export class OutlineEffect {
             outlineUniforms.outlineAlpha.value = originalMaterial.opacity;
 
         const originalUniforms =
-            (originalMaterial as any).shaderUniforms !== undefined
-                ? (originalMaterial as any).shaderUniforms
-                : (originalMaterial as any).uniforms;
+            (originalMaterial as MixinShaderProperties).shaderUniforms !== undefined
+                ? (originalMaterial as MixinShaderProperties).shaderUniforms
+                : (originalMaterial as THREE.ShaderMaterial).uniforms;
 
         if (outlineParameters !== undefined) {
             if (outlineParameters.thickness !== undefined) {
@@ -505,21 +505,21 @@ export class OutlineEffect {
         // If the original material is setup for animated extrusion (like buildings), update the
         // uniforms in the outline material.
         if (originalUniforms !== undefined && originalUniforms.extrusionRatio !== undefined) {
-            const value = (originalMaterial as any).shaderUniforms.extrusionRatio.value;
-            (material as any).extrusionRatio = value;
-            (material as any).uniforms.extrusionRatio.value =
+            const value = (originalMaterial as MixinShaderProperties).shaderUniforms!.extrusionRatio.value;
+            (material as THREE.Material & { extrusionRatio: number }).extrusionRatio = value;
+            (material as THREE.ShaderMaterial).uniforms.extrusionRatio.value =
                 value !== undefined ? value : ExtrusionFeatureDefs.DEFAULT_RATIO_MIN;
         }
 
         // Copy available fading params to the outline material.
         if (
             material.defines?.USE_FADING !== undefined &&
-            originalUniforms.fadeNear !== undefined &&
-            originalUniforms.fadeFar !== undefined &&
-            originalUniforms.fadeFar.value >= 0.0
+            originalUniforms!.fadeNear !== undefined &&
+            originalUniforms!.fadeFar !== undefined &&
+            originalUniforms!.fadeFar.value >= 0.0
         ) {
-            outlineUniforms.fadeNear.value = originalUniforms.fadeNear.value;
-            outlineUniforms.fadeFar.value = originalUniforms.fadeFar.value;
+            outlineUniforms.fadeNear.value = originalUniforms!.fadeNear.value;
+            outlineUniforms.fadeFar.value = originalUniforms!.fadeFar.value;
         }
     }
 
@@ -530,10 +530,10 @@ export class OutlineEffect {
 
         const outlineParameters = originalMaterial.userData.outlineParameters;
 
-        (material as any).skinning = (originalMaterial as any).skinning;
-        (material as any).morphTargets = (originalMaterial as any).morphTargets;
-        (material as any).morphNormals = (originalMaterial as any).morphNormals;
-        (material as any).fog = (originalMaterial as any).fog;
+        (material as THREE.Material & { skinning?: boolean }).skinning = (originalMaterial as THREE.Material & { skinning?: boolean }).skinning;
+        (material as THREE.Material & { morphTargets?: boolean }).morphTargets = (originalMaterial as THREE.Material & { morphTargets?: boolean }).morphTargets;
+        (material as THREE.Material & { morphNormals?: boolean }).morphNormals = (originalMaterial as THREE.Material & { morphNormals?: boolean }).morphNormals;
+        (material as THREE.ShaderMaterial).fog = (originalMaterial as THREE.ShaderMaterial).fog;
 
         if (outlineParameters !== undefined) {
             material.visible =
@@ -550,7 +550,7 @@ export class OutlineEffect {
             material.visible = originalMaterial.visible;
         }
 
-        if ((originalMaterial as any).wireframe === true || originalMaterial.depthTest === false) {
+        if ((originalMaterial as THREE.MeshBasicMaterial).wireframe === true || originalMaterial.depthTest === false) {
             material.visible = false;
         }
     }

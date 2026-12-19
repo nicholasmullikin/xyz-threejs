@@ -11,7 +11,7 @@ void cachedAtmosphere(vec2 uv,out vec3 scatter,out vec3 transmission){
  transmission=texture2D(atmosphereCache,vec2(pixel.x,pixel.y*.5+.5)).rgb;
 }
 `;
-function createCache(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, uniforms: any, glsl: string) {
+function createCache(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>, glsl: string) {
     const renderer = map.renderer;
     const target = new THREE.WebGLRenderTarget(1, 1, {
         minFilter: THREE.LinearFilter,

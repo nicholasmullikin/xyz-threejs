@@ -1,3 +1,9 @@
+import type Point from "@mapbox/point-geometry";
+import type { VectorTileFeature } from "@mapbox/vector-tile";
+interface BuildingChunk {
+    position: Float32Array; normal: Int16Array; uv: Float32Array; baseUv: ReturnType<typeof tileCoordinates.pack>;
+    color: Uint8Array; facadeData: Uint16Array; tileUv: ReturnType<typeof tileCoordinates.pack>; index: Uint16Array;
+}
 import * as water from "./water-mask.ts";
 // OpenMapTiles building footprints -> batched globe geometry, off the render thread.
 import { VectorTile } from "@mapbox/vector-tile";
@@ -11,17 +17,17 @@ const TAU = Math.PI * 2;
 // Adjacent source IDs are often consecutive. Decorrelate finish from window spacing.
 const masonry = [[119, 102, 93], [135, 124, 112], [154, 148, 137], [117, 115, 112]];
 const glazing = [[74, 85, 91], [96, 110, 118], [120, 123, 121], [88, 95, 96]];
-export function signedArea(ring: any) {
+export function signedArea(ring: Point[]) {
     let sum = 0;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
         sum += ring[j].x * ring[i].y - ring[i].x * ring[j].y;
     return sum / 2;
 }
-export function polygons(rings: any) {
+export function polygons(rings: Point[][]) {
     const result = [];
     let current, sign;
     for (let ring of rings) {
-        if (ring.length > 1 && ring[0].x === ring.at(-1).x && ring[0].y === ring.at(-1).y)
+        if (ring.length > 1 && ring[0].x === ring.at(-1)!.x && ring[0].y === ring.at(-1)!.y)
             ring = ring.slice(0, -1);
         const area = signedArea(ring);
         if (ring.length < 3 || !area) continue;
@@ -43,7 +49,7 @@ function world(x: number, y: number, z: number, tileX: number, tileY: number, ex
         radius * Math.sin(lat)
     ];
 }
-export function parseBuildingColor(value: string) {
+export function parseBuildingColor(value: unknown) {
     if (typeof value !== "string") return undefined;
     const color = value.trim().toLowerCase();
     const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(color);
@@ -58,21 +64,21 @@ export function parseBuildingColor(value: string) {
     const gray = (rgb[0] + rgb[1] + rgb[2]) / 3;
     return rgb.map(channel => Math.round(gray + (channel - gray) * 0.4));
 }
-export function buildTile(buffer: any, z: number, x: number, y: number, roofTags: any, includeWater=false) {
+export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, roofTags?: ReturnType<typeof import("./roof-tags").splitRoofTags>["tags"], includeWater=false) {
     const layers = new VectorTile(new Pbf(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer))).layers;
     const layer=layers.building;
     const extent = layer?.extent || 4096,
         origin = world(extent / 2, extent / 2, z, x, y, extent);
     // Uint16 indices work on WebGL 1 even without OES_element_index_uint.
-    const chunks: any[] = [];
-    let pos: any[] = [],
-        normals: any[] = [],
-        uv: any[] = [],
-        base: any[] = [],
-        colors: any[] = [],
-        facades: any[] = [],
+    const chunks: BuildingChunk[] = [];
+    let pos: number[] = [],
+        normals: number[] = [],
+        uv: number[] = [],
+        base: number[] = [],
+        colors: number[] = [],
+        facades: number[] = [],
         tileUv: number[] = [],
-        index: any[] = [];
+        index: number[] = [];
     const flush = () => {
         if (!index.length) return;
         chunks.push({
@@ -98,7 +104,7 @@ export function buildTile(buffer: any, z: number, x: number, y: number, roofTags
         if (pos.length / 3 + count > 65535) flush();
     };
     let count = 0, shapedRoofs = 0;
-    const vertex = (p: number[], normal: number[], wallUv: number[], center: any, color: any, seed: number, xy: any, belowRoof = 0) => {
+    const vertex = (p: number[], normal: number[], wallUv: number[], center: number[], color: number[], seed: number, xy: { x: number; y: number; }, belowRoof = 0) => {
         pos.push(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]);
         normals.push(...normal);
         uv.push(...wallUv);
@@ -108,9 +114,9 @@ export function buildTile(buffer: any, z: number, x: number, y: number, roofTags
         facades.push(seed, Math.min(65535, Math.round(belowRoof * 10)));
         tileUv.push(xy.x / extent, xy.y / extent);
     };
-    const quad = (points: any, tex: any, center: any, color: any, seed: number, xy: any, desired: number[]) => {
-        const a = points[1].map((v: number, i: any) => v - points[0][i]);
-        const b = points[2].map((v: number, i: any) => v - points[0][i]);
+    const quad = (points: number[][], tex: number[][], center: number[], color: number[], seed: number, xy: {x: number; y: number}[], desired: number[]) => {
+        const a = points[1].map((v: number, i: number) => v - points[0][i]);
+        const b = points[2].map((v: number, i: number) => v - points[0][i]);
         let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
         const length = Math.hypot(...n);
         if (length < 1e-8) return;
@@ -130,7 +136,7 @@ export function buildTile(buffer: any, z: number, x: number, y: number, roofTags
     // Keep dense batches local so the GPU can skip city blocks outside the
     // camera frustum. Preserve the source feature index for deterministic colors.
     const divisions = layer?.length >= 700 ? 4 : layer?.length >= 120 ? 2 : 1;
-    const cells = Array.from({ length: divisions * divisions }, (): {feature: any; i: number; footprints: {rings: any; center: any}[]}[] => []);
+    const cells = Array.from({ length: divisions * divisions }, (): {feature: VectorTileFeature; i: number; footprints: {rings: Point[][]; center: number[]}[]}[] => []);
     for (let i = 0; i < (layer?.length || 0); i++) {
         const feature = layer.feature(i),
             props = feature.properties;
@@ -139,8 +145,8 @@ export function buildTile(buffer: any, z: number, x: number, y: number, roofTags
         for (const rings of polygons(feature.loadGeometry())) {
             const outer = rings[0],
                 center = [
-                    outer.reduce((s: any, p: any) => s + p.x, 0) / outer.length / extent,
-                    outer.reduce((s: any, p: any) => s + p.y, 0) / outer.length / extent
+                    outer.reduce((s, p) => s + p.x, 0) / outer.length / extent,
+                    outer.reduce((s, p) => s + p.y, 0) / outer.length / extent
                 ];
             if (center[0] < -0.1 || center[0] > 1.1 || center[1] < -0.1 || center[1] > 1.1)
                 continue;
@@ -222,8 +228,8 @@ export function buildTile(buffer: any, z: number, x: number, y: number, roofTags
                 if (shaped) {
                     shapedRoofs++;
                     for (const face of shaped.faces) {
-                        const coords=face.map((p: any)=>world(p.x,p.y,z,x,y,extent,p.z));
-                        const ab=coords[1].map((v: number,i: any)=>v-coords[0][i]),ac=coords[2].map((v: number,i: any)=>v-coords[0][i]);
+                        const coords=face.map((p: { x: number; y: number; z: number | undefined; })=>world(p.x,p.y,z,x,y,extent,p.z));
+                        const ab=coords[1].map((v: number,i: number)=>v-coords[0][i]),ac=coords[2].map((v: number,i: number)=>v-coords[0][i]);
                         const n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
                         const length=Math.hypot(...n);
                         if(length<1e-8)continue;

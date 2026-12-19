@@ -1,3 +1,4 @@
+import type { Sky, Environment } from "./render-types";
 // The finite-distance aerial lookup only consumes RGB. Store a local ground
 // shadow field in the alpha channel of its lower 128 rows. This costs no extra
 // sampler in a terrain draw and keeps the full procedural shadow outside it.
@@ -33,7 +34,7 @@ function shadowBand(preset: number, latitude: number, baseHeight: number, span: 
     }
     return [low, high];
 }
-function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, environment: any, atmosphere: string, weather: string) {
+function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, environment: Environment, atmosphere: string, weather: string) {
     if (!sky.aerial) return;
     const renderer = map.renderer,
         target = sky.aerial.target,
@@ -49,7 +50,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
         shadeBand: scalar(new THREE.Vector2())
     };
     Object.assign(sky.uniforms, shared);
-    const uniforms = { ...environment.uniforms, ...sky.uniforms };
+    const uniforms: Record<string, import("three").IUniform> = { ...environment.uniforms, ...sky.uniforms };
     const material = new THREE.ShaderMaterial({
         uniforms,
         depthTest: false,
@@ -84,8 +85,8 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
     const { shadeOrigin, shadeEast, shadeNorth, shadeUp, shadeWidth, shadeActive } = shared;
     let revision = -1,
         lastTime = -Infinity,
-        lastPreset: any,
-        lastMap: any,
+        lastPreset: number | undefined,
+        lastMap: import("three").Texture | undefined,
         enabled = true,
         updates = 0;
     function update(mode: string) {
@@ -114,7 +115,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
             coverage = uniforms.cloudMap.value;
         shadeActive.value = 1;
         if (
-            sky.aerial.revision === revision &&
+            sky.aerial!.revision === revision &&
             lastPreset === preset &&
             lastMap === coverage &&
             now >= lastTime &&
@@ -151,7 +152,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
             renderer.setScissor(scissor);
             renderer.setScissorTest(sc);
         }
-        revision = sky.aerial.revision;
+        revision = sky.aerial!.revision;
         lastPreset = preset;
         lastMap = coverage;
         lastSun.copy(sun);

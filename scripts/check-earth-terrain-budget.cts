@@ -10,31 +10,31 @@ const {
 } = require("./lib/earth-browser.cts")
 function inspectCoverage() {
   const { map, THREE } = window.probe,
-    { entries, selected, limit } = window.terrainTrace
+    { entries, selected, limit } = window.terrainTrace!
   const tiles = map.visibleTileSet.dataSourceTileList.find(
-    (e: any) => e.dataSource.name === "terrain",
-  ).renderedTiles
+    (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
+  )!.renderedTiles
   const drawn = new Map(
     [...tiles.values()]
-      .filter(t => t.objects.some((o: any) => o.isMesh && o.visible))
+      .filter(t => t.objects.some((o): o is import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial> => (o as import("three").Mesh).isMesh && o.visible))
       .map(t => [
         t.tileKey.mortonCode(),
         t.objects[0]?.userData.terrainCropLevel ?? t.tileKey.level,
       ]),
   )
-  const warm = selected.filter((e: any) =>
+  const warm = selected.filter((e) =>
     window.warmKeys?.has(e.tileKey.mortonCode()),
   )
   // A retreat keeps all four children visible until they reach the parent surface.
-  function covered(key: any, minLevel: number) {
+  function covered(key: import("@xyzmaps/harp-geoutils").TileKey, minLevel: number) {
     const code = key.mortonCode()
     return (
-      drawn.get(code) >= minLevel ||
-      [0, 1, 2, 3].every(i => drawn.get(code * 4 + i) >= minLevel)
+      (drawn.get(code) ?? -Infinity) >= minLevel ||
+      [0, 1, 2, 3].every(i => (drawn.get(code * 4 + i) ?? -Infinity) >= minLevel)
     )
   }
-  const demoted = warm.filter((e: any) => !covered(e.tileKey, e.tileKey.level))
-  const uncovered = entries.filter((e: any) => {
+  const demoted = warm.filter((e) => !covered(e.tileKey, e.tileKey.level))
+  const uncovered = entries.filter((e) => {
     if (covered(e.tileKey, 0)) return false
     for (let k = e.tileKey; ; k = k.parent()) {
       if (drawn.has(k.mortonCode())) return false
@@ -49,7 +49,7 @@ function inspectCoverage() {
   const surfaces = []
   let overlaps = 0
   for (const t of tiles.values()) {
-    const mesh = t.objects.find((o: any) => o.isMesh && o.visible)
+    const mesh = t.objects.find((o): o is import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial> => (o as import("three").Mesh).isMesh && o.visible)
     if (!mesh) continue
     for (let parent = t.tileKey; parent.level > 0; ) {
       parent = parent.parent()
@@ -61,7 +61,7 @@ function inspectCoverage() {
       .setPosition(t.center)
     surfaces.push(surface)
   }
-  const hits: any[] = []
+  const hits: import("three").Intersection[] = []
   let ground = 0,
     misses = 0
   for (let y = 0; y < 12; y++)
@@ -113,21 +113,21 @@ async function main() {
         (await mapboxToken()),
     )
     await page.waitForFunction(() =>
-      window.probe?.map.getDataSourceByName("terrain"),
+      window.probe?.map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource,
     )
     await page.evaluate(() => {
       const map = window.probe.map
       map.earth.environment.setClouds(false)
-      const terrain = map.getDataSourceByName("terrain")
-      const select = terrain.selectBudgetedTiles
-      const plan = terrain.planTileRequests
-      let raw: any
-      terrain.selectBudgetedTiles = function (entries: any, limit: any) {
+      const terrain = map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource
+      const select = terrain.selectBudgetedTiles!
+      const plan = terrain.planTileRequests!
+      let raw: NonNullable<Window["terrainTrace"]> | undefined
+      terrain.selectBudgetedTiles = function (entries, limit) {
         const selected = select.call(this, entries, limit)
         raw = { entries, selected, limit }
         return selected
       }
-      terrain.planTileRequests = function (selected: any, ...args: any[]) {
+      terrain.planTileRequests = function (selected, ...args: Parameters<typeof plan> extends [unknown, ...infer R] ? R : never) {
         window.terrainTrace =
           raw?.selected === selected
             ? raw
@@ -146,7 +146,7 @@ async function main() {
     ]) {
       for (const tilt of [80, 82, 84]) {
         await page.evaluate(
-          (v: number) => {
+          (v: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
             window.terrainTrace = null
             window.probe.map.lookAt(v)
           },
@@ -161,7 +161,7 @@ async function main() {
           () =>
             window.terrainTrace &&
             window.probe.map.visibleTileSet.dataSourceTileList.find(
-              (e: any) => e.dataSource.name === "terrain",
+              (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
             )?.allVisibleTileLoaded,
           null,
           { timeout: 120000, polling: 200 },
@@ -192,7 +192,7 @@ async function main() {
       tilt: 76,
       heading: 330,
     }
-    await page.evaluate((v: number) => {
+    await page.evaluate((v: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
       window.terrainTrace = null
       window.probe.map.lookAt(v)
     }, ridge)
@@ -200,17 +200,17 @@ async function main() {
       () =>
         window.terrainTrace &&
         window.probe.map.visibleTileSet.dataSourceTileList.find(
-          (e: any) => e.dataSource.name === "terrain",
+          (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
         )?.allVisibleTileLoaded,
       null,
       { timeout: 120000 },
     )
     await page.evaluate(() => {
       window.warmKeys = new Set(
-        window.terrainTrace.selected.map((e: any) => e.tileKey.mortonCode()),
+        window.terrainTrace!.selected.map((e) => e.tileKey.mortonCode()),
       )
     })
-    const waiting: any[] = []
+    const waiting: import("playwright").Route[] = []
     await page.route("**/mapbox.terrain-rgb/**", (route: import("playwright").Route) => {
       waiting.push(route)
     })
@@ -218,7 +218,7 @@ async function main() {
       shared = 0
     for (const heading of [340, 355, 15, 35, 55, 330]) {
       await page.evaluate(
-        (v: number) => {
+        (v: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
           window.terrainTrace = null
           window.probe.map.lookAt(v)
         },

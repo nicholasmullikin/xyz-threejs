@@ -315,7 +315,7 @@ describe("PickHandler", function () {
                             distance: 2168613.8654252696,
                             object: ({
                                 userData: {}
-                            } as any) as THREE.Object3D
+                            } as unknown) as THREE.Object3D
                         });
 
                         return target;

@@ -74,7 +74,7 @@ export class TerrainDataSource extends TileDataSource<TerrainTile> {
   async connect () {
     await super.connect()
     if (this.options.decoderOptions !== undefined) {
-      this.decoder.configure({}, this.options.decoderOptions)
+      this.decoder.configure({}, { ...this.options.decoderOptions })
     }
   }
 

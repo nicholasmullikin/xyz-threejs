@@ -1,6 +1,6 @@
 // Preserve harp's transferable ArrayBuffer contract for tile decoders. Untagged
 // tiles retain the original MVT bytes, including the zero-length empty tile.
-function attachRoofTags(tile: ArrayBuffer, tags: any) {
+function attachRoofTags(tile: ArrayBuffer, tags: ArrayBuffer | null | undefined) {
     if (!tags || !tile.byteLength) return tile;
     const out = new Uint8Array(8 + tile.byteLength + tags.byteLength);
     out.set([69, 82, 66, 49]); // ERB1 envelope
@@ -88,7 +88,7 @@ function splitRoofTags(input: ArrayBuffer) {
     // OpenMapTiles may merge hundreds of unrelated same-height footprints into
     // one MVT feature. Validate each polygon independently in the z12 tag grid.
     const tags = {
-        match(id: any, x: number, y: number, extent: number, minX: number, minY: number, maxX: number, maxY: number) {
+        match(id: number | undefined, x: number, y: number, extent: number, minX: number, minY: number, maxX: number, maxY: number) {
             const scale = 4096 / extent,
                 left = (x % 4) * 4096,
                 top = (y % 4) * 4096;

@@ -2,7 +2,7 @@
 // Licensed under Apache 2.0, see full license in LICENSE
 // SPDX-License-Identifier: Apache-2.0
 
-const fragmentShader = (vars: any) => `
+const fragmentShader = (vars: { COLOR_STEPS_COUNT: number }) => `
 #define COLOR_STEPS_COUNT ${vars.COLOR_STEPS_COUNT}
 
 varying float vAltitude;

@@ -1,14 +1,14 @@
 // Coarsen locally planar ground while keeping every perimeter vertex. A fine
 // neighbour or a sampling hole can meet a coarse block without a T-junction.
-function compactGround(pos: any, normal: any, heights: any, side: number, tolerance: number) {
-    const index: any[] = [],
+function compactGround(pos: number[] | Float32Array<ArrayBuffer>, normal: number[] | Int16Array<ArrayBuffer>, heights: number[] | Float32Array<ArrayBuffer>, side: number, tolerance: number) {
+    const index: number[] = [],
         div = side - 1;
     const vertex = (x: number, y: number) => y * side + x,
-        finite = (i: any) => Number.isFinite(heights[i]);
-    function emit(a: any, b: any, c: any) {
+        finite = (i: number) => Number.isFinite(heights[i]);
+    function emit(a: number, b: number, c: number) {
         if (finite(a) && finite(b) && finite(c)) index.push(a, b, c);
     }
-    function cell(x: any, y: any) {
+    function cell(x: number, y: number) {
         const a = vertex(x, y),
             b = a + 1,
             c = a + side,

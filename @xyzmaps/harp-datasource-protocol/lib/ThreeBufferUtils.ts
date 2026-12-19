@@ -49,7 +49,7 @@ export namespace ThreeBufferUtils {
     export function fromThreeBufferAttribute(
         bufferAttribute: ThreeBufferAttribute
     ): BufferAttribute {
-        const buffer = (bufferAttribute.array as any) as ArrayBufferView;
+        const buffer = (bufferAttribute.array as unknown) as ArrayBufferView;
         return {
             name: bufferAttribute.name,
             buffer: buffer.buffer,

@@ -1,3 +1,4 @@
+import type { TerrainHeight, SurfacePages } from "./render-types";
 import canopy_boundsData from "./canopy-bounds.json" with { type: "json" };
 import * as canopyGridModule from "./canopy-grid.ts";
 const vertex = `
@@ -90,7 +91,7 @@ void main(){
  vec3 color=tint*(.58+1.95*leaf.r)*light*(.78+.24*n.z)*mix(.87,1.13,interior);
  gl_FragColor=vec4(color,opacity);
 }`;
-function createPatch(THREE: typeof import("../three"), map: any, tile: any, values: any, atlas: any, getHeight: any, getSurfacePages: any, sun: any) {
+function createPatch(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, tile: import("./math").PageAddress, values: Float32Array, atlas: import("three").Texture | undefined, getHeight: TerrainHeight, getSurfacePages: SurfacePages, sun: {value: import("three").Vector3}) {
     const { latitudeAt } = canopyGridModule;
     const n = 2 ** tile.z,
         longitude = ((tile.x + 0.5) / n) * 360 - 180,
@@ -127,7 +128,7 @@ function createPatch(THREE: typeof import("../three"), map: any, tile: any, valu
         sunDirection: sun,
         patchWidth: { value: width },
         hasPage: { value: 0 },
-        surfacePage: { value: null },
+        surfacePage: { value: null as import("three").Texture | null },
         surfaceUv: { value: new THREE.Vector4() },
         canopyAtlas: { value: atlas },
         spriteBounds: { value: canopy_boundsData.map(b => new THREE.Vector4(...b)) }
@@ -146,14 +147,14 @@ function createPatch(THREE: typeof import("../three"), map: any, tile: any, valu
     mesh.onBeforeRender = () => {
         const page = getSurfacePages(key, 0).base;
         uniforms.hasPage.value = page && page.z >= 12 ? 1 : 0;
-        uniforms.surfacePage.value = uniforms.hasPage.value ? page.texture : null;
+        uniforms.surfacePage.value = uniforms.hasPage.value ? page!.texture : null;
         if (page) uniforms.surfaceUv.value.fromArray(page.uv);
         material.uniformsNeedUpdate = true;
     };
     mesh.onAfterRender = () => {
         uniforms.surfacePage.value = null;
     };
-    let revision: any;
+    let revision: number | string | undefined;
     function updateGround() {
         const next = getHeight.revisionForTile(tile.x, tile.y, tile.z);
         if (revision === next) return false;

@@ -1,3 +1,4 @@
+import type { VectorTileLayer } from "@mapbox/vector-tile";
 import { regionalLanduse } from "./regional-landuse.ts";
 // Use the same world lattice on both sides of a clipped road. Spacing is
 // coarser than actual fixtures: one point can represent a group of lamps.
@@ -7,7 +8,7 @@ function noise(a: number, b: number) {
     h = Math.imul(h ^ (h >>> 16), 2246822507);
     return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
-export function regionalLights(layers: any, tile: any) {
+export function regionalLights(layers: Record<string, VectorTileLayer>, tile: import("./math").PageAddress) {
     const landuse = regionalLanduse(layers);
     const groups: number[][][] = [[], [], []];
     const n = 2 ** tile.z;
@@ -23,7 +24,7 @@ export function regionalLights(layers: any, tile: any) {
             p = f.properties;
         if (
             f.type !== 2 ||
-            !["motorway", "trunk", "primary", "secondary", "tertiary"].includes(p.class) ||
+            !["motorway", "trunk", "primary", "secondary", "tertiary"].includes(String(p.class)) ||
             p.brunnel === "tunnel" ||
             p.lit === "no" ||
             p.lit === false ||
@@ -81,7 +82,7 @@ export function regionalLights(layers: any, tile: any) {
     const buildings = layers.building;
     for (let i = 0; buildings && i < buildings.length; i++) {
         const f = buildings.feature(i);
-        if (f.type !== 3 || f.properties.hide_3d || f.properties.render_min_height > 0) continue;
+        if (f.type !== 3 || f.properties.hide_3d || Number(f.properties.render_min_height) > 0) continue;
         // Pick ends of a long exterior wall. Bright industrial frontage and
         // larger buildings remain legible against the more regular road rows.
         for (const ring of f.loadGeometry()) {
@@ -101,7 +102,7 @@ export function regionalLights(layers: any, tile: any) {
                 }
             }
             // Outer rings wind clockwise in the tile's downward-y coordinates.
-            if (area <= 0 || (best * tileMetres) / f.extent < 50) continue;
+            if (!a || !b || area <= 0 || (best * tileMetres) / f.extent < 50) continue;
             const metres = (best * tileMetres) / f.extent;
             const district = landuse((a.x + b.x) / (2 * f.extent), (a.y + b.y) / (2 * f.extent));
             const count =
@@ -125,9 +126,9 @@ export function regionalLights(layers: any, tile: any) {
         }
     }
     // Prefer bridges, then building frontage when a dense tile hits its budget.
-    const points: any[] = [],
+    const points: number[] = [],
         counts = [],
-        appearance: any[] = [];
+        appearance: number[] = [];
     for (const group of groups) {
         const count = Math.min(group.length, 1536 - points.length / 4);
         for (let i = 0; i < count; i++) {

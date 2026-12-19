@@ -24,7 +24,7 @@ async function main() {
         })
       }
       const page = await context.newPage(), errors = browserErrors(page), requests = []
-      page.on("request", (request: any) => { if (request.url().includes("earth-road-worker")) requests.push(request.url()) })
+      page.on("request", (request: { url: () => string | string[] }) => { if (request.url().includes("earth-road-worker")) requests.push(request.url()) })
       await installProbe(page)
       const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
       url.search = new URLSearchParams({
@@ -54,7 +54,7 @@ async function main() {
       assert.ok(requests.length > 0, `${name}: lazy worker request missing`)
       await page.waitForFunction(() => {
         let found=false
-        window.probe.map.scene.traverse((object: any) => { if (object.material?.defines?.EARTH_STYLIZED_ROADS && object.material.uniforms.roadFade.value === 1) found=true })
+        window.probe.map.scene.traverse((object: ProbeNode) => { if (object.material?.defines?.EARTH_STYLIZED_ROADS && object.material.uniforms.roadFade.value === 1) found=true })
         return found
       }, null, { timeout: 15000 })
       await page.evaluate(() => window.probe.map.renderSync())
@@ -62,7 +62,7 @@ async function main() {
       await page.evaluate(() => { window.probe.map.earth.roads.setEnabled(false); window.probe.map.renderSync() })
       await page.waitForTimeout(300)
       const offImage = await page.screenshot()
-      const pixels = (image: any) => sharp(image).extract({left:330,top:100,width:600,height:550}).removeAlpha().raw().toBuffer()
+      const pixels = (image: Buffer) => sharp(image).extract({left:330,top:100,width:600,height:550}).removeAlpha().raw().toBuffer()
       const a=await pixels(on), b=await pixels(offImage)
       let changed=0
       for(let i=0;i<a.length;i+=3) if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>2) changed++

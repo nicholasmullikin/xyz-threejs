@@ -28,7 +28,7 @@ function onAttributionTriggerClick () {
   updateUi(state)
 }
 
-function onWindowMessage (event: any) {
+function onWindowMessage (event: MessageEvent<{ type: string; dataset: string }>) {
   if (typeof event.data !== 'object' || event.data.type !== 'dataset-change') {
     return
   }
@@ -37,7 +37,7 @@ function onWindowMessage (event: any) {
   updateUi(state)
 }
 
-function updateUi (state: any) {
+function updateUi (state: { currentDataset: string; isAttributionPopupVisible: boolean; }) {
   attributionTrigger.classList.toggle('active', state.isAttributionPopupVisible)
   attributionPopup.style.display = state.isAttributionPopupVisible ? 'block' : 'none'
   sampleAttribution.style.display = state.currentDataset === datasetList[0] ? 'block' : 'none'

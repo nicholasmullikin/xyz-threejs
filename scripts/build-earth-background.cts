@@ -51,7 +51,7 @@ async function build() {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
     })
-    page.on("pageerror", (e: any) => console.error(e.message))
+    page.on("pageerror", (e: Error) => console.error(e.message))
     await page.addInitScript(() => {
       window.addEventListener("earth-ready", event => {
         window.earthCapture = event.detail

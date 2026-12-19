@@ -1,7 +1,7 @@
 // Centering tile coordinates leaves room for buffered footprints crossing a tile edge.
 // A z14 tile at the equator has a 7.5 cm step; standard MVT corners are exactly representable.
 const SCALE = 32768;
-function pack(values: any) {
+function pack(values: number[]) {
     const result = new Int16Array(values.length);
     for (let i = 0; i < values.length; i++) {
         const encoded = Math.round((values[i] - 0.5) * SCALE);

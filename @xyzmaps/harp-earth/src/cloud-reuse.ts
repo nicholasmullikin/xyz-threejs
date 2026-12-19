@@ -1,13 +1,18 @@
+import type { Texture, Matrix3, Matrix4, Vector3 } from "three";
+interface CloudFrame {
+    time: number; width: number; height: number; steps: number; preset: number; lightStep: number;
+    coverage: Texture; noise: Texture; camera: Vector3; rotation: Matrix3; projection: Matrix4; sun: Vector3;
+}
 // Reuse a stationary cloud frame briefly while the slow wind moves by less
 // than the raymarch's spatial resolution. Any camera, lighting, source or
 // quality change invalidates it immediately.
 function createCloudReuse(intervalMs = 120) {
-    let snapshot: any;
-    const version = (texture: any) => texture?.version ?? 0;
-    function equal(a: any, b: any) {
+    let snapshot: (CloudFrame & {now: number; coverageVersion: number; noiseVersion: number}) | undefined;
+    const version = (texture: import("three").Texture) => texture?.version ?? 0;
+    function equal<T extends {equals(value: T): boolean}>(a: T, b: T) {
         return !!a && !!b && a.equals(b);
     }
-    function canReuse(state: any, now: number) {
+    function canReuse(state: CloudFrame, now: number) {
         const s = snapshot;
         return (
             !!s &&
@@ -29,9 +34,10 @@ function createCloudReuse(intervalMs = 120) {
             equal(state.sun, s.sun)
         );
     }
-    function record(state: any, now: number) {
+    function record(state: CloudFrame, now: number) {
         if (!snapshot)
             snapshot = {
+                ...state, now, coverageVersion: version(state.coverage), noiseVersion: version(state.noise),
                 camera: state.camera.clone(),
                 rotation: state.rotation.clone(),
                 projection: state.projection.clone(),

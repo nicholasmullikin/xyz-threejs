@@ -9,11 +9,11 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-async function check(browser: any, token: string) {
+async function check(browser: import("playwright").Browser, token: string) {
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } })
-  const urls: any[] = [],
+  const urls: string[] = [],
     errors = browserErrors(page)
-  page.on("request", (req: any) => urls.push(new URL(req.url()).pathname))
+  page.on("request", (req: { url: () => string | URL }) => urls.push(new URL(req.url()).pathname))
   let release
   const held = new Promise(resolve => {
     release = resolve
@@ -36,12 +36,14 @@ async function check(browser: any, token: string) {
     await page.waitForFunction(() => window.probe?.map?.earth)
     const width = async (expected: number) =>
       page.waitForFunction(
-        (w: any) => {
+        (w: number) => {
           let found = false
-          window.probe.map.scene.traverse((node: any) => {
+          window.probe.map.scene.traverse(object => {
+          const node = object as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
+            const material = Array.isArray(node.material) ? node.material[0] : node.material
             if (
-              node.material?.uniforms?.fallbackSurface?.value?.image?.width ===
-              w
+              material && "uniforms" in material &&
+              material.uniforms.fallbackSurface?.value?.image?.width === w
             )
               found = true
           })
@@ -110,12 +112,12 @@ async function check(browser: any, token: string) {
   }
 }
 
-async function smallBackground(browser: any) {
+async function smallBackground(browser: import("playwright").Browser) {
   const page = await browser.newPage({ viewport: { width: 420, height: 260 } })
   try {
     await installProbe(page)
     const urls: string[] = []
-    page.on("request", (req: any) => urls.push(new URL(req.url()).pathname))
+    page.on("request", (req: { url: () => string | URL }) => urls.push(new URL(req.url()).pathname))
     await page.addInitScript(() =>
       sessionStorage.setItem(
         "earth-background-orbit-v1",
@@ -128,9 +130,10 @@ async function smallBackground(browser: any) {
     await page.waitForFunction(() => window.probe?.imagery?.ready)
     await page.waitForFunction(() => {
       let width = 0
-      window.probe.map.scene.traverse((node: any) => {
-        const material = node.material
-        if (material?.defines?.EARTH_ORBITAL)
+      window.probe.map.scene.traverse(object => {
+          const node = object as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
+        const material = Array.isArray(node.material) ? node.material[0] : node.material
+        if (material && "defines" in material && "uniforms" in material && material.defines?.EARTH_ORBITAL)
           width = material.uniforms.earthMap.value.image.width
       })
       return width === 1024
@@ -147,7 +150,7 @@ async function smallBackground(browser: any) {
 
 // Re-upload the same image after the worker exits. A successful first
 // upload can hide a stale GPU resource until context restoration.
-async function checkSurfaceTransfer(browser: any, blocked: boolean) {
+async function checkSurfaceTransfer(browser: import("playwright").Browser, blocked: boolean) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   try {
     const errors = browserErrors(page)
@@ -170,12 +173,12 @@ async function checkSurfaceTransfer(browser: any, blocked: boolean) {
     })
     await page.goto(previewURL + "/harp/rendering_globe-atmosphere.html?cloud=off")
     const surface = await page.waitForFunction(() => {
-      const texture = window.probe?.map.scene.children.find(
-        (o: any) => o.material?.uniforms?.fallbackSurface,
+      const texture = (window.probe?.map.scene.children as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[] | undefined)?.find(
+        (o: import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>) => o.material.uniforms.fallbackSurface,
       )?.material.uniforms.fallbackSurface.value
       return texture?.image?.width === 4096 && texture
     })
-    const result = await surface.evaluate((texture: any) => {
+    const result = await surface.evaluate((texture) => {
       const gl = document.createElement("canvas").getContext("webgl")!
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture.image)

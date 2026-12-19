@@ -807,7 +807,7 @@ describe("TextElementsRenderer", function () {
 
     beforeEach(async function () {
         if (inNodeContext) {
-            (global as any).window = { location: { href: "http://harp.gl" } };
+            (global as unknown as { window?: unknown }).window = { location: { href: "http://harp.gl" } };
         }
 
         fixture = new TestFixture(sandbox);
@@ -817,7 +817,7 @@ describe("TextElementsRenderer", function () {
     afterEach(function () {
         sandbox.restore();
         if (inNodeContext) {
-            delete (global as any).window;
+            delete (global as unknown as { window?: unknown }).window;
         }
     });
 
@@ -845,11 +845,11 @@ describe("TextElementsRenderer", function () {
                 expect(iconStates).has.lengthOf(textFrameStates.length);
             }
 
-            textFrameStates.forEach((e: any) =>
+            textFrameStates.forEach((e) =>
                 expect(e).lengthOf(frameCount, "one state per frame required")
             );
 
-            iconStates?.forEach((e: any) =>
+            iconStates?.forEach((e) =>
                 expect(e).lengthOf(frameCount, "one state per frame required")
             );
             // Only used to identify some text elements for testing purposes.

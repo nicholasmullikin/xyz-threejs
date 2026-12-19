@@ -17,7 +17,7 @@ describe("LongPressHandler", function () {
         clientX: 0,
         clientY: 0
     } as MouseEvent;
-    const dummyTouchEvent = ({
+    const dummyTouchEvent = {
         changedTouches: [
             {
                 clientX: 0,
@@ -25,7 +25,7 @@ describe("LongPressHandler", function () {
                 identifier: 0
             }
         ]
-    } as any) as TouchEvent;
+    } as unknown as TouchEvent;
 
     let element: HTMLElement;
     let eventMap: Map<string, EventListener>;
@@ -45,14 +45,14 @@ describe("LongPressHandler", function () {
 
     beforeEach(function () {
         eventMap = new Map();
-        element = ({
+        element = {
             addEventListener: (event: string, listener: EventListener) => {
                 eventMap.set(event, listener);
             },
             removeEventListener: (event: string, _: EventListener) => {
                 eventMap.delete(event);
             }
-        } as any) as HTMLElement;
+        } as unknown as HTMLElement;
         longPressSpy = sinon.spy();
         tapSpy = sinon.spy();
         longPressHandler = new LongPressHandler(element, longPressSpy, tapSpy);

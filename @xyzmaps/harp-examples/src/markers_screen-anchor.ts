@@ -234,7 +234,7 @@ export namespace GeoToScreenExample {
                 break;
         }
 
-        anchorUpdateTimeout = setTimeout(updateAnchors, 0.1) as any;
+        anchorUpdateTimeout = window.setTimeout(updateAnchors, 0.1);
     }
 
     function stopAnchorUpdate() {

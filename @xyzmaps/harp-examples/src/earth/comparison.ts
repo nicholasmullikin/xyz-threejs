@@ -8,7 +8,22 @@ const groundWidth =
         (reference.east - reference.west)) /
     360;
 
-function createComparison({ map, root, bar, button, element, setMode, getMode, getSunHour, closePanel }: any) {
+type ComparisonContext = Pick<import("@xyzmaps/harp-earth/src/runtime").EarthControlsContext, "map" | "setMode" | "getMode" | "getSunHour"> & {
+    root: HTMLElement; bar: HTMLElement;
+    button(parent: HTMLElement, label: string, fn: () => void | Promise<void>): HTMLButtonElement;
+    element<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, className?: string, text?: string): HTMLElementTagNameMap[K];
+    closePanel(): void;
+};
+interface GoogleMap {
+    getCenter(): { toJSON(): { lat: number; lng: number } };
+    getZoom(): number;
+    setCenter(center: { lat: number; lng: number }): void;
+    setZoom(zoom: number): void;
+}
+interface GoogleMapsApi {
+    maps: { Map: new (element: HTMLElement, options: { mapTypeId: string; mapTypeControl: boolean; streetViewControl: boolean; fullscreenControl: boolean; gestureHandling: string }) => GoogleMap; event: { clearInstanceListeners(map: GoogleMap): void } };
+}
+function createComparison({ map, root, bar, button, element, setMode, getMode, getSunHour, closePanel }: ComparisonContext) {
     const trigger = button(bar, "Layers", open);
     trigger.setAttribute("aria-expanded", "false");
     const panel = element("div", root, "earth-compare");
@@ -82,8 +97,8 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
     const message = element("span", surface, "earth-compare-message");
     message.setAttribute("role", "status");
     let current = "",
-        googleMap: any,
-        loading: any,
+        googleMap: GoogleMap | undefined,
+        loading: Promise<unknown> | undefined,
         disposed = false;
     function camera() {
         const { latitude, longitude } = map.target;
@@ -94,7 +109,7 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
     }
     function updateLink() {
         const center = current === "live" && googleMap && googleMap.getCenter();
-        const view = center ? { ...center.toJSON(), zoom: googleMap.getZoom() } : camera();
+        const view = center ? { ...center.toJSON(), zoom: googleMap!.getZoom() } : camera();
         link.href =
             "https://www.google.com/maps/@?" +
             new URLSearchParams({
@@ -142,15 +157,15 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
             if (disposed || current !== "live") return;
             const { lat, lng, zoom } = camera();
             if (!googleMap)
-                googleMap = new (window as Window & {google?: any}).google.maps.Map(live, {
+                googleMap = new (window as Window & {google?: GoogleMapsApi}).google!.maps.Map(live, {
                     mapTypeId: "terrain",
                     mapTypeControl: false,
                     streetViewControl: false,
                     fullscreenControl: false,
                     gestureHandling: "greedy"
                 });
-            googleMap.setCenter({ lat, lng });
-            googleMap.setZoom(Math.round(zoom));
+            googleMap!.setCenter({ lat, lng });
+            googleMap!.setZoom(Math.round(zoom));
             message.textContent = "";
         } catch {
             if (!disposed && current === "live")
@@ -196,7 +211,7 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
                 frameReference();
             setMode(value);
         } else if (value === "live") showLive();
-        else setMode(value);
+        else setMode(value as import("@xyzmaps/harp-earth/src/runtime").EarthMode);
         updateLink();
     }
     function open() {
@@ -217,7 +232,7 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
     }
     select.onchange = () => change(select.value);
     link.onfocus = link.onpointerdown = link.onclick = updateLink;
-    const keydown = (event: any) => {
+    const keydown = (event: KeyboardEvent) => {
         if (panel.hidden) return;
         if (event.key === "Escape") {
             event.preventDefault();
@@ -240,7 +255,7 @@ function createComparison({ map, root, bar, button, element, setMode, getMode, g
 
             if (visibleFps !== undefined) map.maxFps = visibleFps;
             window.removeEventListener("keydown", keydown, true);
-            if (googleMap) (window as Window & { google?: any }).google.maps.event.clearInstanceListeners(googleMap);
+            if (googleMap) (window as Window & { google?: GoogleMapsApi }).google!.maps.event.clearInstanceListeners(googleMap);
         }
     };
 }

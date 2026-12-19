@@ -54,15 +54,15 @@ const routes = [
 
 // Sample the composited WebGL canvas before the browser discards its drawing buffer.
 // This excludes DOM controls, which otherwise make a blank map pass a contrast test.
-function readRenderedFrame({ fullSize, pose }: any) {
+function readRenderedFrame({ fullSize, pose }: { fullSize: boolean; pose?: number[] }) {
   const map = window.probe.map
-  return new Promise((resolve, reject) => {
+  return new Promise<{sample: string; image?: string; altitude: number}>((resolve, reject) => {
     const timeout = setTimeout(() => {
-      map.removeEventListener("didrender", rendered)
+      map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, rendered)
       reject(new Error("No rendered frame received within 10 seconds"))
     }, 10000)
     function rendered() {
-      map.removeEventListener("didrender", rendered)
+      map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, rendered)
       clearTimeout(timeout)
       try {
         const source = map.renderer.domElement
@@ -84,7 +84,7 @@ function readRenderedFrame({ fullSize, pose }: any) {
         reject(error)
       }
     }
-    map.addEventListener("didrender", rendered)
+    map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, rendered)
     if (pose) {
       const [latitude, longitude, altitude, distance, tilt, heading] = pose
       map.lookAt({
@@ -98,7 +98,7 @@ function readRenderedFrame({ fullSize, pose }: any) {
   })
 }
 
-function summarize(pixels: any) {
+function summarize(pixels: Buffer) {
   let dark = 0,
     bright = 0
   const histogram = new Uint32Array(256)
@@ -120,7 +120,7 @@ function summarize(pixels: any) {
   }
 }
 
-function difference(a: any, b: number[]) {
+function difference(a: Buffer, b: Buffer) {
   let total = 0,
     large = 0
   for (let i = 0; i < a.length; i += 3) {
@@ -135,12 +135,12 @@ function difference(a: any, b: number[]) {
   return { mean: (total * 3) / a.length, large: (large * 3) / a.length }
 }
 
-async function capture(page: import("playwright").Page, fullSize = false, pose?: any) {
-  const { sample, image, altitude }: any = await page.evaluate(readRenderedFrame, {
+async function capture(page: import("playwright").Page, fullSize = false, pose?: number[]) {
+  const { sample, image, altitude } = await page.evaluate(readRenderedFrame, {
     fullSize,
     pose,
   })
-  const pixels = await sharp(Buffer.from(sample, "base64"))
+  const pixels: Buffer = await sharp(Buffer.from(sample, "base64"))
     .removeAlpha()
     .raw()
     .toBuffer()
@@ -168,10 +168,10 @@ async function slowTurn(page: import("playwright").Page, from: number[]) {
   return turns.sort((a, b) => a - b)[Math.floor(turns.length / 2)]
 }
 
-async function runRoute(page: import("playwright").Page, route: any, out: any) {
+async function runRoute(page: import("playwright").Page, route: typeof routes[number], out: string) {
   const { name, from, to } = route
   await page.evaluate(
-    ({ name, lon }: any) => {
+    ({ name, lon }) => {
       const earth = window.probe.map.earth
       earth.setSunHour((12 + (-112.15 - lon) / 15 + 24) % 24)
       earth.setMode(name === "terrain" ? "c" : "a")
@@ -197,27 +197,27 @@ async function runRoute(page: import("playwright").Page, route: any, out: any) {
   }
   await page.waitForFunction(() => {
     const cut = window.probe.map.visibleTileSet.dataSourceTileList.find(
-      (entry: any) => entry.dataSource.name === "terrain",
+      (entry: { dataSource: { name: string } }) => entry.dataSource.name === "terrain",
     )
-    return cut?.renderedTiles.size > 0
+    return (cut?.renderedTiles.size ?? 0) > 0
   })
   // Allow the initial view to resolve. Subsequent LOD changes occur during the measured move.
   await page.waitForTimeout(1200)
-  const frames: any[] = [],
+  const frames: (ReturnType<typeof summarize> & { i: number; altitude: number; change?: ReturnType<typeof difference> })[] = [],
     images = [],
     failures = []
-  let first, previous, endpoint: any
+  let first!: Buffer, previous!: Buffer, endpoint!: Buffer
   const half = 16
   for (let i = 0; i <= half * 2; i++) {
     const t = i <= half ? i / half : (2 * half - i) / half
-    const pose = from.map((x: number, j: any) => x + t * (to[j] - x))
+    const pose = from.map((x, j) => x + t * (to[j] - x))
     const keep = i === 0 || i === half || i === half * 2
     const { altitude, png, pixels } = await capture(page, keep, pose)
     const stats = summarize(pixels)
     if (stats.range < 9 || stats.bright < 0.02)
       failures.push(`blank or near-uniform frame ${i}`)
     const change = previous && difference(previous, pixels)
-    if (change?.large > 0.25)
+    if (change && change.large > 0.25)
       failures.push(`abrupt full-screen change at frame ${i}`)
     if (keep) {
       const file = `${name}-${i}.png`
@@ -235,7 +235,7 @@ async function runRoute(page: import("playwright").Page, route: any, out: any) {
     const crossings = frames.filter((f, i) => i &&
       (f.altitude < 32000) !== (frames[i - 1].altitude < 32000))
     if (crossings.length !== 2) failures.push("missed the 32 km haze transition")
-    if (crossings.some(f => f.change.mean > 0.9))
+    if (crossings.some(f => f.change!.mean > 0.9))
       failures.push("atmospheric brightness jumped across 32 km")
   } else if (outbound < 1)
     failures.push("camera motion produced indistinguishable endpoints")

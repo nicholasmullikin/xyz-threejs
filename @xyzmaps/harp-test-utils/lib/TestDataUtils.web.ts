@@ -77,14 +77,14 @@ export function loadTestResourceWeb(
 ): Promise<string>;
 
 /** @hidden */
-export function loadTestResourceWeb(module: string, fileName: string, type: "json"): Promise<any>;
+export function loadTestResourceWeb(module: string, fileName: string, type: "json"): Promise<unknown>;
 
 /** @hidden */
 export function loadTestResourceWeb(
     module: string,
     fileName: string,
     type: "arraybuffer" | "text" | "json"
-): Promise<any> {
+): Promise<unknown> {
     const url = getTestResourceUrl(module, fileName);
 
     return fetch(url).then(response => {

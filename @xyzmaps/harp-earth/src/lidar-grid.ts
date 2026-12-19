@@ -18,7 +18,7 @@ function tileFrame(x: number, y: number, z: number) {
         metres: span * Math.cos(lat)
     };
 }
-function inside(ring: any, x: number, y: number) {
+function inside(ring: number[], x: number, y: number) {
     let hit = false;
     for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
         const xi = ring[i],
@@ -29,14 +29,14 @@ function inside(ring: any, x: number, y: number) {
     }
     return hit;
 }
-function surveyAt(list: any, x: number, y: number) {
-    return list.find((row: any) =>
+function surveyAt(list: [string, unknown, unknown, number[][][]][], x: number, y: number) {
+    return list.find((row) =>
         row[3].some(
-            (poly: any) => inside(poly[0], x, y) && !poly.slice(1).some((ring: any) => inside(ring, x, y))
+            (poly) => inside(poly[0], x, y) && !poly.slice(1).some((ring) => inside(ring, x, y))
         )
     )?.[0];
 }
-function possibleNodes(ept: any, frame: any, elevation: number, spacing: number) {
+function possibleNodes(ept: {bounds: number[]; span: number}, frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, elevation: number, spacing: number) {
     const b = ept.bounds,
         scale = b[3] - b[0],
         nativeSpacing = spacing / Math.cos(frame.lat);
@@ -143,7 +143,7 @@ function createRaster(divisions: number) {
             }
         const pos = new Float32Array(size * 3),
             normals = new Float32Array(size * 3),
-            index: any[] = [];
+            index: number[] = [];
         let lo = Infinity,
             hi = -Infinity;
         for (let y = 0; y < side; y++)
@@ -216,7 +216,7 @@ function createRaster(divisions: number) {
     return { add, mesh, observations };
 }
 // Use the same diagonal as mesh generation, including the edges of holes.
-function heightInGrid(grid: any, div: number, u: number, v: number) {
+function heightInGrid(grid: Float32Array<ArrayBuffer>, div: number, u: number, v: number) {
     if (u < 0 || v < 0 || u > 1 || v > 1) return;
     const x = Math.min(div - 1, Math.floor(u * div)),
         y = Math.min(div - 1, Math.floor(v * div)),

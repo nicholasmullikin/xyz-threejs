@@ -8,18 +8,18 @@ test("night page changes preserve shared lights and reverse without a full fade"
   const map = { zoomLevel: 9, target: { latitude: 12, longitude: 120 },
     renderer: { capabilities: { isWebGL2: true } }, update() {} }
   const sky = { uniforms: { sunDirection: { value: new THREE.Vector3(0, -1, 0) } } }
-  const uniforms: Record<string, any> = {
-    nightDetailMap: {}, nightPilotBlend: {}, lightsEnabled: { value: true },
+  const uniforms = {
+    nightDetailMap: {} as {value: import("three").Texture | null}, nightPilotBlend: {}, lightsEnabled: { value: true },
     nightCenter: { value: new THREE.Vector2() }, nightDetailFade: { value: 0 },
     nightOverlap: { value: new THREE.Vector3() },
     nightRegionOverlap: { value: new THREE.Vector3() },
   }
-  const status: Record<string, any> = { nightPageRequests: 0 }
+  const status = { nightPageRequests: 0, nightPage: undefined as string | undefined }
   let resolve
-  const detail = createNightDetail(THREE, map, sky, { load(url: string, done: any) { resolve = done } }, uniforms, status)
+  const detail = createNightDetail(THREE, map, sky, { load(url: string, done: (texture: import("three").Texture) => void) { resolve = done } }, uniforms, status)
   const tick = (t: number) => detail.update("a", t)
   const overlap = uniforms.nightOverlap.value
-  ;(global as Record<string, any>).document = { hidden: false }
+  ;(global as Record<string, unknown>).document = { hidden: false }
   try {
     tick(0)
     tick(170)
@@ -54,13 +54,13 @@ test("night page changes preserve shared lights and reverse without a full fade"
     assert.equal(uniforms.nightDetailMap.value, null)
   } finally {
     detail.dispose()
-    delete (global as Record<string, any>).document
+    delete (global as Record<string, unknown>).document
   }
 })
 
 test("regional night tiles wrap longitude and hold the same window at the Mercator limits", () => {
   const { regionalWindow } = load("night-pilot")
-  const at = (latitude: number, longitude: number, window?: any) => regionalWindow({latitude, longitude}, window)
+  const at = (latitude: number, longitude: number, window?: {x: number; y: number}) => regionalWindow({latitude, longitude}, window)
   const first = at(0, 179.9)
   assert.deepEqual(first, {x: -2, y: 62})
   assert.equal(at(0, -179.9, first), first)
@@ -75,21 +75,21 @@ test("regional night tiles wrap longitude and hold the same window at the Mercat
 
 test("regional atlas holds old detail through a failed request and reuses overlapping tiles", () => {
   const { createNightPilot } = load("night-pilot")
-  const uniforms: Record<string, any> = {
+  const uniforms = {
     nightRegion: { value: new THREE.Vector2() },
     nightRegionOverlap: { value: new THREE.Vector3() },
-    nightPilotBlend: {}, nightDetailMap: {},
+    nightPilotBlend: {}, nightDetailMap: {} as {value: import("three").Texture | null},
   }
-  const status: Record<string, any> = {}, urls: any[] = []
+  const status: { nightPage?: string; nightRegionPage?: string; nightRegionRequests?: number; nightRegionBytes?: number; nightPilot?: { blend: number; ready: boolean } } = {}, urls: string[] = []
   let complete, fail, disposed = 0
-  const loader = { load(url: string, ok: any, _: any, error: any) {
+  const loader = { load(url: string, ok: (texture: {userData: {encodedBytes: number}; dispose(): void}) => void, _: unknown, error: () => void) {
     urls.push(url)
     complete = () => ok({userData: {encodedBytes: 20}, dispose() { disposed++ }})
     fail = error
     return () => {}
   } }
-  ;(global as Record<string, any>).location = { search: "?nightImagery=regional" }
-  ;(global as Record<string, any>).document = { hidden: false, createElement: () => ({
+  ;(global as Record<string, unknown>).location = { search: "?nightImagery=regional" }
+  ;(global as Record<string, unknown>).document = { hidden: false, createElement: () => ({
     getContext: () => ({ fillRect() {}, drawImage() {} }),
   }) }
   const pilot = createNightPilot(THREE, { update() {} }, loader, uniforms, status, () => {})
@@ -103,7 +103,7 @@ test("regional atlas holds old detail through a failed request and reuses overla
       complete!()
     }
     for (let i = 0; i < 10; i++) tick()
-    assert.equal(status.nightPilot.blend, 1)
+    assert.equal(status.nightPilot!.blend, 1)
     assert.equal(new Set(urls).size, 16)
     assert.ok(urls.every(url => /\/7\/6[2-5]\/(126|127|0|1)\.png$/.test(url)))
     const old = uniforms.nightDetailMap.value
@@ -124,16 +124,16 @@ test("regional atlas holds old detail through a failed request and reuses overla
     }
     for (let i = 0; i < 12; i++) {
       tick()
-      assert.equal(status.nightPilot.blend, 1)
+      assert.equal(status.nightPilot!.blend, 1)
     }
     assert.equal(urls.length, 25)
     assert.notEqual(uniforms.nightDetailMap.value, old)
     assert.equal(uniforms.nightRegionOverlap.value.z, 0)
-    assert.equal(status.nightPilot.ready, 16)
+    assert.equal(status.nightPilot!.ready, 16)
   } finally {
     pilot.dispose()
-    delete (global as Record<string, any>).location
-    delete (global as Record<string, any>).document
+    delete (global as Record<string, unknown>).location
+    delete (global as Record<string, unknown>).document
   }
   assert.equal(disposed, 24)
 })

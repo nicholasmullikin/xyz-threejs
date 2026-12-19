@@ -66,7 +66,7 @@ describe("MapViewUtils", function () {
             focalLength: 256,
             pixelRatio: 1.0
         };
-        const mapView = (mapViewMock as any) as MapView;
+        const mapView = (mapViewMock as unknown) as MapView;
 
         it("only changes zoom on center", () => {
             const geoTarget = new GeoCoordinates(52.5, 13.5);
@@ -183,7 +183,7 @@ describe("MapViewUtils", function () {
                 focalLength: 256,
                 pixelRatio: 1.0
             };
-            const mapView = (mapViewMock as any) as MapView;
+            const mapView = (mapViewMock as unknown) as MapView;
             const target = new GeoCoordinates(52.5, 13.5);
             const maxTiltAngle = THREE.MathUtils.degToRad(45);
 
@@ -373,7 +373,7 @@ describe("MapViewUtils", function () {
             focalLength: 256,
             pixelRatio: 1.0
         };
-        const mapView = (mapViewMock as any) as MapView;
+        const mapView = (mapViewMock as unknown) as MapView;
         it("calculates zoom level", function () {
             let result = MapViewUtils.calculateZoomLevelFromDistance(mapView, 0);
             expect(result).to.be.equal(20);
@@ -411,7 +411,7 @@ describe("MapViewUtils", function () {
             focalLength: 256,
             pixelRatio: 1.0
         };
-        const mapView = (mapViewMock as any) as MapView;
+        const mapView = (mapViewMock as unknown) as MapView;
         const cameraHeight =
             MapViewUtils.calculateDistanceToGroundFromZoomLevel(mapView, xyzView.zoom) /
             Math.cos(THREE.MathUtils.degToRad(xyzView.pitch));
@@ -427,7 +427,7 @@ describe("MapViewUtils", function () {
     });
 
     describe("converts zoom level to distance and distance to zoom level", function () {
-        let mapViewMock: any;
+        let mapViewMock: { maxZoomLevel: number; minZoomLevel: number; camera: { matrixWorld: THREE.Matrix4; }; projection: Projection; focalLength: number; pixelRatio: number; };
 
         beforeEach(function () {
             mapViewMock = {
@@ -520,7 +520,7 @@ describe("MapViewUtils", function () {
     ]) {
         describe(`${projName} projection`, function () {
             describe("getTargetAndDistance", function () {
-                const elevationProvider = ({} as any) as ElevationProvider;
+                const elevationProvider = ({} as unknown) as ElevationProvider;
                 let sandbox: sinon.SinonSandbox;
                 let camera: THREE.PerspectiveCamera;
                 const geoTarget = GeoCoordinates.fromDegrees(0, 0);
@@ -608,7 +608,7 @@ describe("MapViewUtils", function () {
                         }
                     }
                 };
-                const mapView = (mapViewMock as any) as MapView;
+                const mapView = (mapViewMock as unknown) as MapView;
 
                 it("target and distance are unchanged when no bounds set", function () {
                     const geoTarget = GeoCoordinates.fromDegrees(0, 0);

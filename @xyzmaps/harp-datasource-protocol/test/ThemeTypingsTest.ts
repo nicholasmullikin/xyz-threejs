@@ -61,7 +61,7 @@ function tryTranspile(source: string, silent = false): boolean {
     return !result.emitSkipped;
 }
 
-function validate(type: string, response: any, validationExpectedToFail: boolean = false) {
+function validate(type: string, response: unknown, validationExpectedToFail: boolean = false) {
     const source =
         `import { ${type} } from "../lib/Theme";\n` +
         `const reply: ${type} = ${JSON.stringify(response)};`;

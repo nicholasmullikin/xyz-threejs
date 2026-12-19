@@ -83,7 +83,7 @@ export async function generateSprites(options: ProcessingOptions): Promise<strin
     return outputFiles;
 }
 
-export async function generateSpritesAtlas(options: AtlasOptions): Promise<any> {
+export async function generateSpritesAtlas(options: AtlasOptions): Promise<string> {
     const outputPath = path.relative(process.cwd(), options.output);
     const outputDir = path.dirname(outputPath);
     // Input path may take a from of wildcards expression, i.e. icons/*.png
@@ -168,7 +168,9 @@ async function prepareSprites(
     const processingSteps: ImageProcessor[] = [];
     if (processConfigPath !== undefined && processConfigPath.length > 0) {
         const configPath: string = path.relative(process.cwd(), processConfigPath);
-        const processingConfig: any = JSON.parse(FileSystem.readFileSync(configPath).toString());
+        const processingConfig: { processingSteps?: ImageProcessConfig[] } = JSON.parse(
+            FileSystem.readFileSync(configPath).toString()
+        );
         if (
             processingConfig.processingSteps === undefined ||
             !Array.isArray(processingConfig.processingSteps)
@@ -284,30 +286,42 @@ function mergeSpritesIntoAtlas(
     const descriptorPath = outputPath + ".json";
     const spritesmith = require("spritesmith");
     return new Promise((resolve, reject) => {
-        spritesmith.run({ src: inputFiles, padding: paddingSize }, (err: Error, result: any) => {
-            if (err) {
-                reject(new Error("Atlas creation failed! " + err));
-                return;
+        spritesmith.run(
+            { src: inputFiles, padding: paddingSize },
+            (
+                err: Error,
+                result: {
+                    image: Buffer;
+                    coordinates: Record<
+                        string,
+                        { x: number; y: number; width: number; height: number }
+                    >;
+                }
+            ) => {
+                if (err) {
+                    reject(new Error("Atlas creation failed! " + err));
+                    return;
+                }
+                // Save atlas image files
+                logger.log(LogLevel.DEBUG, "Writing atlas image:", atlasPath);
+                FileSystem.writeFileSync(atlasPath, result.image);
+
+                // Save json descriptor file
+                const jsonDescriptor: typeof result.coordinates = {};
+                for (const spritePath of Object.keys(result.coordinates)) {
+                    jsonDescriptor[path.basename(spritePath, path.extname(spritePath))] =
+                        result.coordinates[spritePath];
+                }
+                logger.log(LogLevel.DEBUG, "Writing atlas descriptor:", descriptorPath);
+                const descriptorBuffer = minify
+                    ? JSON.stringify(jsonDescriptor)
+                    : JSON.stringify(jsonDescriptor, undefined, 4);
+
+                FileSystem.writeFileSync(descriptorPath, descriptorBuffer);
+
+                resolve(atlasPath);
             }
-            // Save atlas image files
-            logger.log(LogLevel.DEBUG, "Writing atlas image:", atlasPath);
-            FileSystem.writeFileSync(atlasPath, result.image);
-
-            // Save json descriptor file
-            const jsonDescriptor: any = {};
-            for (const spritePath of Object.keys(result.coordinates)) {
-                jsonDescriptor[path.basename(spritePath, path.extname(spritePath))] =
-                    result.coordinates[spritePath];
-            }
-            logger.log(LogLevel.DEBUG, "Writing atlas descriptor:", descriptorPath);
-            const descriptorBuffer = minify
-                ? JSON.stringify(jsonDescriptor)
-                : JSON.stringify(jsonDescriptor, undefined, 4);
-
-            FileSystem.writeFileSync(descriptorPath, descriptorBuffer);
-
-            resolve(atlasPath);
-        });
+        );
     });
 }
 
@@ -332,8 +346,18 @@ async function readAndProcessImage(
     return imageOutput;
 }
 
+interface ImageProcessConfig {
+    name: string;
+    method?: GrayscaleMethod;
+    color?: Color;
+    image?: string;
+    offset?: { x: number; y: number };
+    blendMode?: string;
+    sizeRef?: ResultImageSizeSpecifier;
+}
+
 async function parseImageProcess(
-    jsonElement: any,
+    jsonElement: ImageProcessConfig,
     imageFactory: ImageFactory
 ): Promise<ImageProcessor> {
     if (jsonElement.name === undefined || jsonElement.name.length < 1) {

@@ -47,13 +47,13 @@ export enum EventNames {
 }
 
 // cast needed to workaround wrong three.js typings.
-const MAPCONTROL_EVENT: THREE.Event = { type: EventNames.Update } as any;
+const MAPCONTROL_EVENT: THREE.Event = { type: EventNames.Update } as THREE.Event;
 const MAPCONTROL_EVENT_BEGIN_INTERACTION: THREE.Event = {
     type: EventNames.BeginInteraction
-} as any;
+} as THREE.Event;
 const MAPCONTROL_EVENT_END_INTERACTION: THREE.Event = {
     type: EventNames.EndInteraction
-} as any;
+} as THREE.Event;
 
 /**
  * The default maximum for the camera tilt. This value avoids seeing the horizon.
@@ -1057,7 +1057,7 @@ export class MapControls extends EventDispatcher {
                 toWorld.length() === 0 &&
                 !(this.m_touchState.touches.length === 3 && this.tiltEnabled)
             ) {
-                this.setTouchState([] as any);
+                this.setTouchState([] as unknown as TouchList);
                 this.m_state = State.NONE;
                 this.dispatchEvent(MAPCONTROL_EVENT_END_INTERACTION);
                 return;
@@ -1088,7 +1088,7 @@ export class MapControls extends EventDispatcher {
                 toWorld.length() === 0 &&
                 !(this.m_touchState.touches.length === 3 && this.tiltEnabled)
             ) {
-                this.setTouchState([] as any);
+                this.setTouchState([] as unknown as TouchList);
                 this.m_state = State.NONE;
                 this.dispatchEvent(MAPCONTROL_EVENT_END_INTERACTION);
                 return;

@@ -73,8 +73,8 @@ export type FeatureGeometry =
     | Polygon
     | MultiPolygon;
 
-export function isFeatureGeometry(object: any): object is FeatureGeometry {
-    const t = object.type;
+export function isFeatureGeometry(object: unknown): object is FeatureGeometry {
+    const t = (object as { type?: unknown })?.type;
     return (
         t === "Point" ||
         t === "MultiPoint" ||
@@ -101,7 +101,7 @@ export interface Feature {
     bbox?: number[];
     id?: string;
     geometry: FeatureGeometry | GeometryCollection;
-    properties?: any;
+    properties?: unknown;
     title?: string;
 }
 

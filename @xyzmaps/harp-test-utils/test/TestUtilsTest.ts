@@ -18,24 +18,24 @@ describe("@xyzmaps/harp-test-utils", function () {
             inWebWorker: inWebWorkerContext(),
             inNode: inNodeContext()
         };
-        let oldWindow: any;
+        let oldWindow: unknown;
         let noRestoreWindow = false;
-        let oldProcess: any;
+        let oldProcess: unknown;
 
         before(function () {
-            oldWindow = (global as any).window;
-            oldProcess = (global as any).process;
+            oldWindow = (global as unknown as { window?: unknown; process?: unknown }).window;
+            oldProcess = (global as unknown as { window?: unknown; process?: unknown }).process;
         });
 
         function cleanup() {
             if (oldProcess === undefined) {
-                delete (global as any).process;
+                delete (global as unknown as { window?: unknown; process?: unknown }).process;
             } else {
-                (global as any).process = oldProcess;
+                (global as unknown as { window?: unknown; process?: unknown }).process = oldProcess;
             }
 
             if (!noRestoreWindow) {
-                (global as any).window = oldWindow;
+                (global as unknown as { window?: unknown; process?: unknown }).window = oldWindow;
             }
         }
         after(function () {
@@ -44,11 +44,15 @@ describe("@xyzmaps/harp-test-utils", function () {
 
         it(`are not faked by window & process stubs stub`, async function () {
             try {
-                (global as any).window = { foo: "bar" };
+                (global as unknown as { window?: unknown; process?: unknown }).window = {
+                    foo: "bar"
+                };
             } catch {
                 noRestoreWindow = true;
             }
-            (global as any).process = { env: { NODE_ENV: "foo" } };
+            (global as unknown as { window?: unknown; process?: unknown }).process = {
+                env: { NODE_ENV: "foo" }
+            };
             assert.equal(platformAnswers.inBrowser, inBrowserContext());
             assert.equal(platformAnswers.inNode, inNodeContext());
             assert.equal(platformAnswers.inWebWorker, inWebWorkerContext());

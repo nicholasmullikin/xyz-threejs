@@ -68,7 +68,7 @@ export enum AttrScope {
  * TechniquePropName<Base
  *
  */
-type TechniquePropNames<T> = T extends { name: any } ? keyof Omit<T, "name"> : keyof T;
+type TechniquePropNames<T> = T extends { name: unknown } ? keyof Omit<T, "name"> : keyof T;
 
 interface AttrDescriptor {
     /**
@@ -344,7 +344,7 @@ export function getTechniqueDescriptor(
     if (typeof technique !== "string") {
         technique = technique.name;
     }
-    return (techniqueDescriptors as any)[technique];
+    return techniqueDescriptors[technique as keyof typeof techniqueDescriptors];
 }
 
 export function getTechniqueAttributeDescriptor(

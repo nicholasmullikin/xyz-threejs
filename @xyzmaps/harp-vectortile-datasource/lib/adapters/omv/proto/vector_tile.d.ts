@@ -51,7 +51,7 @@ export namespace com {
                  * @param object Plain object
                  * @returns Tile
                  */
-                public static fromObject(object: { [k: string]: any }): com.mapbox.pb.Tile;
+                public static fromObject(object: { [k: string]: unknown }): com.mapbox.pb.Tile;
 
                 /**
                  * Creates a plain object from a Tile message. Also converts values to other types if specified.
@@ -59,13 +59,13 @@ export namespace com {
                  * @param [options] Conversion options
                  * @returns Plain object
                  */
-                public static toObject(message: com.mapbox.pb.Tile, options?: $protobuf.IConversionOptions): { [k: string]: any };
+                public static toObject(message: com.mapbox.pb.Tile, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
 
                 /**
                  * Converts this Tile to JSON.
                  * @returns JSON object
                  */
-                public toJSON(): { [k: string]: any };
+                public toJSON(): { [k: string]: unknown };
             }
 
             namespace Tile {
@@ -157,7 +157,7 @@ export namespace com {
                      * @param object Plain object
                      * @returns Value
                      */
-                    public static fromObject(object: { [k: string]: any }): com.mapbox.pb.Tile.Value;
+                    public static fromObject(object: { [k: string]: unknown }): com.mapbox.pb.Tile.Value;
 
                     /**
                      * Creates a plain object from a Value message. Also converts values to other types if specified.
@@ -165,13 +165,13 @@ export namespace com {
                      * @param [options] Conversion options
                      * @returns Plain object
                      */
-                    public static toObject(message: com.mapbox.pb.Tile.Value, options?: $protobuf.IConversionOptions): { [k: string]: any };
+                    public static toObject(message: com.mapbox.pb.Tile.Value, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
 
                     /**
                      * Converts this Value to JSON.
                      * @returns JSON object
                      */
-                    public toJSON(): { [k: string]: any };
+                    public toJSON(): { [k: string]: unknown };
                 }
 
                 /** Properties of a Feature. */
@@ -235,7 +235,7 @@ export namespace com {
                      * @param object Plain object
                      * @returns Feature
                      */
-                    public static fromObject(object: { [k: string]: any }): com.mapbox.pb.Tile.Feature;
+                    public static fromObject(object: { [k: string]: unknown }): com.mapbox.pb.Tile.Feature;
 
                     /**
                      * Creates a plain object from a Feature message. Also converts values to other types if specified.
@@ -243,13 +243,13 @@ export namespace com {
                      * @param [options] Conversion options
                      * @returns Plain object
                      */
-                    public static toObject(message: com.mapbox.pb.Tile.Feature, options?: $protobuf.IConversionOptions): { [k: string]: any };
+                    public static toObject(message: com.mapbox.pb.Tile.Feature, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
 
                     /**
                      * Converts this Feature to JSON.
                      * @returns JSON object
                      */
-                    public toJSON(): { [k: string]: any };
+                    public toJSON(): { [k: string]: unknown };
                 }
 
                 /** Properties of a Layer. */
@@ -325,7 +325,7 @@ export namespace com {
                      * @param object Plain object
                      * @returns Layer
                      */
-                    public static fromObject(object: { [k: string]: any }): com.mapbox.pb.Tile.Layer;
+                    public static fromObject(object: { [k: string]: unknown }): com.mapbox.pb.Tile.Layer;
 
                     /**
                      * Creates a plain object from a Layer message. Also converts values to other types if specified.
@@ -333,13 +333,13 @@ export namespace com {
                      * @param [options] Conversion options
                      * @returns Plain object
                      */
-                    public static toObject(message: com.mapbox.pb.Tile.Layer, options?: $protobuf.IConversionOptions): { [k: string]: any };
+                    public static toObject(message: com.mapbox.pb.Tile.Layer, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
 
                     /**
                      * Converts this Layer to JSON.
                      * @returns JSON object
                      */
-                    public toJSON(): { [k: string]: any };
+                    public toJSON(): { [k: string]: unknown };
                 }
             }
         }

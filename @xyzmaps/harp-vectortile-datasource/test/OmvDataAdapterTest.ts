@@ -146,7 +146,7 @@ describe("OmvDataAdapter", function () {
     let geometryProcessor: MockGeometryProcessor;
     let adapter: OmvDataAdapter;
     let styleSetEvaluator: StyleSetEvaluator;
-    let TileDecodeStub: any;
+    let TileDecodeStub: sinon.SinonStub;
 
     beforeEach(function () {
         decodeInfo = new DecodeInfo(mercatorProjection, new TileKey(0, 0, 1));
@@ -165,7 +165,7 @@ describe("OmvDataAdapter", function () {
     it("process polygon geometries with correct winding", function () {
         const polygonSpy = sinon.spy(geometryProcessor, "processPolygonFeature");
         TileDecodeStub.returns(MVTTile);
-        adapter.process(1 as any, decodeInfo, geometryProcessor);
+        adapter.process(1 as unknown as ArrayBufferLike, decodeInfo, geometryProcessor);
         const polygons = polygonSpy.getCalls()[0].args[2];
         expect(polygons.length).equals(2);
     });
@@ -180,7 +180,7 @@ describe("OmvDataAdapter", function () {
         tile.layers = [layer];
         TileDecodeStub.returns(tile);
 
-        adapter.process(fakeData as any, decodeInfo, geometryProcessor);
+        adapter.process(fakeData as unknown as ArrayBufferLike, decodeInfo, geometryProcessor);
         const polygons = polygonSpy.getCalls()[0].args[2];
         expect(polygons.length).equals(2);
     });
@@ -276,7 +276,7 @@ describe("OmvDataAdapter", function () {
         const idTags = [1, 1]; // Indices to id attribute name and value.
 
         describe(`${visitMethod}`, function () {
-            let processSpy: sinon.SinonSpy<any>;
+            let processSpy: sinon.SinonSpy;
             beforeEach(function () {
                 processSpy = sinon.spy(geometryProcessor, processorMethod);
                 TileDecodeStub.returns({ layers: [] });

@@ -29,6 +29,6 @@ export function geoCoordLikeToGeoPointLike(coord: GeoCoordLike): GeoPointLike {
         : [coord.longitude, coord.latitude];
 }
 
-export function isGeoCoordLike(object: any): boolean {
+export function isGeoCoordLike(object: unknown): boolean {
     return isGeoCoordinatesLike(object) || isLatLngLike(object) || !isGeoPointLike(object);
 }

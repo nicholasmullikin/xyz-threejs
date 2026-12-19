@@ -13,10 +13,10 @@ import { cloneDeep } from "../lib/ObjectUtils";
 
 describe("ObjectUtils", function () {
     describe("#cloneDeep", function () {
-        function basicDeepEqualAssertion(o: any) {
+        function basicDeepEqualAssertion(o: unknown) {
             assert.deepEqual(cloneDeep(o), o);
         }
-        function basicStrictEqualAssertion(o: any) {
+        function basicStrictEqualAssertion(o: unknown) {
             assert.deepEqual(cloneDeep(o), o);
         }
 
@@ -71,20 +71,20 @@ describe("ObjectUtils", function () {
             assert.deepEqual(a, [1, 2, 3]);
         });
         it("support cycles #1", function () {
-            const a: { a?: any } = {};
+            const a: { a?: unknown } = {};
             a.a = a;
             basicDeepEqualAssertion(a);
         });
         it("support cycles #2", function () {
-            const a: { b?: any } = {};
+            const a: { b?: unknown } = {};
             const b = { a };
             a.b = b;
             basicDeepEqualAssertion(a);
         });
         it("support weird tree with loops", function () {
             const p = { p: "i am parent" };
-            const a: { b?: any; p: any } = { p };
-            const b: { a?: any; p: any } = { p };
+            const a: { b?: unknown; p: unknown } = { p };
+            const b: { a?: unknown; p: unknown } = { p };
             a.b = b;
             b.a = a;
             basicDeepEqualAssertion([a, { b: a }, [a, a, a, a, b, b, b]]);

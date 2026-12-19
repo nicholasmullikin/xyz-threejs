@@ -5,11 +5,11 @@ const WATER_BYTES = (SIDE * SIDE) / 8;
 // The trailing 32 × 32 bits classify the same cell centers as the offshore filter.
 const OCEAN_SIDE = 32;
 const STEP = SIDE / OCEAN_SIDE;
-function oceanAt(tile: number[], x: number, y: number) {
+function oceanAt(tile: ArrayLike<number> | undefined, x: number, y: number) {
     const i = (y % OCEAN_SIDE) * OCEAN_SIDE + (x % OCEAN_SIDE);
     return tile && (tile[WATER_BYTES + (i >> 3)] & (1 << (i & 7)));
 }
-function waterMask(layer: any, transportation: any) {
+function waterMask(layer: import("@mapbox/vector-tile").VectorTileLayer, transportation: import("@mapbox/vector-tile").VectorTileLayer) {
     if (!layer?.length) return;
     const mask = new Uint8Array(WATER_BYTES + (OCEAN_SIDE * OCEAN_SIDE) / 8);
     if (!paintPolygons(mask, layer, true)) return;
@@ -17,7 +17,7 @@ function waterMask(layer: any, transportation: any) {
     return mask;
 }
 
-function paintPolygons(mask: any, layer: any, wet: boolean) {
+function paintPolygons(mask: number[] | Uint8Array<ArrayBuffer>, layer: import("@mapbox/vector-tile").VectorTileLayer, wet: boolean) {
     const scale = SIDE / layer.extent;
     let marked = false;
     for (let f = 0; f < layer.length; f++) {
@@ -29,7 +29,7 @@ function paintPolygons(mask: any, layer: any, wet: boolean) {
             feature.properties.brunnel === "tunnel"
         )
             continue;
-        const rows: any[] = [];
+        const rows: number[][] = [];
         for (const ring of feature.loadGeometry()) {
             for (let j = 0, k = ring.length - 1; j < ring.length; k = j++) {
                 const a = ring[k],
@@ -70,7 +70,7 @@ function paintPolygons(mask: any, layer: any, wet: boolean) {
     return marked;
 }
 
-function paintBit(mask: any, row: number, x: number, wet: boolean) {
+function paintBit(mask: number[] | Uint8Array, row: number, x: number, wet: boolean) {
     const index = row + (x >> 3), bit = 1 << (x & 7);
     if (wet) mask[index] |= bit;
     else mask[index] &= ~bit;

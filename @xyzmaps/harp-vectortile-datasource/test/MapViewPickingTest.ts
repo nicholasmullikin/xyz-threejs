@@ -47,7 +47,7 @@ import { GeoJsonDataProvider } from "../lib/GeoJsonDataProvider";
 import { VectorTileDataSource } from "../lib/VectorTileDataSource";
 import { GEOJSON_DATA, THEME } from "./resources/geoJsonData";
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 describe("MapView Picking", async function () {
     const inNodeContext = typeof window === "undefined";
@@ -79,7 +79,7 @@ describe("MapView Picking", async function () {
 
     before(function () {
         if (inNodeContext) {
-            const g = global as any;
+            const g = global;
             g.window = {
                 window: { devicePixelRatio: 1.0 },
                 location: {
@@ -94,15 +94,15 @@ describe("MapView Picking", async function () {
                     });
                 }, 15);
             };
-            g.cancelAnimationFrame = (id: any) => {
-                return clearTimeout(id);
+            g.cancelAnimationFrame = (id: unknown) => {
+                return clearTimeout(id as ReturnType<typeof setTimeout>);
             };
             g.performance = { now: Date.now };
         }
 
         // fake texture loading
         // @ts-ignore
-        sandbox.stub(FontCatalog as any, "loadTexture").callsFake((url: URL) => {
+        sandbox.stub(FontCatalog as unknown, "loadTexture").callsFake((url: URL) => {
             return {
                 image: {
                     width: 512,
@@ -111,12 +111,12 @@ describe("MapView Picking", async function () {
             };
         });
 
-        canvas = ({
+        canvas = {
             clientWidth: 800,
             clientHeight: 600,
             addEventListener: sinon.stub(),
             removeEventListener: sinon.stub()
-        } as unknown) as HTMLCanvasElement;
+        } as unknown as HTMLCanvasElement;
 
         sandbox
             .stub(THREE, "WebGLRenderer")
@@ -128,11 +128,11 @@ describe("MapView Picking", async function () {
 
         fakeElevationSource = {
             name: "terrain",
-            attach(view: MapView) {
+            attach(this: { mapView?: MapView }, view: MapView) {
                 this.mapView = view;
             },
             clearCache() {},
-            detach() {
+            detach(this: { mapView?: MapView }) {
                 this.mapView = undefined;
             },
             dispose() {},
@@ -146,10 +146,10 @@ describe("MapView Picking", async function () {
                 return webMercatorTilingScheme;
             },
             setLanguages() {},
-            mapView: undefined,
+            mapView: undefined as MapView | undefined,
             maxGeometryHeight: 0,
             minGeometryHeight: 0
-        } as any;
+        } as unknown as DataSource;
         fakeElevationRangeSource = {
             connect: () => Promise.resolve(),
             ready: () => true,
@@ -159,7 +159,7 @@ describe("MapView Picking", async function () {
                 maxElevation: FAKE_HEIGHT,
                 calculationStatus: CalculationStatus.FinalPrecise
             })
-        } as any;
+        } as unknown as ElevationRangeSource;
         const geoBox = webMercatorTilingScheme.getGeoBox(tileKey);
         geoBox.northEast.altitude = FAKE_HEIGHT;
         fakeElevationProvider = {
@@ -176,7 +176,7 @@ describe("MapView Picking", async function () {
                 },
                 geoBox
             })
-        } as any;
+        } as unknown as ElevationProvider;
     });
 
     beforeEach(async function () {
@@ -240,7 +240,10 @@ describe("MapView Picking", async function () {
             const textElem = decodeTile.textGeometries![0];
 
             assert.isDefined(textElem.objInfos);
-            assert.deepInclude(textElem.objInfos![0], GEOJSON_DATA.features[2].properties);
+            assert.deepInclude(
+                textElem.objInfos![0] as object,
+                GEOJSON_DATA.features[2].properties as object
+            );
         });
 
         it("Decoded tile contains line pick data pointer", async () => {
@@ -267,8 +270,14 @@ describe("MapView Picking", async function () {
             assert.isDefined(polygonGeometry.objInfos, "objInfos missing");
             assert.equal(polygonGeometry.objInfos!.length, 2);
 
-            assert.include(polygonGeometry.objInfos![0], GEOJSON_DATA.features[0].properties);
-            assert.include(polygonGeometry.objInfos![1], GEOJSON_DATA.features[3].properties);
+            assert.include(
+                polygonGeometry.objInfos![0] as object,
+                GEOJSON_DATA.features[0].properties as object
+            );
+            assert.include(
+                polygonGeometry.objInfos![1] as object,
+                GEOJSON_DATA.features[3].properties as object
+            );
         });
     });
 
@@ -277,9 +286,13 @@ describe("MapView Picking", async function () {
 
         const pickPolygonAt: number[] = [13.084716796874998, 22.61401087437029];
         const pickPolyOutlineAt: number[] = [-1.0, 29.0];
-        const pickLineAt: number[] = ((GEOJSON_DATA.features[1].geometry as any)
-            .coordinates as number[][])[0];
-        const pickLabelAt: number[] = (GEOJSON_DATA.features[2].geometry as any).coordinates;
+        const pickLineAt: number[] = (
+            (GEOJSON_DATA.features[1].geometry as { coordinates: number[][] })
+                .coordinates as number[][]
+        )[0];
+        const pickLabelAt: number[] = (
+            GEOJSON_DATA.features[2].geometry as { coordinates: number[] }
+        ).coordinates;
         const offCenterLabelLookAt: number[] = [pickLabelAt[0] + 10.0, pickLabelAt[1] + 10.0];
 
         it("Features in a data source with picking disabled are not picked", async () => {
@@ -477,7 +490,10 @@ describe("MapView Picking", async function () {
                     .filter(item => item.userData !== undefined);
 
                 assert.equal(usableIntersections.length, 1);
-                assert.include(usableIntersections[0].userData, feature.properties);
+                assert.include(
+                    usableIntersections[0].userData as object,
+                    feature.properties as object
+                );
             });
         }
     });

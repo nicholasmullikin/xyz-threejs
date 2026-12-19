@@ -1,27 +1,31 @@
+import type { DataSource, DataSourceTileList } from "@xyzmaps/harp-mapview";
+import type { BufferAttribute, BufferGeometry, Mesh, Vector3 } from "three";
+import type { BoundaryEdge, BoundaryLine, BoundaryNode, BoundaryRef, BoundarySegment, TerrainRecord, TerrainArray, TerrainAttribute } from "./terrain-record.ts";
+import type { createTerrainTransitions } from "./terrain-transition.ts";
 import { nativeEdges } from "./terrain-sample.ts";
 /* Terrain boundary constraints for adjacent terrain meshes. Apache-2.0. */
 
 // Keep the border graph between frames. A joining or leaving tile invalidates its
 // edges and any finer samples that interpolate those edges, including T junctions.
 function createTopology(worldWidth: number) {
-    const active = new Set<any>(),
-        nodes = new Map();
-    const columns = new Map(),
-        rows = new Map();
-    function line(lines: any, coordinate: number) {
-        if (!lines.has(coordinate)) lines.set(coordinate, { edges: new Set<any>(), nodes: new Set<any>() });
-        return lines.get(coordinate);
+    const active = new Set<TerrainRecord>(),
+        nodes = new Map<string, BoundaryNode>();
+    const columns = new Map<number, BoundaryLine>(),
+        rows = new Map<number, BoundaryLine>();
+    function line(lines: Map<number, BoundaryLine>, coordinate: number) {
+        if (!lines.has(coordinate)) lines.set(coordinate, { edges: new Set<BoundaryEdge>(), nodes: new Set<BoundaryNode>() });
+        return lines.get(coordinate)!;
     }
-    function update(next: any) {
-        const dirty = new Set<any>(),
+    function update(next: Set<TerrainRecord>) {
+        const dirty = new Set<BoundaryNode>(),
             edgesChanged = [];
         for (const t of active) {
             if (next.has(t)) continue;
-            for (const ref of t.refs) {
+            for (const ref of t.refs!) {
                 ref.node.refs.delete(ref);
                 dirty.add(ref.node);
             }
-            for (const edge of t.edges) {
+            for (const edge of t.edges!) {
                 edge.line.edges.delete(edge);
                 edgesChanged.push(edge);
             }
@@ -33,8 +37,8 @@ function createTopology(worldWidth: number) {
             active.add(t);
             const n = t.width - 1,
                 scale = worldWidth / t.density;
-            t.nodes = new Map();
-            t.refs = t.perimeter.map((i: any, j: any) => {
+            t.nodes = new Map<number, BoundaryNode>();
+            t.refs = t.perimeter.map((i, j) => {
                 const logical = t.logicalPerimeter[j],
                     col = logical % t.width,
                     row = Math.floor(logical / t.width);
@@ -43,14 +47,14 @@ function createTopology(worldWidth: number) {
                 const key = x + "," + y;
                 let node = nodes.get(key);
                 if (!node) {
-                    node = { key, x, y, refs: new Set<any>(), density: Infinity };
+                    node = { key, x, y, refs: new Set<BoundaryRef>(), density: Infinity };
                     nodes.set(key, node);
                     line(columns, x).nodes.add(node);
                     line(rows, y).nodes.add(node);
                 }
                 const ref = { t, i, j, node };
                 node.refs.add(ref);
-                t.nodes.set(logical, node);
+                t.nodes!.set(logical, node);
                 dirty.add(node);
                 return ref;
             });
@@ -88,17 +92,17 @@ function createTopology(worldWidth: number) {
         for (const node of dirty) {
             if (node.constraint) {
                 const [a, b] = node.constraint;
-                a.dependents.delete(node);
-                b.dependents.delete(node);
-                node.segment.nodes.delete(node);
-                node.segment.revision++;
+                a.dependents!.delete(node);
+                b.dependents!.delete(node);
+                node.segment!.nodes.delete(node);
+                node.segment!.revision++;
                 node.segment = undefined;
                 node.constraint = undefined;
             }
             if (node.refs.size === 0) {
                 nodes.delete(node.key);
-                const col = columns.get(node.x),
-                    row = rows.get(node.y);
+                const col = columns.get(node.x)!,
+                    row = rows.get(node.y)!;
                 col.nodes.delete(node);
                 row.nodes.delete(node);
                 if (col.nodes.size === 0 && col.edges.size === 0) columns.delete(node.x);
@@ -108,8 +112,8 @@ function createTopology(worldWidth: number) {
             }
             node.density = Infinity;
             for (const { t } of node.refs) node.density = Math.min(node.density, t.density);
-            let coarse: any, p;
-            const consider = (edges: any, at: number) => {
+            let coarse: BoundaryEdge | undefined, p: number | undefined;
+            const consider = (edges: Set<BoundaryEdge>, at: number) => {
                 for (const e of edges) {
                     if (
                         e.tile.density >= node.density ||
@@ -122,36 +126,36 @@ function createTopology(worldWidth: number) {
                     p = at;
                 }
             };
-            consider(columns.get(node.x).edges, node.y);
-            const horizontal = rows.get(node.y).edges;
+            consider(columns.get(node.x)!.edges, node.y);
+            const horizontal = rows.get(node.y)!.edges;
             consider(horizontal, node.x);
             if (node.x === 0) consider(horizontal, worldWidth);
             if (coarse) {
                 const n = coarse.tile.width - 1;
                 const u = ((p! - coarse.start) / (coarse.end - coarse.start)) * n;
                 const lo = Math.floor(u);
-                const a = coarse.tile.nodes.get(coarse.offset + lo * coarse.stride);
-                const b = coarse.tile.nodes.get(
+                const a = coarse.tile.nodes!.get(coarse.offset + lo * coarse.stride)!;
+                const b = coarse.tile.nodes!.get(
                     coarse.offset + Math.min(n, lo + 1) * coarse.stride
-                );
+                )!;
                 node.constraint = [a, b, u - lo];
-                const forward = coarse === coarse.tile.edges[1] || coarse === coarse.tile.edges[2];
+                const forward = coarse === coarse.tile.edges![1] || coarse === coarse.tile.edges![2];
                 const start = forward ? a : b;
-                const edgeIndex = [...start.refs].find(ref => ref.t === coarse.tile).j;
-                const segments = (coarse.segments ??= new Map());
+                const edgeIndex = [...start.refs].find(ref => ref.t === coarse!.tile)!.j;
+                const segments = (coarse.segments ??= new Map<number, BoundarySegment>());
                 if (!segments.has(lo))
                     segments.set(lo, {
                         tile: coarse.tile,
                         edgeIndex,
-                        nodes: new Set<any>(),
+                        nodes: new Set<BoundaryNode>(),
                         revision: 0
                     });
                 node.segment = segments.get(lo);
                 node.edgeFraction = forward ? u - lo : 1 - (u - lo);
-                node.segment.nodes.add(node);
-                node.segment.revision++;
-                (a.dependents ??= new Set<any>()).add(node);
-                (b.dependents ??= new Set<any>()).add(node);
+                node.segment!.nodes.add(node);
+                node.segment!.revision++;
+                (a.dependents ??= new Set<BoundaryNode>()).add(node);
+                (b.dependents ??= new Set<BoundaryNode>()).add(node);
             }
         }
         return dirty;
@@ -163,7 +167,7 @@ function createTopology(worldWidth: number) {
     return { active, update, clear, worldWidth };
 }
 
-function invalidate(dirty: any, field: string) {
+function invalidate(dirty: Set<BoundaryNode>, field: "world" | "normal") {
     // Set iteration visits entries appended during traversal.
     for (const node of dirty) {
         node[field] = undefined;
@@ -175,9 +179,9 @@ import { nativeGeometry, patchEdgeFaces, releaseEdgeFaces } from "./terrain-edge
 import { edgeMask, surfaceNormals, boundaryFaces, refreshBoundaryNormals } from "./terrain-normals.ts";
 import { perimeterIndices, gridWidth, prepareTerrainGrid } from "./terrain-grid.ts";
 
-function saveVertices(attribute: any, vertices: any) {
+function saveVertices(attribute: TerrainAttribute, vertices: ArrayLike<number>) {
     const { array } = attribute;
-    const saved = new array.constructor(3 * vertices.length);
+    const saved = new (array.constructor as new (length: number) => TerrainArray)(3 * vertices.length);
     for (let j = 0; j < vertices.length; j++) {
         const i = 3 * vertices[j];
         saved[3 * j] = array[i];
@@ -195,25 +199,25 @@ function saveVertices(attribute: any, vertices: any) {
     } };
 }
 
-function saveTerrain(geometry: any, perimeter: any, surfaceCount: number, metadata: any) {
+function saveTerrain(geometry: BufferGeometry, perimeter: number[], surfaceCount: number, metadata?: { terrainGridWidth?: number; terrainSurfaceNormals?: number }) {
     const bounds = geometry.boundingBox?.clone() ?? null;
     const sphere = geometry.boundingSphere?.clone() ?? null;
-    let restoreBuffers, saveBoundaryNormals;
+    let restoreBuffers: () => void, saveBoundaryNormals: ((vertices: ArrayLike<number>) => void) | undefined;
     if (metadata?.terrainGridWidth) {
         const { position, normal } = geometry.attributes;
         const skirts = Array.from({ length: 2 * perimeter.length }, (_, i) => surfaceCount + i);
-        const positions = saveVertices(position, [...perimeter, ...skirts]);
+        const positions = saveVertices(position as TerrainAttribute, [...perimeter, ...skirts]);
         nativeEdges.set(geometry, positions.saved.subarray(0, 3 * perimeter.length));
-        let restoreNormal, restoreBoundaryNormals: any;
+        let restoreNormal, restoreBoundaryNormals: () => void;
         if (normal && metadata.terrainSurfaceNormals) {
-            restoreNormal = saveVertices(normal, [...perimeter, ...skirts]).restore;
-            saveBoundaryNormals = (vertices: any) => {
-                restoreBoundaryNormals = saveVertices(normal, vertices).restore;
+            restoreNormal = saveVertices(normal as TerrainAttribute, [...perimeter, ...skirts]).restore;
+            saveBoundaryNormals = (vertices) => {
+                restoreBoundaryNormals = saveVertices(normal as TerrainAttribute, vertices).restore;
             };
         } else if (normal) {
-            const saved = normal.array.slice();
+            const saved = (normal as TerrainAttribute).array.slice();
             restoreNormal = () => {
-                normal.array.set(saved);
+                (normal as TerrainAttribute).array.set(saved);
                 normal.needsUpdate = true;
             };
         } else {
@@ -226,7 +230,7 @@ function saveTerrain(geometry: any, perimeter: any, surfaceCount: number, metada
         };
     } else {
         const attributes = { ...geometry.attributes };
-        nativeEdges.set(geometry, saveVertices(attributes.position, perimeter).saved);
+        nativeEdges.set(geometry, saveVertices(attributes.position as TerrainAttribute, perimeter).saved);
         const index = geometry.index;
         const groupCount = geometry.groups[0]?.count;
         const attributeMetadata = geometry.userData.attributeMetadata;
@@ -234,7 +238,7 @@ function saveTerrain(geometry: any, perimeter: any, surfaceCount: number, metada
             geometry.dispose();
             geometry.attributes = attributes;
             geometry.setIndex(index);
-            if (geometry.groups[0]) geometry.groups[0].count = groupCount;
+            if (geometry.groups[0]) geometry.groups[0].count = groupCount!;
             if (attributeMetadata) geometry.userData.attributeMetadata = attributeMetadata;
             else delete geometry.userData.attributeMetadata;
         };
@@ -250,12 +254,12 @@ function saveTerrain(geometry: any, perimeter: any, surfaceCount: number, metada
     };
 }
 
-function create(THREE: any, dataSource: any, transition: any, requestFrame: any) {
-    const moving = new Map(),
-        patched = new Set<any>();
-    const records = new WeakMap();
-    let topology: any;
-    function restore(t: any) {
+function create(THREE: Pick<typeof import("three"), "BufferGeometry" | "Box3" | "BufferAttribute" | "Matrix3" | "Matrix4" | "Sphere" | "Vector3">, dataSource: DataSource, transition: ReturnType<typeof createTerrainTransitions> | undefined, requestFrame?: () => void) {
+    const moving = new Map<BoundaryNode, { from: Vector3; speed?: number }>(),
+        patched = new Set<TerrainRecord>();
+    const records = new WeakMap<BufferGeometry, TerrainRecord>();
+    let topology: ReturnType<typeof createTopology> | undefined;
+    function restore(t: TerrainRecord) {
         if (records.get(t.geometry) !== t) return;
         t.restore();
         records.delete(t.geometry);
@@ -272,16 +276,17 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
             topology = undefined;
         }
     }
-    return function reconcile(entries: any) {
-        const entry = entries.find((e: any) => e.dataSource === dataSource);
+    return function reconcile(entries: readonly DataSourceTileList[]) {
+        const entry = entries.find((e) => e.dataSource === dataSource);
         if (!entry) return clear();
-        const tiles = [];
+        const tiles: TerrainRecord[] = [];
         for (const tile of entry.renderedTiles.values()) {
-            for (const mesh of tile.objects) {
+            for (const object of tile.objects) {
+                const mesh = object as Mesh;
                 if (!mesh.isMesh) continue;
                 const geometry = nativeGeometry(mesh.geometry);
                 const metadata = geometry.userData?.attributeMetadata?.position;
-                let position = geometry.attributes.position;
+                let position = geometry.attributes.position as TerrainAttribute;
                 if ((!mesh.userData.terrainSurface && !metadata?.terrainGridWidth) ||
                     !geometry.index || !position?.array) continue;
                 let t = records.get(geometry);
@@ -304,7 +309,7 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                         : position.count !== surfaceCount) continue;
                     const native = saveTerrain(geometry, perimeter, surfaceCount, metadata);
                     prepareTerrainGrid(THREE, geometry, width, perimeter);
-                    position = geometry.attributes.position;
+                    position = geometry.attributes.position as TerrainAttribute;
                     // Only border vertices are stitched. Keep their decoded world positions
                     // and raw surface normals so repeated exchanges never accumulate edits.
                     const original = new Float64Array(perimeter.length * 3);
@@ -335,7 +340,10 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                         z: tile.tileKey.level,
                         density: n * 2 ** tile.tileKey.level,
                         x: tile.tileKey.column,
-                        y: tile.tileKey.row
+                        y: tile.tileKey.row,
+                        changedEdges: 0,
+                        surfaceChanged: false,
+                        normalChanged: false
                     };
                     records.set(geometry, t);
                 }
@@ -346,14 +354,14 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
         const same =
             topology &&
             tiles.length === topology.active.size &&
-            tiles.every(t => topology.active.has(t));
+            tiles.every(t => topology!.active.has(t));
         if (same && !moving.size) {
             transition?.(tiles, true);
             return;
         }
-        const retained = same ? topology.active : new Set<any>(topology?.active);
+        const retained = same ? topology!.active : new Set<TerrainRecord>(topology?.active);
         // Keep a common integer lattice for mixed resolutions and all quadtree levels.
-        if (!same && (!topology || tiles.some(t => topology.worldWidth % t.density !== 0))) {
+        if (!same && (!topology || tiles.some(t => topology!.worldWidth % t.density !== 0))) {
             const maxLevel = Math.max(...tiles.map(t => t.z));
             const worldWidth = Math.max(...tiles.map(t => t.width - 1)) * 2 ** maxLevel;
             topology?.clear();
@@ -365,7 +373,7 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
             t.surfaceChanged = !t.prepared;
             t.normalChanged = !t.prepared;
         }
-        const dirty = same ? new Set<any>() : topology.update(new Set(tiles));
+        const dirty = same ? new Set<BoundaryNode>() : topology!.update(new Set(tiles));
         // Seed from a mesh present on both frames. On a reversal its current
         // buffer already contains the position shared by the previous cover.
         if (requestFrame) {
@@ -386,10 +394,10 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
             }
         }
         invalidate(dirty, "world");
-        const split = new Map();
+        const split = new Map<TerrainRecord, Set<BoundarySegment>>();
         const vector = new THREE.Vector3();
-        function resolve(node: any, field: string, read: any): any {
-            if (node[field]) return node[field];
+        function resolve(node: BoundaryNode, field: "world" | "normal", read: (ref: BoundaryRef) => Vector3): Vector3 {
+            if (node[field]) return node[field]!;
             let value;
             if (node.constraint) {
                 const [a, b, f] = node.constraint;
@@ -410,7 +418,7 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
             // the same vectors as the coarse triangle, including their lengths.
             if (field === "normal" && !node.constraint) value.normalize();
             if (field === "world" && moving.has(node)) {
-                const blend = moving.get(node);
+                const blend = moving.get(node)!;
                 const distance = blend.from.distanceTo(value);
                 // Follow the same 45-frame motion budget as terrain refinement.
                 // A new neighbour can change the destination during the blend.
@@ -425,22 +433,22 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                 else {
                     blend.from.lerp(value, step / distance);
                     value.copy(blend.from);
-                    if (node.segment && node.edgeFraction > 0 && node.edgeFraction < 1) {
+                    if (node.segment && node.edgeFraction! > 0 && node.edgeFraction! < 1) {
                         const tile = node.segment.tile;
-                        if (!split.has(tile)) split.set(tile, new Set<any>());
-                        split.get(tile).add(node.segment);
+                        if (!split.has(tile)) split.set(tile, new Set<BoundarySegment>());
+                        split.get(tile)!.add(node.segment);
                     }
                 }
             }
             node[field] = value;
             return value;
         }
-        const differs = (attribute: any, i: number, v: import("three").Vector3) =>
+        const differs = (attribute: BufferAttribute, i: number, v: import("three").Vector3) =>
             Math.fround(v.x) !== attribute.getX(i) ||
             Math.fround(v.y) !== attribute.getY(i) ||
             Math.fround(v.z) !== attribute.getZ(i);
         for (const node of dirty) {
-            const value = resolve(node, "world", ({ t, j }: any) => vector.fromArray(t.original, 3 * j));
+            const value = resolve(node, "world", ({ t, j }) => vector.fromArray(t.original, 3 * j));
             for (const { t, i, j } of node.refs) {
                 vector.copy(value).applyMatrix4(t.inverse);
                 if (differs(t.position, i, vector)) {
@@ -450,13 +458,13 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                 }
             }
         }
-        const dirtyNormals = new Set<any>(dirty);
+        const dirtyNormals = new Set<BoundaryNode>(dirty);
         for (const t of tiles) {
             if (!t.surfaceChanged) continue;
             t.position.needsUpdate = true;
-            const index = t.geometry.index.array;
+            const index = t.geometry.index!.array as Uint16Array | Uint32Array;
             const end = index.length - 12 * t.perimeter.length;
-            let normal = t.geometry.attributes.normal;
+            let normal = t.geometry.attributes.normal as BufferAttribute;
             if (
                 !t.prepared &&
                 (!normal || !t.geometry.userData.attributeMetadata?.position?.terrainSurfaceNormals)
@@ -466,7 +474,7 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                     index,
                     t.surfaceCount,
                     end,
-                    normal?.array
+                    normal?.array as Float32Array | Int16Array | undefined
                 );
                 if (!normal) {
                     normal = new THREE.BufferAttribute(values, 3);
@@ -477,26 +485,26 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                     t.normalPlan = boundaryFaces(index, t.surfaceCount, end, t.perimeter);
                     t.saveBoundaryNormals?.(t.normalPlan.vertices);
                 }
-                refreshBoundaryNormals(t.position.array, index, normal.array, t.normalPlan, t.changedEdges);
+                refreshBoundaryNormals(t.position.array, index, normal.array as Float32Array | Int16Array, t.normalPlan, t.changedEdges);
             }
             t.normalChanged = true;
-            t.perimeter.forEach((i: any, j: number) => {
-                if (t.prepared && !(t.normalPlan.perimeterMasks[j] & t.changedEdges)) return;
+            t.perimeter.forEach((i, j) => {
+                if (t.prepared && !(t.normalPlan!.perimeterMasks[j] & t.changedEdges)) return;
                 vector
                     .fromBufferAttribute(normal, i)
                     .transformDirection(t.matrix)
                     .toArray(t.surfaceNormals, j * 3);
-                dirtyNormals.add(t.refs[j].node);
+                dirtyNormals.add(t.refs![j].node);
             });
         }
         invalidate(dirtyNormals, "normal");
         for (const node of dirtyNormals) {
-            const value = resolve(node, "normal", ({ t, j }: any) =>
+            const value = resolve(node, "normal", ({ t, j }) =>
                 vector.fromArray(t.surfaceNormals, 3 * j)
             );
             for (const { t, i } of node.refs) {
                 vector.copy(value).applyMatrix3(t.inverseRotation);
-                const normal = t.geometry.attributes.normal;
+                const normal = t.geometry.attributes.normal as BufferAttribute;
                 const changed = normal.normalized
                     ? Math.round(32767 * vector.x) !== normal.array[3 * i] ||
                       Math.round(32767 * vector.y) !== normal.array[3 * i + 1] ||
@@ -513,18 +521,18 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
         for (const t of tiles) {
             if (!t.surfaceChanged && !t.normalChanged) continue;
             if (t.normalChanged) t.geometry.attributes.normal.needsUpdate = true;
-            const normal = t.geometry.attributes.normal;
+            const normal = t.geometry.attributes.normal as BufferAttribute;
             const first = t.surfaceCount;
             for (let j = 0; j < t.perimeter.length; j++) {
                 const i = t.perimeter[j],
                     top = first + 2 * j;
                 if (!t.prepared || (t.changedEdges & edgeMask(j, t.perimeter.length))) {
                     vector.fromBufferAttribute(t.position, i);
-                    if (t.prepared) t.geometry.boundingBox.expandByPoint(vector);
+                    if (t.prepared) t.geometry.boundingBox!.expandByPoint(vector);
                     t.position.setXYZ(top, vector.x, vector.y, vector.z);
                     vector.applyMatrix4(t.matrix);
                     vector.multiplyScalar(1 - 10 / (vector.length() || 1)).applyMatrix4(t.inverse);
-                    if (t.prepared) t.geometry.boundingBox.expandByPoint(vector);
+                    if (t.prepared) t.geometry.boundingBox!.expandByPoint(vector);
                     t.position.setXYZ(top + 1, vector.x, vector.y, vector.z);
                 }
                 vector.fromBufferAttribute(normal, i);
@@ -535,7 +543,7 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
                 // Terrain culls by its geographic tile bounds. The enclosing local
                 // sphere also covers the skirts and costs no second vertex scan.
                 if (!t.prepared) t.geometry.computeBoundingBox();
-                t.geometry.boundingBox.getBoundingSphere(
+                t.geometry.boundingBox!.getBoundingSphere(
                     (t.geometry.boundingSphere ??= new THREE.Sphere())
                 );
             }
@@ -553,10 +561,10 @@ function create(THREE: any, dataSource: any, transition: any, requestFrame: any)
         }
         if (!same) {
             for (const t of retained) {
-                if (!topology.active.has(t)) restore(t);
+                if (!topology!.active.has(t)) restore(t);
             }
         }
-        if (moving.size) requestFrame();
+        if (moving.size) requestFrame?.();
     };
 }
 

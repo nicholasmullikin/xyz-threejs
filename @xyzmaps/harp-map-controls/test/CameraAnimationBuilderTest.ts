@@ -40,7 +40,7 @@ describe("MapControls", function () {
             controlPoints: [controlPoint_0, controlPoint_1]
         };
         sandbox = sinon.createSandbox();
-        mapView = sandbox.createStubInstance(MapView) as any;
+        mapView = sandbox.createStubInstance(MapView) as unknown as MapView;
         camera = new THREE.PerspectiveCamera(40);
         sandbox.stub(mapView, "camera").get(() => camera);
         sandbox.stub(mapView, "projection").get(() => mercatorProjection);

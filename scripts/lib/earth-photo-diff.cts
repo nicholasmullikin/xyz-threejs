@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict")
 const size = 1080
 const earth = 6378137
-function align(photo: any, { distance, focal }: any, km: number, [cx, cy, limb] = [542, 542, 433]) {
+function align(photo: { subarray: (arg0: number, arg1: number) => ArrayLike<number> }, { distance, focal }: { distance: number; focal: number }, km: number, [cx, cy, limb] = [542, 542, 433]) {
   const reference = Buffer.alloc(size * size * 3)
   const q = earth / (km * 1000)
   const radius = (focal * earth) / Math.sqrt(distance ** 2 - earth ** 2)
@@ -29,7 +29,7 @@ function align(photo: any, { distance, focal }: any, km: number, [cx, cy, limb] 
     }
   return { reference, radius }
 }
-function compare(photo: any, render: any, radius: number) {
+function compare(photo: ArrayLike<number>, render: ArrayLike<number>, radius: number) {
   assert.equal(photo.length, size * size * 3)
   assert.equal(render.length, photo.length)
   const bias = [0, 0, 0]
@@ -59,7 +59,7 @@ function compare(photo: any, render: any, radius: number) {
             error += Math.abs(d) / 3
             bias[c] += d
           }
-          const luma = (p: number[]) =>
+          const luma = (p: ArrayLike<number>) =>
             0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
           const value = luma(render),
             delta = value - luma(photo)

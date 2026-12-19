@@ -39,8 +39,8 @@ const sharp = require("sharp")
                 nightDetail: "city",
                 mapbox_token: await mapboxToken()
             }).toString()
-            let gate: any, release
-            await p.route("https://tiles.openfreemap.org/**", async (r: any) => {
+            let gate: Promise<void> | undefined, release: () => void
+            await p.route("https://tiles.openfreemap.org/**", async (r: import("playwright").Route) => {
                 await gate
                 await r.continue()
             })
@@ -48,7 +48,7 @@ const sharp = require("sharp")
             await p.waitForFunction(() => window.probe?.map.earth.roads.stats.active)
             await p.waitForTimeout(700)
             const prev = await p.evaluate(() => window.probe.map.earth.roads.stats.lightView)
-            gate = new Promise(ok => (release = ok))
+            gate = new Promise<void>(ok => (release = ok))
             await p.evaluate(
                 (distance: number) =>
                     window.probe.map.lookAt({

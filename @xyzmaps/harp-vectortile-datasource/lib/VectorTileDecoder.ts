@@ -151,14 +151,14 @@ export class VectorTileDataProcessor implements IGeometryProcessor {
         );
     }
 
-    private processFeature(
+    private processFeature<G extends THREE.Vector3[] | ILineGeometry[] | IPolygonGeometry[]>(
         layer: string,
         extents: number,
-        geometry: THREE.Vector3[] | ILineGeometry[] | IPolygonGeometry[],
+        geometry: G,
         geometryType: string,
         properties: ValueMap,
         featureId: string | number | undefined,
-        emitterFunc: (...args: any[]) => void,
+        emitterFunc: (layer: string, extents: number, geometry: G, context: AttrEvaluationContext, techniques: IndexedTechnique[]) => void,
         geometryKind: GeometryKind
     ) {
         const env = this.createMapEnv(properties, featureId, layer, geometryType);

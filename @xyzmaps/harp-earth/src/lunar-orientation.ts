@@ -1,3 +1,4 @@
+import type { Matrix3 } from "three";
 // IAU 2009 lunar rotation terms from NASA NAIF pck00011. Angles are degrees.
 const terms = [
     [125.045, -0.0529921, -3.8787, 1.5419, 3.561],
@@ -14,7 +15,7 @@ const terms = [
     [239.961, 0.1643573, 0.0, 0.0, 0.0019],
     [25.053, 12.959008800000001, 0.0043, -0.0009, -0.0044]
 ];
-function lunarOrientation(utc: number, sidereal: number, matrix: any) {
+function lunarOrientation(utc: number, sidereal: number, matrix: Matrix3) {
     const rad = Math.PI / 180,
         d = (utc - Date.UTC(2000, 0, 1, 12)) / 86400000,
         T = d / 36525;
@@ -48,7 +49,7 @@ function lunarOrientation(utc: number, sidereal: number, matrix: any) {
         st = Math.sin(theta);
     const ca = Math.cos(zeta),
         sa = Math.sin(zeta);
-    function ofDate(x: number, y: number, z: number) {
+    function ofDate(x: number, y: number, z: number): [number, number, number] {
         const p = x * ca - y * sa,
             q = x * sa + y * ca,
             r = p * ct - z * st;

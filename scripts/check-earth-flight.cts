@@ -55,8 +55,8 @@ async function main() {
     const navigationStart = Date.now()
     await installProbe(page)
     const errors = browserErrors(page)
-    const network: any[] = []
-    function record(req: any, status: any) {
+    const network: {host: string; path: string; status: string | number; time: number}[] = []
+    function record(req: { url: () => string | URL }, status: number | string) {
       const url = new URL(req.url())
       if (!["http:", "https:"].includes(url.protocol)) return
       network.push({
@@ -66,10 +66,10 @@ async function main() {
         time: Date.now(),
       })
     }
-    page.on("response", (response: any) =>
+    page.on("response", (response: import("playwright").Response) =>
       record(response.request(), response.status()),
     )
-    page.on("requestfailed", (req: any) =>
+    page.on("requestfailed", (req: import("playwright").Request) =>
       record(req, req.failure()?.errorText || "failed"),
     )
     await page.goto(url.href, { waitUntil: "domcontentloaded" })
@@ -94,7 +94,7 @@ async function main() {
     ] of poses) {
       const start = Date.now()
       const frame = await page.evaluate(
-        (pose: any) => {
+        (pose: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
           const map = window.probe.map
           map.earth.performance.reset()
           map.lookAt(pose)
@@ -111,7 +111,7 @@ async function main() {
         const state = await page.evaluate(() => {
           const map = window.probe.map
           const terrain = map.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )
           return {
             frame: map.frameNumber,

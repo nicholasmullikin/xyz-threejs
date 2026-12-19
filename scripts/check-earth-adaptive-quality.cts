@@ -10,8 +10,8 @@ async function main() {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
     })
-    const errors: any[] = []
-    page.on("pageerror", (e: any) => errors.push(e.message))
+    const errors: string[] = []
+    page.on("pageerror", (e: Error) => errors.push(e.message))
     await page.addInitScript(() =>
       addEventListener("earth-ready", e => (window.probe = e.detail)),
     )

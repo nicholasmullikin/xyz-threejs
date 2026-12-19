@@ -73,7 +73,7 @@ function main() {
         nightMapUrl: "resources/earth/background/lights.webp"
     });
     environment.setCloudQuality("low");
-    const imagery = createImagery(THREE, map, {}, "", sky, environment, {
+    const imagery = createImagery(THREE, map, {} as import("@xyzmaps/harp-earth").EarthTerrainDataSource, "", sky, environment, {
         baseUrl: "resources/earth/background/surface.webp",
         orbital: true
     });

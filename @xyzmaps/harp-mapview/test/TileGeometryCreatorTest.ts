@@ -221,7 +221,7 @@ function getSolidLineTile(): DecodedTile {
 function checkGlslVersion(objects: THREE.Object3D[], isWebGL2: boolean) {
     const expectedVersion = isWebGL2 ? THREE.GLSL3 : THREE.GLSL1;
     objects.forEach(object => {
-        const material = (object as any).material;
+        const material = (object as THREE.Mesh & { isLine?: boolean }).material;
         if (material instanceof RawShaderMaterial) {
             assert.equal(material.glslVersion, expectedVersion);
         }
@@ -338,7 +338,7 @@ describe("TileGeometryCreator", () => {
                 const adapter = MapObjectAdapter.get(object);
                 expect(adapter).not.equals(undefined);
                 expect(adapter!.isPickable()).to.equal(
-                    !isDepthPrePassMesh(object) && !(object as any).isLine
+                    !isDepthPrePassMesh(object) && !(object as THREE.Mesh & { isLine?: boolean }).isLine
                 );
             });
         });
@@ -545,7 +545,7 @@ describe("TileGeometryCreator", () => {
                             _index: 0,
                             _styleSetIndex: 0,
                             side: THREE.DoubleSide
-                        } as any
+                        } as IndexedTechnique
                     ]
                 };
                 tgc.createObjects(newTile, decodedTile, textureCallback);
@@ -573,7 +573,7 @@ describe("TileGeometryCreator", () => {
                 await promise;
                 texture?.onUpdate();
             });
-            (mapView.renderer as any).initTexture = initTexturesStub;
+            (mapView.renderer as typeof mapView.renderer & { initTexture: typeof initTexturesStub }).initTexture = initTexturesStub;
             decodedTile = getTexturedTile();
         });
 
@@ -591,9 +591,9 @@ describe("TileGeometryCreator", () => {
 
             assert.isTrue(promiseResolved);
             assert.equal(newTile.objects.length, 1);
-            const material = (newTile.objects[0] as THREE.Mesh).material as any;
+            const material = (newTile.objects[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
             assert.isDefined(material.map);
-            assert.isTrue(newTile.shouldDisposeTexture(material.map as THREE.Texture));
+            assert.isTrue(newTile.shouldDisposeTexture(material.map as unknown as THREE.Texture));
             assert.isDefined(material.alphaMap);
             assert.isTrue(newTile.shouldDisposeTexture(material.alphaMap as THREE.Texture));
             assert.isTrue(initTexturesStub.called);
@@ -602,15 +602,15 @@ describe("TileGeometryCreator", () => {
         it("ignores rejected textures and uploads all those resolved", async function () {
             assert.lengthOf(decodedTile.techniques, 1);
             // Force texture rejection by removing properties.
-            (decodedTile.techniques[0] as any).map.dataTextureProperties = undefined;
+            (decodedTile.techniques[0] as unknown as { map: { dataTextureProperties: unknown } }).map.dataTextureProperties = undefined;
             initTextures!();
 
             await tgc.createAllGeometries(newTile, decodedTile);
 
             assert.equal(newTile.objects.length, 1);
-            const material = (newTile.objects[0] as THREE.Mesh).material as any;
+            const material = (newTile.objects[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
             assert.isNull(material.map);
-            assert.isFalse(newTile.shouldDisposeTexture(material.map as THREE.Texture));
+            assert.isFalse(newTile.shouldDisposeTexture(material.map as unknown as THREE.Texture));
             assert.isDefined(material.alphaMap);
             assert.isTrue(newTile.shouldDisposeTexture(material.alphaMap as THREE.Texture));
             assert.isTrue(initTexturesStub.called);

@@ -1,16 +1,45 @@
 // Installed only by the opt-in navigation benchmark. Query mode reserves
 // the GPU timer extension for uploads, so normal frame GPU timing is absent.
-async function installUploadProbe(page: any, gpuTiming: any) {
+async function installUploadProbe(page: import("playwright").Page, gpuTiming: boolean) {
   await page.addInitScript(captureUploads, gpuTiming)
 }
 
-function captureUploads(gpuTiming: any) {
-  const sources = new WeakMap()
-  const urls = new Map()
-  const textures = new WeakMap()
-  const contexts = new WeakMap()
-  const originalExtensions = new Map()
-  const trace = { frame: 0, dropped: 0, records: [] as any[] }
+function captureUploads(gpuTiming: boolean) {
+  type GL = WebGLRenderingContext | WebGL2RenderingContext
+  interface TimerExtension {
+    GPU_DISJOINT_EXT: number;
+    TIME_ELAPSED_EXT: number;
+    QUERY_RESULT_AVAILABLE_EXT: number;
+    QUERY_RESULT_EXT: number;
+    createQueryEXT(): WebGLQuery | null;
+    beginQueryEXT(target: number, query: WebGLQuery): void;
+    endQueryEXT(target: number): void;
+    getQueryObjectEXT(query: WebGLQuery, param: number): number;
+    deleteQueryEXT(query: WebGLQuery): void;
+  }
+  interface QueryApi {
+    create(): WebGLQuery | null;
+    start(query: WebGLQuery): void;
+    stop(): void;
+    ready(query: WebGLQuery): unknown;
+    elapsed(query: WebGLQuery): number;
+    free(query: WebGLQuery): void;
+  }
+  interface ContextState {
+    unit: number;
+    bindings: Map<number, WebGLTexture | null>;
+    api: QueryApi | null;
+    pending: { query: WebGLQuery; record: UploadRecord }[];
+    timer: number;
+    count: number;
+    poll(): void;
+  }
+  const sources = new WeakMap<object, string>()
+  const urls = new Map<string, string>()
+  const textures = new WeakMap<WebGLTexture, string>()
+  const contexts = new WeakMap<GL, ContextState>()
+  const originalExtensions = new Map<object, (this: GL, name: string) => unknown>()
+  const trace: UploadTrace = { frame: 0, dropped: 0, records: [] }
   window.earthUploadTrace = trace
 
   function classify(url: string) {
@@ -29,8 +58,8 @@ function captureUploads(gpuTiming: any) {
     sources.set(result, classify(this.url))
     return result
   }
-  const open: Function = XMLHttpRequest.prototype.open
-  XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...args: any[]) {
+  const open = XMLHttpRequest.prototype.open as (method: string, url: string | URL, ...args: unknown[]) => void
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, method: string, url: string | URL, ...args: unknown[]) {
     const group = classify(String(url))
     this.addEventListener(
       "load",
@@ -46,7 +75,7 @@ function captureUploads(gpuTiming: any) {
   const revokeUrl = URL.revokeObjectURL
   URL.createObjectURL = function (obj) {
     const url = createUrl.call(URL, obj)
-    if (sources.has(obj)) urls.set(url, sources.get(obj))
+    if (sources.has(obj)) urls.set(url, sources.get(obj)!)
     return url
   }
   URL.revokeObjectURL = function (url) {
@@ -56,91 +85,92 @@ function captureUploads(gpuTiming: any) {
   const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")
   Object.defineProperty(HTMLImageElement.prototype, "src", {
     ...src,
-    set(url) {
-      if (urls.has(url)) sources.set(this, urls.get(url))
+    set(url: string) {
+      if (urls.has(url)) sources.set(this, urls.get(url)!)
       src!.set!.call(this, url)
     },
   })
   if (window.createImageBitmap) {
-    const create: Function = window.createImageBitmap
-    window.createImageBitmap = async (...args: any[]) => {
+    const create = window.createImageBitmap as (...args: unknown[]) => Promise<ImageBitmap>
+    window.createImageBitmap = async (...args: unknown[]) => {
       const image = await create.apply(window, args)
-      if (sources.has(args[0])) sources.set(image, sources.get(args[0]))
+      if (sources.has(args[0] as object)) sources.set(image, sources.get(args[0] as object)!)
       return image
     }
   }
 
-  function context(gl: any, proto: any, webgl2: boolean) {
-    if (contexts.has(gl)) return contexts.get(gl)
+  function context(gl: GL, proto: object, webgl2: boolean): ContextState {
+    if (contexts.has(gl)) return contexts.get(gl)!
     const ext =
-      gpuTiming &&
+      gpuTiming ?
       originalExtensions
-        .get(proto)
+        .get(proto)!
         .call(
           gl,
           webgl2
             ? "EXT_disjoint_timer_query_webgl2"
             : "EXT_disjoint_timer_query",
-        )
-    const api = !ext
+        ) as TimerExtension | undefined : undefined
+    const api: QueryApi | null = !ext
       ? null
       : webgl2
         ? {
-            create: () => gl.createQuery(),
-            start: (q: any) => gl.beginQuery(ext.TIME_ELAPSED_EXT, q),
-            stop: () => gl.endQuery(ext.TIME_ELAPSED_EXT),
-            ready: (q: any) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
-            elapsed: (q: any) => gl.getQueryParameter(q, gl.QUERY_RESULT),
-            free: (q: any) => gl.deleteQuery(q),
+            create: () => (gl as WebGL2RenderingContext).createQuery(),
+            start: (q) => (gl as WebGL2RenderingContext).beginQuery(ext.TIME_ELAPSED_EXT, q),
+            stop: () => (gl as WebGL2RenderingContext).endQuery(ext.TIME_ELAPSED_EXT),
+            ready: (q) => (gl as WebGL2RenderingContext).getQueryParameter(q, (gl as WebGL2RenderingContext).QUERY_RESULT_AVAILABLE),
+            elapsed: (q) => (gl as WebGL2RenderingContext).getQueryParameter(q, (gl as WebGL2RenderingContext).QUERY_RESULT),
+            free: (q) => (gl as WebGL2RenderingContext).deleteQuery(q),
           }
         : {
             create: () => ext.createQueryEXT(),
-            start: (q: any) => ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q),
+            start: (q) => ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q),
             stop: () => ext.endQueryEXT(ext.TIME_ELAPSED_EXT),
-            ready: (q: any) =>
+            ready: (q) =>
               ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
-            elapsed: (q: any) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
-            free: (q: any) => ext.deleteQueryEXT(q),
+            elapsed: (q) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
+            free: (q) => ext.deleteQueryEXT(q),
           }
-    const state: Record<string, any> = {
+    const state: ContextState = {
       unit: gl.TEXTURE0,
       bindings: new Map(),
       api,
       pending: [],
       timer: 0,
       count: 0,
+      poll: () => {},
     }
     state.poll = () => {
-      const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT)
-      state.pending = state.pending.filter(({ query, record }: any) => {
+      const disjoint = gl.getParameter(ext!.GPU_DISJOINT_EXT)
+      state.pending = state.pending.filter(({ query, record }) => {
         if (!disjoint && !api!.ready(query)) return true
         if (!disjoint) record.gpuMs = api!.elapsed(query) / 1e6
         api!.free(query)
         return false
       })
-      state.timer = state.pending.length ? setTimeout(state.poll, 50) : 0
+      state.timer = state.pending.length ? window.setTimeout(state.poll, 50) : 0
     }
     contexts.set(gl, state)
     return state
   }
-  for (const type of ["WebGLRenderingContext", "WebGL2RenderingContext"]) {
-    const proto = window[type as keyof Window]?.prototype
+  for (const type of ["WebGLRenderingContext", "WebGL2RenderingContext"] as const) {
+    const proto = window[type]?.prototype
     if (!proto) continue
     const webgl2 = type === "WebGL2RenderingContext"
-    const getExtension = proto.getExtension
+    const getExtension = proto.getExtension as (this: GL, name: string) => unknown
     originalExtensions.set(proto, getExtension)
     if (gpuTiming)
-      proto.getExtension = function (name: string) {
+      proto.getExtension = function (this: GL, name: string) {
         if (name.toLowerCase().includes("disjoint_timer_query")) return null
         return getExtension.call(this, name)
-      }
+      } as typeof proto.getExtension
     const activate = proto.activeTexture
-    proto.activeTexture = function (unit: any) {
+    proto.activeTexture = function (this: GL, unit: number) {
       context(this, proto, webgl2).unit = unit
       return activate.call(this, unit)
     }
     const bind = proto.bindTexture
-    proto.bindTexture = function (target: number, texture: any) {
+    proto.bindTexture = function (this: GL, target: number, texture: WebGLTexture | null) {
       const state = context(this, proto, webgl2)
       state.bindings.set((state.unit - this.TEXTURE0) * 65536 + target, texture)
       return bind.call(this, target, texture)
@@ -156,12 +186,13 @@ function captureUploads(gpuTiming: any) {
       "texStorage3D",
       "generateMipmap",
     ]) {
-      const run = proto[method]
+      const methods = proto as unknown as Record<string, ((this: GL, ...args: unknown[]) => unknown) | undefined>
+      const run = methods[method]
       if (!run) continue
-      proto[method] = function (...args: any[]) {
+      methods[method] = function (this: GL, ...args: unknown[]) {
         const state = context(this, proto, webgl2)
         const texture = state.bindings.get(
-          (state.unit - this.TEXTURE0) * 65536 + args[0],
+          (state.unit - this.TEXTURE0) * 65536 + (args[0] as number),
         )
         let group = texture && textures.get(texture),
           width,
@@ -169,9 +200,9 @@ function captureUploads(gpuTiming: any) {
           depth
         if (method.startsWith("texStorage")) {
           group = "allocation"
-          width = args[3]
-          height = args[4]
-          if (method === "texStorage3D") depth = args[5]
+          width = args[3] as number
+          height = args[4] as number
+          if (method === "texStorage3D") depth = args[5] as number
         } else if (method.startsWith("compressedTex")) {
           const sub = method === "compressedTexSubImage2D"
           const format = args[sub ? 6 : 2]
@@ -182,11 +213,11 @@ function captureUploads(gpuTiming: any) {
                 ? "etc2"
                 : "compressed"
           const size = sub ? 4 : 3
-          width = args[size]
-          height = args[size + 1]
+          width = args[size] as number
+          height = args[size + 1] as number
         } else if (method !== "generateMipmap") {
           const source = args.at(-1)
-          if (sources.has(source)) group = sources.get(source)
+          if (sources.has(source as object)) group = sources.get(source as object)
           else if (source instanceof HTMLCanvasElement) group = "canvas"
           else if (source instanceof HTMLImageElement) group = "image"
           else if (
@@ -195,15 +226,16 @@ function captureUploads(gpuTiming: any) {
           )
             group = "bitmap"
           else group = source === null ? "allocation" : "buffer"
-          if (source?.width !== undefined) {
-            width = source.width
-            height = source.height
+          const image = source as { width?: number; height?: number } | undefined
+          if (image?.width !== undefined) {
+            width = image.width
+            height = image.height
           } else {
             const volume = method.endsWith("3D")
             const size = method.startsWith("texSubImage") ? (volume ? 5 : 4) : 3
-            width = args[size]
-            height = args[size + 1]
-            if (volume) depth = args[size + 2]
+            width = args[size] as number
+            height = args[size + 1] as number
+            if (volume) depth = args[size + 2] as number
           }
         }
         if (texture && group && group !== "allocation")
@@ -213,13 +245,14 @@ function captureUploads(gpuTiming: any) {
           trace.dropped++
           return run.apply(this, args)
         }
-        const record: Record<string, any> = {
+        const record: UploadRecord = {
           frame: trace.frame,
           group,
           method,
           width,
           height,
           depth,
+          cpuMs: 0,
         }
         // Sample GPU commands sparsely; retrieving every driver query can
         // itself stall the navigation being measured.
@@ -227,16 +260,16 @@ function captureUploads(gpuTiming: any) {
           state.api && state.count++ % 4 === 0 && state.pending.length < 16
             ? state.api.create()
             : null
-        if (query) state.api.start(query)
+        if (query) state.api!.start(query)
         const start = performance.now()
         try {
           return run.apply(this, args)
         } finally {
           record.cpuMs = performance.now() - start
           if (query) {
-            state.api.stop()
+            state.api!.stop()
             state.pending.push({ query, record })
-            if (!state.timer) state.timer = setTimeout(state.poll, 50)
+            if (!state.timer) state.timer = window.setTimeout(state.poll, 50)
           }
           trace.records.push(record)
         }
@@ -245,10 +278,10 @@ function captureUploads(gpuTiming: any) {
   }
 }
 
-function summarizeUploads(trace: any) {
-  const groups = new Map(),
-    frames = new Map()
-  function times(values: any) {
+function summarizeUploads(trace: UploadTrace) {
+  const groups = new Map<string, { cpu: number[]; gpu: number[] }>(),
+    frames = new Map<number, { cpu: number; uploads: number }>()
+  function times(values: number[]) {
     if (!values.length) return null
     const sorted = values.sort((a: number, b: number) => a - b)
     return {
@@ -261,7 +294,7 @@ function summarizeUploads(trace: any) {
   for (const r of trace.records) {
     const k = r.group + "/" + r.method
     if (!groups.has(k)) groups.set(k, { cpu: [], gpu: [] })
-    const g = groups.get(k)
+    const g = groups.get(k)!
     g.cpu.push(r.cpuMs)
     if (r.gpuMs !== undefined) g.gpu.push(r.gpuMs)
     if (!r.frame) continue

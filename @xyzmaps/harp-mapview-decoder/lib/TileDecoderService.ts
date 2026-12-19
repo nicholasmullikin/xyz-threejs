@@ -59,7 +59,7 @@ export class TileDecoderService extends WorkerService {
      * @returns A promise which resolves to a [[WorkerServiceResponse]].
      * @override
      */
-    protected handleRequest(request: any): Promise<WorkerServiceResponse> {
+    protected handleRequest(request: unknown): Promise<WorkerServiceResponse> {
         if (WorkerDecoderProtocol.isDecodeTileRequest(request)) {
             return this.handleDecodeTileRequest(request);
         } else if (WorkerDecoderProtocol.isTileInfoRequest(request)) {
@@ -75,11 +75,11 @@ export class TileDecoderService extends WorkerService {
      * @param request - Message of type [[ConfigurationMessage]].
      * @override
      */
-    protected handleMessage(message: any) {
+    protected handleMessage(message: unknown) {
         if (WorkerDecoderProtocol.isConfigurationMessage(message)) {
             this.handleConfigurationMessage(message);
         } else {
-            logger.error(`[${this.serviceId}]: invalid message ${message.type}`);
+            logger.error(`[${this.serviceId}]: invalid message ${(message as { type?: unknown }).type}`);
         }
     }
 
@@ -117,7 +117,7 @@ export class TileDecoderService extends WorkerService {
                 typeof geom.objInfos[0] === "object" &&
                 geom.objInfos[0]?.hasOwnProperty("displacementMap")
             ) {
-                const obj = geom.objInfos[0] as any;
+                const obj = geom.objInfos[0] as { displacementMap: import("@xyzmaps/harp-datasource-protocol").BufferAttribute };
                 transferBufferAttribute(obj.displacementMap);
             }
 

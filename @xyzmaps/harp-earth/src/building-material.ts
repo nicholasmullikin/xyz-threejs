@@ -1,3 +1,7 @@
+import type { Mesh, BufferGeometry, ShaderMaterial, IUniform } from "three";
+type BuildingGeometry = BufferGeometry & { attributes: Record<string, import("three").BufferAttribute> };
+export type BuildingMesh = Mesh<BuildingGeometry, ShaderMaterial>;
+import type { Sky, Environment, TerrainHeight, SurfacePages } from "./render-types";
 import * as facadeNightModule from "./facade-night.ts";
 import * as localShadowsModule from "./local-shadows.ts";
 import * as lidarBuildingsModule from "./lidar-buildings.ts";
@@ -6,12 +10,12 @@ import * as EarthEnvironment from "./environment.ts";
 import * as tileCoordinates from "./building-coordinates.ts";
 const N = 2 ** 14;
 const edgeWidth = 0.18;
-function arrival(state: any, now: number, approaching: any) {
+function arrival(state: { duration: number; start: number; }, now: number, approaching: boolean) {
     state.duration ??= approaching ? 380 : 850;
     return Math.min(1, (now - state.start) / state.duration);
 }
 
-function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, environment: any, getHeight: any, getSurfacePages: any, survey: any, spill: any) {
+function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, environment: Environment, getHeight: TerrainHeight, getSurfacePages: SurfacePages | undefined, survey: ReturnType<typeof import("./survey").createSurvey>, spill?: Record<string, IUniform>) {
     // The base and visible roof details share the terrain cache. These
     // consume no network slots and hold a texture reference only during a draw.
     // WebGL 1 permits devices with no vertex texture fetch or only eight
@@ -25,36 +29,36 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
           )
         : 0;
     const slots = Array.from({ length: roofSlots }, (_, i) => i);
-    function bindRoof(tile: any, material: any, mesh: any) {
+    function bindRoof(tile: import("@xyzmaps/harp-mapview").Tile, material: ShaderMaterial, mesh: BuildingMesh) {
         if ((!roofSlots && !vertexAerial) || mesh.userData.earthRoofBound) return;
         const u = material.uniforms;
         const before = mesh.onBeforeRender,
             after = mesh.onAfterRender;
         mesh.userData.earthRoofBound = true;
-        mesh.onBeforeRender = function (...args: any[]) {
+        mesh.onBeforeRender = function (...args: Parameters<import("three").Object3D["onBeforeRender"]>) {
             before.apply(this, args);
             if (vertexAerial) {
                 // A bounding sphere also bounds the longest triangle in this
                 // batch. Keep large geometry on the exact per-fragment path.
                 const radius = mesh.geometry.boundingSphere?.radius;
-                u.aerialVertexAllowed.value = Number.isFinite(radius) && radius <= 1500 ? 1 : 0;
+                u.aerialVertexAllowed.value = radius !== undefined && Number.isFinite(radius) && radius <= 1500 ? 1 : 0;
             }
-            const pages = roofSlots ? getSurfacePages(tile.tileKey, roofSlots - 1) : undefined;
+            const pages = roofSlots && getSurfacePages ? getSurfacePages(tile.tileKey, roofSlots - 1) : undefined;
             for (const i of slots) {
-                const page = i === 0 ? pages.base : pages.details[i - 1];
+                const page = i === 0 ? pages?.base : pages?.details[i - 1];
                 u["roofMap" + i].value = page?.texture ?? null;
                 u["roofWeight" + i].value = page?.fade ?? 0;
                 if (page) u["roofUv" + i].value.fromArray(page.uv);
             }
             material.uniformsNeedUpdate = true;
         };
-        mesh.onAfterRender = function (...args: any[]) {
+        mesh.onAfterRender = function (...args: Parameters<import("three").Object3D["onBeforeRender"]>) {
             for (const i of slots) u["roofMap" + i].value = null;
             after.apply(this, args);
         };
     }
     const foundations = new WeakMap();
-    function updateFoundations(tile: any, geometry: any, version: any) {
+    function updateFoundations(tile: import("@xyzmaps/harp-mapview").Tile, geometry: BuildingGeometry, version: number | string) {
         const uv = geometry.attributes.baseUv;
         if (!uv) return;
         let state = foundations.get(geometry);
@@ -84,7 +88,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 attribute,
                 edges,
                 runs: Uint32Array.from(runs),
-                baseSphere: geometry.boundingSphere.clone(),
+                baseSphere: geometry.boundingSphere!.clone(),
                 version: Symbol()
             };
             foundations.set(geometry, state);
@@ -136,7 +140,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
                         if(y>0 && previous!==adjustment)wall.setY(i,y+adjustment-previous);
                         // Only flat 5/6 m buildings with ground-level bases qualify for survey updates.
                         if(y===0 && previous!==adjustment){
-                            facadeData.array[2*i+1] += Math.round(adjustment*10) - Math.round(previous*10);
+                            (facadeData.array as Uint16Array)[2*i+1] += Math.round(adjustment*10) - Math.round(previous*10);
                         }
                     }
                     if(previous!==adjustment){
@@ -169,7 +173,7 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
             state.attribute.needsUpdate = true;
         }
         if (Number.isFinite(low)) {
-            const bounds = geometry.boundingSphere.copy(state.baseSphere);
+            const bounds = geometry.boundingSphere!.copy(state.baseSphere);
             bounds.center.addScaledVector(tile.center, (low + high) / (2 * tile.center.length()));
             bounds.radius += (high - low) / 2 + 2;
         }
@@ -417,9 +421,9 @@ void main(){
     // Resolve the nearest wall before blending so overlapping towers fade only once.
     const masks = new WeakMap();
     const center = new THREE.Vector3();
-    function updateFade(mesh: any, material: any, fade: number) {
+    function updateFade(mesh: BuildingMesh, material: ShaderMaterial, fade: number) {
         const state = material.userData.earthBuilding;
-        const { center: offset, radius } = mesh.geometry.boundingSphere;
+        const { center: offset, radius } = mesh.geometry.boundingSphere!;
         const distance = center.addVectors(state.tile.center, offset).distanceTo(map.camera.position);
         const gap = material.uniforms.edgeGap.value;
         const edges = foundations.get(mesh.geometry)?.edges;
@@ -462,7 +466,7 @@ void main(){
     }
 
     return {
-        create(tile: any) {
+        create(tile: import("@xyzmaps/harp-mapview").Tile) {
             const material = new THREE.ShaderMaterial({
                 vertexShader: vertex,
                 fragmentShader: fragment,
@@ -495,13 +499,13 @@ void main(){
             };
             return material;
         },
-        update(tile: any, material: any, version: any, knownMesh: any, approaching: any, arrivals: any, now = performance.now()) {
+        update(tile: import("@xyzmaps/harp-mapview").Tile, material: ShaderMaterial, version: number | string, knownMesh: BuildingMesh, approaching: boolean, arrivals: Map<number, number>, now = performance.now()) {
             const state = material.userData.earthBuilding;
             if (!state) return;
             const mesh =
                 knownMesh ||
-                tile.objects.find((o: any) => o.material === material && o.isMesh) ||
-                tile.objects.find((o: any) => o.isMesh);
+                (tile.objects as BuildingMesh[]).find((o) => o.material === material && o.isMesh) ||
+                (tile.objects as BuildingMesh[]).find((o) => o.isMesh);
             if (mesh) bindRoof(tile, material, mesh);
             const geometry = mesh?.geometry;
             if (geometry) updateFoundations(tile, geometry, version);

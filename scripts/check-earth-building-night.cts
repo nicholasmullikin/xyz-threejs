@@ -30,7 +30,7 @@ async function main() {
     await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })
     await page.waitForFunction(() => {
       const map = window.probe.map
-      const entry = map.visibleTileSet.dataSourceTileList.find((e: any) => e.dataSource.name === "buildings")
+      const entry = map.visibleTileSet.dataSourceTileList.find((e: { dataSource: { name: string } }) => e.dataSource.name === "buildings")
       return map.earth.buildings.stats.buildings > 50 && entry?.allVisibleTileLoaded
     }, null, { timeout: 90000 })
     await page.waitForTimeout(4000)
@@ -61,7 +61,8 @@ async function main() {
     const samples = await page.evaluate(() => {
       const { map, THREE } = window.probe
       let source
-      map.scene.traverse((o: any) => {
+      map.scene.traverse(object => {
+          const o = object as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
         const shader = o.material?.fragmentShader
         if (shader?.includes("float facadeHash(")) source = shader.slice(shader.indexOf("float facadeHash("), shader.indexOf("void main(){", shader.indexOf("float facadeHash(")))
       })

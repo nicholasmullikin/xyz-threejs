@@ -42,7 +42,7 @@ test("water coverage clips outside edges, preserves islands and skips intermitte
     {
       extent: SIDE,
       length: features.length,
-      feature: (i: any) => features[i],
+      feature: (i: number) => features[i],
     },
     piers,
   )
@@ -71,7 +71,7 @@ test("fixture selection wraps at the date line and limits the nearest visible li
   const lamps = nearest(records, 0, y / n, 40075017, 2)
   assert.equal(lamps.length, 2)
   assert.ok(lamps[0].mx < 0.00001 && lamps[1].mx > 0.9999)
-  assert.ok(lamps.every((p: any) => p.r2 < 10))
+  assert.ok(lamps.every((p: { r2: number }) => p.r2 < 10))
 })
 
 test("tilting west favors lights in view across the date line without expanding the radius", () => {
@@ -154,11 +154,11 @@ test("lunar surface orientation tracks geocentric JPL Horizons libration", () =>
     const utc = Date.parse(time),
       e = ephemeris(utc)
     const towardEarth = direction(
-      { set: (...v: any[]) => v.map(n => -n) },
+      { set: (...v: number[]) => v.map(n => -n) },
       e.moon,
       e.sidereal,
     )
-    const axes = lunarOrientation(utc, e.sidereal, { set: (...v: any[]) => v })
+    const axes = lunarOrientation(utc, e.sidereal, { set: (...v: number[]) => v })
     const [x, y, z] = [0, 3, 6].map(i =>
       towardEarth.reduce((dot: number, n: number, k: number) => dot + n * axes[i + k], 0),
     )
@@ -172,14 +172,14 @@ test("water masks upload only changed rectangles and fade on zoom-out without up
   t.mock.method(performance, "now", () => now)
   const THREE = require("./lib/earth-source.cts").sourceRequire("three")
   const { mappedWater } = load("mapped-water")
-  const patches: any[] = []
+  const patches: Array<{ x: number; y: number; bytes: Uint8ClampedArray; dst: import("three").DataTexture }> = []
   const map = {
     target: { latitude: 0, longitude: 0 },
     zoomLevel: 15,
     update() {},
     renderer: {
       capabilities: { maxTextures: 16, isWebGL2: true },
-      copyTextureToTexture(offset: any, src: any, dst: any) {
+      copyTextureToTexture(offset: import("three").Vector2, src: import("three").DataTexture, dst: import("three").DataTexture) {
         patches.push({
           x: offset.x,
           y: offset.y,
@@ -212,8 +212,8 @@ test("water masks upload only changed rectangles and fade on zoom-out without up
     assert.equal(dst.image.data[y * 1024 + x], 0)
     assert.equal(dst.image.data[patches[0].y * 1024 + patches[0].x], 255)
     now = 500
-    const uniforms: Record<string, any> = {
-      mappedWater: {}, waterFades: {}, waveDetail: {},
+    const uniforms = {
+      mappedWater: {}, waterFades: {} as { value: number[] }, waveDetail: {},
       waterPhase: { value: new THREE.Vector2() }, waterUv: { value: new THREE.Vector4() },
     }
     const uploads = water.stats.uploads
@@ -246,7 +246,7 @@ test("mapped lights retain the mesh and resample only invalidated terrain", () =
   const map = {
     mapAnchors: anchors,
     projection: {
-      projectPoint: (p: any, v: any) =>
+      projectPoint: (p: {altitude: number; longitude: number; latitude: number}, v: import("three").Vector3) =>
         v.set(6371000 + p.altitude, p.longitude, p.latitude),
     },
   }
@@ -296,9 +296,9 @@ test("local shadows redraw changed ridges and fade before releasing their atlas"
   let time = 1000,
     draws = 0
   t.mock.method(performance, "now", () => time)
-  ;(global as Record<string, any>).document = { hidden: false }
+  ;(global as Record<string, unknown>).document = { hidden: false }
   t.after(() => {
-    delete (global as Record<string, any>).document
+    delete (global as Record<string, unknown>).document
   })
   const renderer = new Proxy(
     {
@@ -427,7 +427,7 @@ test("only ocean polygons contribute offshore samples in a mixed coastal tile", 
     loadGeometry: () => [[{x:x0,y:0},{x:x1,y:0},{x:x1,y:SIDE},{x:x0,y:SIDE}]],
   })
   const features = [feature("lake", 0, 124), feature("ocean", 124, 244)]
-  const bits = waterMask({ extent: SIDE, length: 2, feature: (i: any) => features[i] })
+  const bits = waterMask({ extent: SIDE, length: 2, feature: (i: number) => features[i] })
   assert.equal(bits.byteLength, WATER_BYTES + 128)
   const pixels = new Uint8Array(SIDE * SIDE)
   expand(bits, pixels, 0, 0, SIDE)

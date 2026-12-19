@@ -334,7 +334,7 @@ function createDefaultFontCatalogConfig(defaultFontCatalogUrl: string): FontCata
  */
 export class TextElementsRenderer {
     private m_loadPromisesCount: number = 0;
-    private m_loadPromise: Promise<any> | undefined;
+    private m_loadPromise: Promise<unknown> | undefined;
     private readonly m_options: TextElementsRendererOptions;
 
     private readonly m_textCanvases: TextCanvases = new Map();
@@ -696,7 +696,7 @@ export class TextElementsRenderer {
      * @param pickResults - Array filled with pick results.
      */
     pickTextElements(screenPosition: THREE.Vector2, pickListener: PickListener) {
-        const pickHandler = (pickData: any | undefined, pickObjectType: PickObjectType) => {
+        const pickHandler = (pickData: unknown, pickObjectType: PickObjectType) => {
             if (pickData === undefined) {
                 return;
             }
@@ -717,12 +717,12 @@ export class TextElementsRenderer {
         };
 
         for (const [, textCanvas] of this.m_textCanvases) {
-            textCanvas?.pickText(screenPosition, (pickData: any | undefined) => {
+            textCanvas?.pickText(screenPosition, (pickData: unknown) => {
                 pickHandler(pickData, PickObjectType.Text);
             });
         }
 
-        this.m_poiRenderer.pickTextElements(screenPosition, (pickData: any | undefined) => {
+        this.m_poiRenderer.pickTextElements(screenPosition, (pickData: unknown) => {
             pickHandler(pickData, PickObjectType.Icon);
         });
     }
@@ -747,7 +747,7 @@ export class TextElementsRenderer {
      */
     async waitLoaded(): Promise<void> {
         if (this.m_loadPromise !== undefined) {
-            return await this.m_loadPromise;
+            return await this.m_loadPromise as void;
         }
     }
 
@@ -1148,7 +1148,7 @@ export class TextElementsRenderer {
     }
 
     private updateGlyphDebugMesh() {
-        const debugGlyphs = debugContext.getValue("DEBUG_GLYPHS");
+        const debugGlyphs = debugContext.getValue("DEBUG_GLYPHS") as boolean | undefined;
         if (debugGlyphs === undefined) {
             return;
         }

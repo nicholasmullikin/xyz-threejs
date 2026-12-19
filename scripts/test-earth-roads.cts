@@ -3,16 +3,16 @@ const { source, sourceRequire, load } = require("./lib/earth-source.cts")
 async function raster() { return import(pathToFileURL(path.join(source, "road-raster.ts")).href) }
 async function fixture() {
   const { default: Pbf } = await import(sourceRequire.resolve("pbf")), p = new Pbf()
-  p.writeMessage(3, (_: any, layer: any) => {
+  p.writeMessage(3, (_: null, layer: import("pbf").default) => {
     layer.writeStringField(1, "transportation"); layer.writeVarintField(15, 2); layer.writeVarintField(5, 4096)
-    for (const [id, row, tags] of [[1, 512, [0, 0]], [2, 1024, [0, 1]], [3, 2048, [0, 0, 1, 2]], [4, 3072, [0, 0, 2, 3]]])
-      layer.writeMessage(2, (_: any, feature: any) => {
+    for (const [id, row, tags] of [[1, 512, [0, 0]], [2, 1024, [0, 1]], [3, 2048, [0, 0, 1, 2]], [4, 3072, [0, 0, 2, 3]]] as [number, number, number[]][])
+      layer.writeMessage(2, (_: null, feature: import("pbf").default) => {
         feature.writeVarintField(1, id); feature.writeVarintField(3, 2); feature.writePackedVarint(2, tags)
-        const zz = (n: any) => (n << 1) ^ (n >> 31)
+        const zz = (n: number) => (n << 1) ^ (n >> 31)
         feature.writePackedVarint(4, [9, zz(64), zz(row), 10, zz(3968), zz(0)])
       }, null)
     for (const key of ["class", "brunnel", "lit"]) layer.writeStringField(3, key)
-    for (const value of ["primary", "path", "tunnel", "no"]) layer.writeMessage(4, (_: any, v: any) => v.writeStringField(1, value), null)
+    for (const value of ["primary", "path", "tunnel", "no"]) layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeStringField(1, value), null)
   }, null)
   return p.finish().buffer
 }
@@ -36,20 +36,20 @@ test("optional roads load only at night and dispose their bounded mask", async (
   const THREE = sourceRequire("three"), { createRoads } = load("roads")
   const previous = { Worker: global.Worker, fetch: global.fetch, document: global.document }
   let calls=0, terminated=0
-  ;(global as Record<string, any>).document = { hidden: false, baseURI: "https://example.test/harp/earth.html" }
-  ;(global as Record<string, any>).Worker = class {
-    declare onmessage: (e: any) => void
-    postMessage({ id }: any) { queueMicrotask(() => this.onmessage({ data: { id, mask: new Uint8Array(256*256).fill(id<=9?3:7), features: 1 } })) }
+  ;(global as Record<string, unknown>).document = { hidden: false, baseURI: "https://example.test/harp/earth.html" }
+  ;(global as Record<string, unknown>).Worker = class {
+    declare onmessage: (e: unknown) => void
+    postMessage({ id }: {id: number}) { queueMicrotask(() => this.onmessage({ data: { id, mask: new Uint8Array(256*256).fill(id<=9?3:7), features: 1 } })) }
     terminate() { terminated++ }
   }
-  ;(global as Record<string, any>).fetch = async (url: any) => { calls++; return url.endsWith("/planet") ? { ok:true, json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}) } : { ok:true, arrayBuffer:async()=>new ArrayBuffer(1) } }
+  ;(global as Record<string, unknown>).fetch = async (url: string) => { calls++; return url.endsWith("/planet") ? { ok:true, json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}) } : { ok:true, arrayBuffer:async()=>new ArrayBuffer(1) } }
   try {
-    const map: Record<string, any>={ target:{latitude:0,longitude:0},camera:{position:new THREE.Vector3(6378137+2000,0,0)},renderer:{capabilities:{maxTextures:16,isWebGL2:false,maxTextureSize:2048}},update(){} }
-    const sky: Record<string, any>={uniforms:{sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null},fallbackRoadUv:{value:new THREE.Vector4()},fallbackRoadHeight:{value:0}}}, env={uniforms:{lightsEnabled:{value:1}}}
+    const map={ target:{latitude:0,longitude:0,altitude:undefined as number | undefined},camera:{position:new THREE.Vector3(6378137+2000,0,0)},renderer:{capabilities:{maxTextures:16,isWebGL2:false,maxTextureSize:2048}},update(){} }
+    const sky={uniforms:{sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null as import("three").DataTexture | null},fallbackRoadUv:{value:new THREE.Vector4()},fallbackRoadHeight:{value:0}, roadFade:{} as {value:number}, previousRoadUv:{} as {value:import("three").Vector4}}}, env={uniforms:{lightsEnabled:{value:1}}}
     const roads=createRoads(THREE,map,sky,env)
     roads.update("a"); assert.equal(calls,0)
     roads.setEnabled(true); roads.update("a"); assert.equal(calls,0)
-    const material: Record<string, any>={defines:{EARTH_DETAIL_SLOTS:4},userData:{},uniforms:{roadAtlas:{value:null},roadUv:{value:new THREE.Vector4()}}}
+    const material={defines:{EARTH_DETAIL_SLOTS:4, EARTH_STYLIZED_ROADS: undefined as number | undefined},userData:{},uniforms:{roadAtlas:{value:null as import("three").DataTexture | null},roadUv:{value:new THREE.Vector4()}, roadFade:{} as {value:number}, previousRoadUv:{} as {value:import("three").Vector4}, roadScale:{} as {value:import("three").Vector4}}}
     roads.bind(material,{level:14,column:8192,row:8192})
     map.target.altitude=330; sky.uniforms.sunDirection.value.x=-1; roads.update("a")
     assert.equal(sky.uniforms.fallbackRoadHeight.value,.33)
@@ -107,20 +107,20 @@ test("optional roads load only at night and dispose their bounded mask", async (
     assert.equal(material.uniforms.roadFade.value,0)
     assert.equal(uv.z,0)
     assert.equal(roads.stats.cache,0); assert.equal(terminated,1); roads.dispose()
-  } finally { for(const [k,v] of Object.entries(previous)) if(v===undefined)delete (global as Record<string, any>)[k]; else (global as Record<string, any>)[k]=v }
+  } finally { for(const [k,v] of Object.entries(previous)) if(v===undefined)delete (global as Record<string, unknown>)[k]; else (global as Record<string, unknown>)[k]=v }
 })
 test("hiding or disabling roads aborts in-flight work without starting a worker", async () => {
   const THREE = sourceRequire("three"), { createRoads } = load("roads")
   const previous = { Worker: global.Worker, fetch: global.fetch, document: global.document }
   let aborted=0, workers=0
-  const listeners: Record<string, any>={}
-  ;(global as Record<string, any>).document={hidden:false,baseURI:"https://example.test/harp/earth.html",addEventListener:(name: any,fn: any)=>{listeners[name]=fn},removeEventListener:(name: any)=>{delete listeners[name]}}
-  ;(global as Record<string, any>).Worker=class { constructor() { workers++ } terminate() {} }
-  ;(global as Record<string, any>).fetch=(url: any,{signal}: RequestInit)=>url.endsWith("/planet")
+  const listeners: Record<string, () => void>={}
+  ;(global as Record<string, unknown>).document={hidden:false,baseURI:"https://example.test/harp/earth.html",addEventListener:(name: string | number,fn: () => void)=>{listeners[name]=fn},removeEventListener:(name: string | number)=>{delete listeners[name]}}
+  ;(global as Record<string, unknown>).Worker=class { constructor() { workers++ } terminate() {} }
+  ;(global as Record<string, unknown>).fetch=(url: string,{signal}: RequestInit)=>url.endsWith("/planet")
     ? Promise.resolve({ok:true,json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]})})
     : new Promise((resolve,reject)=>signal!.addEventListener("abort",()=>{aborted++;reject(new Error("cancelled"))},{once:true}))
   try {
-    const map: Record<string, any>={target:{latitude:0,longitude:0},camera:{position:new THREE.Vector3(6380137,0,0)},renderer:{capabilities:{maxTextures:16}},update(){}}
+    const map={target:{latitude:0,longitude:0},camera:{position:new THREE.Vector3(6380137,0,0)},renderer:{capabilities:{maxTextures:16}},update(){}}
     const roads=createRoads(THREE,map,{uniforms:{sunDirection:{value:new THREE.Vector3(-1,0,0)}}},{uniforms:{lightsEnabled:{value:1}}})
     roads.setEnabled(true);roads.update("a")
     for(let i=0;i<20 && roads.stats.requests<3;i++) await new Promise(resolve=>setTimeout(resolve,0))
@@ -130,13 +130,13 @@ test("hiding or disabling roads aborts in-flight work without starting a worker"
     assert.equal(aborted,3);assert.equal(workers,0);assert.equal(roads.stats.active,false);assert.equal(roads.stats.enabled,true)
     roads.setEnabled(false);assert.equal(listeners.visibilitychange,undefined)
     roads.dispose()
-  } finally { for(const [k,v] of Object.entries(previous)) if(v===undefined)delete (global as Record<string, any>)[k]; else (global as Record<string, any>)[k]=v }
+  } finally { for(const [k,v] of Object.entries(previous)) if(v===undefined)delete (global as Record<string, unknown>)[k]; else (global as Record<string, unknown>)[k]=v }
 })
 
 test("regional lights respect tile ownership and all exterior building rings", async () => {
   const { regionalLights } = await import(pathToFileURL(path.join(source, "regional-light-points.ts")).href)
   const ring = (x: number,y: number,w: number) => [[x,y],[x+w,y],[x+w,y+w],[x,y+w],[x,y]].map(([x,y])=>({x,y}))
-  const layer = (features: any) => ({length: features.length, feature: (i: any) => features[i]})
+  const layer = <T,>(features: T[]) => ({length: features.length, feature: (i: number) => features[i]})
   const road = (brunnel: string) => ({extent:4096,type:2,properties:{class:"primary",brunnel},loadGeometry:()=>[[{x:-100,y:200},{x:4200,y:200}]]})
   const layers = {transportation:layer([road("bridge"),road("tunnel")]),building:layer([{
     extent:4096,type:3,properties:{},loadGeometry:()=>[ring(200,300,200),ring(700,800,160),ring(220,320,90).reverse()]
@@ -150,20 +150,20 @@ test("regional lights respect tile ownership and all exterior building rings", a
 
 test("road light variation survives line reversal, segmentation and tile clipping", async () => {
   const { regionalLights } = await import(pathToFileURL(path.join(source, "regional-light-points.ts")).href)
-  const points = (x: number, vertices: any, brunnel?: string | undefined) => {
-    const line = vertices.map((px: any) => ({x:px,y:1024}))
+  const points = (x: number, vertices: number[], brunnel?: string | undefined) => {
+    const line = vertices.map((px) => ({x:px,y:1024}))
     const f = {extent:4096,type:2,properties:{class:"primary",brunnel},loadGeometry:()=>[line]}
     const result = regionalLights({transportation:{length:1,feature:()=>f}}, {z:13,x,y:3200})
-    return Array.from<number>(result.points).filter((_,i)=>i%4===0).sort((a: any,b: any)=>a-b)
+    return Array.from<number>(result.points).filter((_,i)=>i%4===0).sort((a,b)=>a-b)
   }
   const left = points(1400,[0,4096])
   assert.deepEqual(left,points(1400,[4096,2048,128,0]))
   assert.deepEqual(left,points(1400,[-128,4224]))
-  const road=[...left,...points(1401,[0,4096]).map((x: any)=>x+1)]
+  const road=[...left,...points(1401,[0,4096]).map((x)=>x+1)]
   const gaps=road.slice(1).map((x,i)=>x-road[i])
   assert.ok(Math.max(...gaps)>2*Math.min(...gaps))
   const bridge=points(1400,[0,4096],"bridge")
-  const bridgeGaps=bridge.slice(1).map((x: any,i)=>x-bridge[i])
+  const bridgeGaps=bridge.slice(1).map((x,i)=>x-bridge[i])
   assert.ok(Math.max(...bridgeGaps)<1.3*Math.min(...bridgeGaps))
 })
 
@@ -171,7 +171,7 @@ test("regional land use preserves holes and interior industrial parcels",async()
   const {regionalLanduse}=await import(pathToFileURL(path.join(source,"regional-landuse.ts")).href)
   const ring=(lo: number,hi: number)=>[[lo,lo],[hi,lo],[hi,hi],[lo,hi],[lo,lo]].map(([x,y])=>({x,y}))
   const features=[["industrial",[ring(25,75),ring(40,60).reverse()]],["residential",[ring(0,100)]]]
-  const at=regionalLanduse({landuse:{length:2,feature:(i: any)=>({type:3,extent:100,properties:{class:features[i][0]},loadGeometry:()=>features[i][1]})}})
+  const at=regionalLanduse({landuse:{length:2,feature:(i: number)=>({type:3,extent:100,properties:{class:features[i][0]},loadGeometry:()=>features[i][1]})}})
   assert.equal(at(.2,.2),1);assert.equal(at(.3,.3),3);assert.equal(at(.5,.5),1)
 })
 
@@ -199,27 +199,27 @@ test("city roads keep the local mask aligned across the date line within the tex
   t.mock.method(load("night-view").default,"nightView",()=>()=>plan)
   t.mock.method(load("regional-light-mesh").default,"regionalLightMesh",()=>({select(){},accept(){},update(){},clear(){}}))
   const previous={Worker:global.Worker,document:global.document,fetch:global.fetch}
-  let roads: any
+  let roads: ReturnType<typeof import("../@xyzmaps/harp-earth/src/roads").createRoads>
   t.after(()=>{ try { roads?.dispose() } finally { Object.assign(global,previous) } })
-  ;(global as Record<string, any>).document={hidden:false,baseURI:"https://example.test/harp/earth.html"}
-  ;(global as Record<string, any>).Worker=class {
-    declare onmessage: (e: any) => void
-    postMessage({id,tile}: any) {
+  ;(global as Record<string, unknown>).document={hidden:false,baseURI:"https://example.test/harp/earth.html"}
+  ;(global as Record<string, unknown>).Worker=class {
+    declare onmessage: (e: unknown) => void
+    postMessage({id,tile}: {id: number; tile: {z: number; x: number}}) {
       const mask=new Uint8Array(256*256).fill(tile.z===11?33:tile.x===0?99:77)
       queueMicrotask(()=>this.onmessage({data:{id,mask,features:1}}))
     }
     terminate(){}
   }
-  ;(global as Record<string, any>).fetch=async()=>({ok:true,json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}),arrayBuffer:async()=>new ArrayBuffer(1)})
-  const map: Record<string, any>={target:{latitude:0,longitude:179.999},targetDistance:2000,camera:{position:new THREE.Vector3(-6378637,0,0)},
+  ;(global as Record<string, unknown>).fetch=async()=>({ok:true,json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}),arrayBuffer:async()=>new ArrayBuffer(1)})
+  const map={target:{latitude:0,longitude:179.999},targetDistance:2000,camera:{position:new THREE.Vector3(-6378637,0,0)},
     renderer:{capabilities:{maxTextures:16,isWebGL2:true,maxTextureSize:2048}},update(){}}
-  const uniforms: Record<string, any>={sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null},fallbackRoadUv:{value:new THREE.Vector4()}}
+  const uniforms: { sunDirection: {value: import("three").Vector3}; roadAtlas: { value: import("three").DataTexture | null }; fallbackRoadUv: {value: import("three").Vector4}; nearRoadScale: {value: import("three").Vector3}; nearRoadUv: {value: import("three").Vector4} }={sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null as import("three").DataTexture | null},fallbackRoadUv:{value:new THREE.Vector4()}, nearRoadScale: {} as {value: import("three").Vector3}, nearRoadUv: {} as {value: import("three").Vector4}}
   roads=createRoads(THREE,map,{uniforms},{uniforms:{lightsEnabled:{value:1},regionalNight:{value:0}}},()=>0)
   roads.setEnabled(true)
-  roads.update("a")
+  roads.update("a", undefined)
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(roads.stats.requests,29)
-  const image=uniforms!.roadAtlas.value.image
+  const image=uniforms.roadAtlas.value!.image
   assert.deepEqual([image.width,image.height],[1280,1792])
   assert.equal(image.data[0],33)
   assert.equal(image.data[5*256*1280+256],77)
@@ -229,8 +229,8 @@ test("city roads keep the local mask aligned across the date line within the tex
   assert.ok(Math.abs(.4*uv.x+uv.z-2/3)<1e-6)
   assert.ok(Math.abs(.5*uv.y+uv.w-1/3)<1e-6)
   plan.height=6
-  roads.update("a")
+  roads.update("a", undefined)
   await new Promise(resolve=>setImmediate(resolve))
-  assert.equal(uniforms!.roadAtlas.value.image.height,1536)
+  assert.equal(uniforms.roadAtlas.value!.image.height,1536)
   assert.equal(uniforms.nearRoadScale.value.x,0)
 })

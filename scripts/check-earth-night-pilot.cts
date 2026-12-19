@@ -54,7 +54,7 @@ async function main() {
       if (mode === "partial")
         await page.waitForFunction(
           () =>
-            window.probe.map.earth.environment.status.nightPilot?.failures > 0,
+            (window.probe.map.earth.environment.status.nightPilot?.failures ?? 0) > 0,
         )
       const state = await stats()
       assert.equal(state.requests, { live: 4, partial: 2, local: 0, regional: 16 }[mode])
@@ -66,10 +66,10 @@ async function main() {
       })
       if (active) {
         for (const hour of [12.4, 0.4]) {
-          await page.evaluate((h: any) => window.probe.map.earth.setSunHour(h), hour)
+          await page.evaluate((h: number) => window.probe.map.earth.setSunHour(h), hour)
           await page.waitForFunction(
-            (n: any) =>
-              window.probe.map.earth.environment.status.nightPilot.blend === n,
+            (n: number) =>
+              window.probe.map.earth.environment.status.nightPilot?.blend === n,
             hour > 12 ? 0 : 1,
           )
         }
@@ -78,7 +78,7 @@ async function main() {
           [95000, 1],
         ]) {
           await page.evaluate(
-            (d: any) =>
+            (d: number) =>
               window.probe.map.lookAt({
                 target: { latitude: 34.05, longitude: -118.25, altitude: 0 },
                 distance: d,
@@ -88,8 +88,8 @@ async function main() {
             distance,
           )
           await page.waitForFunction(
-            (n: any) =>
-              window.probe.map.earth.environment.status.nightPilot.blend === n,
+            (n: number) =>
+              window.probe.map.earth.environment.status.nightPilot?.blend === n,
             expected,
           )
         }

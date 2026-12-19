@@ -142,7 +142,7 @@ async function createTextCanvas(): Promise<TextCanvas> {
         fontCatalog,
         minGlyphCount: 16,
         maxGlyphCount: 255
-    } as any);
+    } as unknown as import("@xyzmaps/harp-text-canvas").TextCanvasParameters);
 }
 
 function createTextElementState(textElement: TextElement): TextElementState {
@@ -187,18 +187,18 @@ describe("Placement", function () {
 
     before(async function () {
         if (inNodeContext) {
-            (global as any).window = {
+            (global as unknown as { window?: unknown }).window = {
                 location: {
                     href: appBaseUrl
                 }
             };
-            (global as any).document = {};
+            (global as unknown as { document?: unknown }).document = {};
         }
         const image = {
             width: screenWidth,
             height: screenHeight
         };
-        const texture = new THREE.Texture(image as any);
+        const texture = new THREE.Texture(image as TexImageSource | THREE.OffscreenCanvas | undefined);
         sandbox.stub(FontCatalog, "loadTexture").returns(Promise.resolve(texture));
 
         textCanvas = await createTextCanvas();
@@ -206,8 +206,8 @@ describe("Placement", function () {
 
     after(function () {
         if (inNodeContext) {
-            delete (global as any).window;
-            delete (global as any).document;
+            delete (global as unknown as { window?: unknown }).window;
+            delete (global as unknown as { document?: unknown }).document;
         }
         sandbox.restore();
     });
@@ -1385,7 +1385,7 @@ describe("Placement", function () {
 
             const result = placeIcon(
                 iconRenderState,
-                poiInfo as any,
+                poiInfo as unknown as import("../lib/text/TextElement").PoiInfo,
                 new THREE.Vector2(),
                 1.0,
                 new Env(),
@@ -1411,7 +1411,7 @@ describe("Placement", function () {
 
             const result = placeIcon(
                 iconRenderState,
-                poiInfo as any,
+                poiInfo as unknown as import("../lib/text/TextElement").PoiInfo,
                 new THREE.Vector2(),
                 1.0,
                 new Env(),
@@ -1426,21 +1426,21 @@ describe("Placement", function () {
         let textElement: TextElement;
         function checkPlacementResult(
             textElement: TextElement,
-            viewState: any = {},
-            poiManager?: any
+            viewState: {} = {},
+            poiManager?: { updatePoiFromPoiTable: () => boolean; }
         ) {
             return checkReadyForPlacement(
                 textElement,
                 undefined,
                 {
                     ...viewState,
-                    projection: {},
+                    projection: {} as import("@xyzmaps/harp-geoutils").Projection,
                     worldCenter: new THREE.Vector3(),
                     lookAtVector: new THREE.Vector3()
-                },
-                poiManager ?? {
+                } as unknown as import("../lib/text/ViewState").ViewState,
+                (poiManager ?? {
                     updatePoiFromPoiTable: () => true
-                },
+                }) as unknown as import("../lib/poi/PoiManager").PoiManager,
                 1000
             ).result;
         }

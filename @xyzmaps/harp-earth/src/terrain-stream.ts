@@ -1,3 +1,7 @@
+import type { Tile, TileKeyEntry } from "@xyzmaps/harp-mapview";
+import type { TileState } from "./terrain-selection";
+import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
+import type { Quaternion, Vector3 } from "three";
 import { planTerrainTiles } from "./terrain-selection.ts";
 
 // Reuse the imagery pass's low-resolution visibility samples. A projected
@@ -8,9 +12,9 @@ function createTerrainFeedback() {
         count = 0,
         captured = -Infinity,
         distance: number;
-    let rotation: any, position: any;
+    let rotation: Quaternion, position: Vector3;
     const levels = new Map();
-    function set(map: import("@xyzmaps/harp-mapview").MapView, hits: any, now: number) {
+    function set(map: import("@xyzmaps/harp-mapview").MapView, hits: { mx: number; my: number; ndcX: number; ndcY: number; }[], now: number) {
         count = hits?.length ?? 0;
         levels.clear();
         if (count < 8) return;
@@ -26,7 +30,7 @@ function createTerrainFeedback() {
         (rotation ??= map.camera.quaternion.clone()).copy(map.camera.quaternion);
         (position ??= map.camera.position.clone()).copy(map.camera.position);
     }
-    function observedShare(key: any) {
+    function observedShare(key: import("@xyzmaps/harp-geoutils").TileKey) {
         const n = 2 ** key.level;
         let weights = levels.get(key.level);
         if (!weights) {
@@ -39,7 +43,7 @@ function createTerrainFeedback() {
         }
         return (weights.get(key.row * n + key.column) ?? 0) / count;
     }
-    function area(key: any, projected: number) {
+    function area(key: import("@xyzmaps/harp-geoutils").TileKey, projected = 0) {
         // Keep a geometric floor for narrow silhouettes that fall between samples.
         return 0.03 * projected + 3 * observedShare(key);
     }
@@ -58,11 +62,11 @@ function createTerrainFeedback() {
 
 // A fast retreat can otherwise replace a resident z15 cliff directly with its
 // z12 bootstrap surface while the missing z14 parent starts downloading.
-function nextRetreatParent(tiles: any, desired: any, pending: any, state: any, share: any, focus: any) {
+function nextRetreatParent(tiles: Iterable<Tile>, desired: TileKeyEntry[], pending: ReadonlyMap<number, unknown>, state: TileState, share: ((key: import("@xyzmaps/harp-geoutils").TileKey) => number) | undefined, focus: GeoCoordinates) {
     if (!focus) return;
     const mx = (focus.longitude + 180) / 360;
     const my = (1 - Math.asinh(Math.tan((focus.latitude * Math.PI) / 180)) / Math.PI) / 2;
-    const requested = new Set(desired.map((entry: any) => entry.tileKey.mortonCode()));
+    const requested = new Set(desired.map((entry) => entry.tileKey.mortonCode()));
     let priority = 0.2, best;
     for (const tile of tiles) {
         if (!tile.hasGeometry || tile.disposed) continue;
@@ -90,13 +94,13 @@ function nextRetreatParent(tiles: any, desired: any, pending: any, state: any, s
 function createTerrainStream(isConstrained = () => false, detailBase = Infinity) {
     const feedback = createTerrainFeedback();
     const parents = new Map();
-    let previousPosition: any, previousRotation: any, previousTime: number, previousDistance: number;
+    let previousPosition: Vector3 | undefined, previousRotation: Quaternion, previousTime: number, previousDistance: number;
     let fastUntil = -Infinity,
         credits = 4,
         seen = new Map(),
         timer: ReturnType<typeof setTimeout> | undefined;
     let retreatUntil = -Infinity, lastParent = -Infinity;
-    function update(map: import("@xyzmaps/harp-mapview").MapView, desired: any, state: any, previous: any, now = performance.now(), allowParents = true, openingTiles: any) {
+    function update(map: import("@xyzmaps/harp-mapview").MapView, desired: TileKeyEntry[], state: (key: import("@xyzmaps/harp-geoutils").TileKey, offset: number) => "ready" | "pending" | undefined, previous: Iterable<Tile>, now = performance.now(), allowParents = true, openingTiles: import("@xyzmaps/harp-geoutils").TileKey[] | undefined) {
         const camera = map.camera;
         if (previousPosition) {
             const dt = Math.max(4, now - previousTime);
@@ -132,7 +136,7 @@ function createTerrainStream(isConstrained = () => false, detailBase = Infinity)
             state,
             lastCut,
             constrained ? 4 : 12,
-            (groups: any, limit: any) => {
+            (groups, limit) => {
                 const requested = [];
                 // Existing useful downloads survive a movement-state or priority change.
                 for (const group of groups)
@@ -177,7 +181,7 @@ function createTerrainStream(isConstrained = () => false, detailBase = Infinity)
             // slots only, even when every requested on-screen leaf is resident.
             result.requests = [
                 ...Array.from(parents.values(), item => item.entry),
-                ...result.requests.filter((e: any) => !parents.has(e.tileKey.mortonCode()))
+                ...result.requests.filter((e) => !parents.has(e.tileKey.mortonCode()))
             ];
             result.complete = false;
         }

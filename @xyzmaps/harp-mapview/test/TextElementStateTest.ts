@@ -7,6 +7,7 @@
 
 //    Mocha discourages using arrow functions, see https://mochajs.org/#arrow-functions
 
+import type { TextElement } from "../lib/text/TextElement";
 import { TextBufferObject } from "@xyzmaps/harp-text-canvas";
 import {
     HorizontalAlignment,
@@ -23,14 +24,14 @@ import { TextElementType } from "../lib/text/TextElementType";
 describe("TextElementState", function () {
     describe("initialized", function () {
         it("returns false for uninitialized state", function () {
-            const textElementState = new TextElementState({} as any);
+            const textElementState = new TextElementState({} as unknown as TextElement);
             expect(textElementState.initialized).to.be.false;
         });
 
         it("returns true for initialized state", function () {
             const textElementState = new TextElementState({
                 type: TextElementType.PoiLabel
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             expect(textElementState.initialized).to.be.true;
         });
@@ -38,14 +39,14 @@ describe("TextElementState", function () {
 
     describe("visible", function () {
         it("returns false for uninitialized state", function () {
-            const textElementState = new TextElementState({} as any);
+            const textElementState = new TextElementState({} as unknown as TextElement);
             expect(textElementState.visible).to.be.false;
         });
 
         it("returns false when text is initialized but invisible", function () {
             const textElementState = new TextElementState({
                 type: TextElementType.PoiLabel
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             expect(textElementState.visible).to.be.false;
         });
@@ -56,7 +57,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             expect(textElementState.visible).to.be.false;
         });
@@ -64,7 +65,7 @@ describe("TextElementState", function () {
         it("returns true when text is initialized and visible", function () {
             const textElementState = new TextElementState({
                 type: TextElementType.PoiLabel
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             textElementState.textRenderState!.startFadeIn(0);
             expect(textElementState.visible).to.be.false;
@@ -78,7 +79,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             textElementState.iconRenderState!.startFadeIn(0);
             expect(textElementState.visible).to.be.false;
@@ -96,7 +97,7 @@ describe("TextElementState", function () {
                     [0, 0],
                     [0, 1]
                 ]
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             textElementState.iconRenderState!.startFadeIn(0);
             expect(textElementState.visible).to.be.false;
@@ -107,7 +108,7 @@ describe("TextElementState", function () {
 
     describe("reset", function () {
         it("resets uninitialized state", function () {
-            const textElementState = new TextElementState({} as any);
+            const textElementState = new TextElementState({} as unknown as TextElement);
             expect(() => textElementState.reset()).to.not.throw();
             expect(textElementState.viewDistance).to.be.undefined;
         });
@@ -115,7 +116,7 @@ describe("TextElementState", function () {
         it("resets text render state", function () {
             const textElementState = new TextElementState({
                 type: TextElementType.PoiLabel
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             expect(() => textElementState.reset()).to.not.throw();
 
@@ -135,7 +136,7 @@ describe("TextElementState", function () {
                     horizontalAlignment: HorizontalAlignment.Right,
                     verticalAlignment: VerticalAlignment.Above
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.element.bounds = new THREE.Box2();
             textElementState.update(0);
             // Override with alternative text placement
@@ -158,7 +159,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             expect(() => textElementState.reset()).to.not.throw();
 
@@ -177,7 +178,7 @@ describe("TextElementState", function () {
                     [0, 0],
                     [0, 1]
                 ]
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
             expect(() => textElementState.reset()).to.not.throw();
 
@@ -197,7 +198,7 @@ describe("TextElementState", function () {
                     horizontalAlignment: HorizontalAlignment.Left,
                     verticalAlignment: VerticalAlignment.Below
                 }
-            } as any);
+            } as unknown as TextElement);
             predecessorState.update(0);
             const predecessorText = predecessorState.textRenderState!;
             const predecessorIcon = predecessorState.iconRenderState!;
@@ -213,7 +214,7 @@ describe("TextElementState", function () {
                     horizontalAlignment: HorizontalAlignment.Center,
                     verticalAlignment: VerticalAlignment.Center
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
 
             textElementState.replace(predecessorState);
@@ -235,7 +236,7 @@ describe("TextElementState", function () {
                 glyphs: {},
                 bounds: {},
                 glyphCaseArray: []
-            } as any);
+            } as unknown as TextElement);
             predecessorState.update(0);
             const predecessorGlyphs = predecessorState.element.glyphs;
             const predecessorGlyphCaseArray = predecessorState.element.glyphCaseArray;
@@ -245,7 +246,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             predecessorState.update(0);
 
             textElementState.replace(predecessorState);
@@ -261,7 +262,7 @@ describe("TextElementState", function () {
                 },
                 bounds: {},
                 glyphCaseArray: []
-            } as any);
+            } as unknown as TextElement);
             predecessorState.update(0);
 
             const textElementState = new TextElementState({
@@ -271,7 +272,7 @@ describe("TextElementState", function () {
                 },
                 bounds: {},
                 glyphCaseArray: []
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(0);
 
             expect(textElementState.element.bounds).to.not.undefined;
@@ -287,14 +288,14 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             predecessorState.update(0);
             const textElementState = new TextElementState({
                 type: TextElementType.PoiLabel,
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             predecessorState.update(0);
             // Fake text buffer creation.
             predecessorState.element.textBufferObject = new TextBufferObject(
@@ -314,7 +315,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(undefined);
 
             expect(textElementState.textRenderState).to.be.undefined;
@@ -328,7 +329,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
 
             expect(textElementState.textRenderState).to.not.be.undefined;
@@ -345,7 +346,7 @@ describe("TextElementState", function () {
                     }
                 },
                 textFadeTime: 100
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
 
             expect(textElementState.textRenderState).to.not.be.undefined;
@@ -368,7 +369,7 @@ describe("TextElementState", function () {
                     [0, 1],
                     [0, 2]
                 ]
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
 
             expect(textElementState.textRenderState).to.not.be.undefined;
@@ -383,7 +384,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
 
             expect(textElementState.textRenderState).to.not.be.undefined;
@@ -403,7 +404,7 @@ describe("TextElementState", function () {
                     technique: {}
                 },
                 alwaysOnTop: true
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
 
             expect(textElementState.renderDistance).to.equal(0);
@@ -415,7 +416,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
 
             expect(textElementState.renderDistance).to.equal(-100);
@@ -427,7 +428,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(undefined);
 
             expect(textElementState.renderDistance).to.equal(0);
@@ -441,7 +442,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
 
             textElementState.updateFading(100, false);
             expect(textElementState.textRenderState).to.be.undefined;
@@ -451,7 +452,7 @@ describe("TextElementState", function () {
         it("updates text render state", function () {
             const textElementState = new TextElementState({
                 type: TextElementType.PoiLabel
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
             textElementState.textRenderState!.startFadeIn(50);
             textElementState.updateFading(100, false);
@@ -468,7 +469,7 @@ describe("TextElementState", function () {
                 poiInfo: {
                     technique: {}
                 }
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
             textElementState.textRenderState!.startFadeIn(50);
             textElementState.iconRenderState!.startFadeIn(50);
@@ -495,7 +496,7 @@ describe("TextElementState", function () {
                     [0, 1],
                     [0, 2]
                 ]
-            } as any);
+            } as unknown as TextElement);
             textElementState.update(100);
             textElementState.iconRenderState!.startFadeIn(50);
             textElementState.updateFading(100, false);

@@ -1,8 +1,9 @@
+interface EncodeJob { id: number; blob: Blob; codec: string; canceled?: boolean }
 import { uniformColor } from "./uniform-color.ts";
 // Satellite pages stay JPEG/WebP on the wire. Encode bounded local mip chains
 // only after the initial decode, in WebGL upload orientation.
-let encoder, active: any, canvas: any, context: any;
-const queue: any[] = [];
+let encoder, active: EncodeJob | undefined, canvas: OffscreenCanvas, context: OffscreenCanvasRenderingContext2D | null;
+const queue: EncodeJob[] = [];
 function getEncoder(codec: string) {
     if (codec !== "bc7" && codec !== "etc2") throw Error("Unknown texture encoder");
     encoder ??= fetch("resources/earth/page-" + codec + ".wasm")
@@ -14,7 +15,7 @@ function getEncoder(codec: string) {
         .then(module => module.instance.exports);
     return encoder;
 }
-async function compress(job: any) {
+async function compress(job: EncodeJob) {
     const native = await getEncoder(job.codec);
     if (job.canceled) return;
     const image = await createImageBitmap(job.blob, {
@@ -67,7 +68,7 @@ async function compress(job: any) {
 async function pump() {
     if (active) return;
     while (queue.length) {
-        active = queue.shift();
+        active = queue.shift()!;
         const { id } = active;
         try {
             const result = active.canceled ? undefined : await compress(active);

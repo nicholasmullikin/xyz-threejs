@@ -1,11 +1,13 @@
+interface RequestContext { id: number; signal: AbortSignal; bytes: number; elevation: number; small: boolean }
+type Raster = ReturnType<typeof createRaster>;
 const { createLazPerf } = require("laz-perf/lib/web");
 import { tileFrame, surveyAt, possibleNodes, createRaster } from "./lidar-grid.ts";
 import { surveyBudget } from "./survey-budget.ts";
 const cache = new Map();
 let cacheBytes = 0,
-    budget: any,
+    budget: ReturnType<typeof surveyBudget>,
     decoder,
-    active: any;
+    active: AbortController;
 const origin = "https://usgs-lidar-public.s3.us-west-2.amazonaws.com/";
 function remember(url: string, bytes: ArrayBuffer) {
     cache.set(url, bytes);
@@ -30,7 +32,7 @@ function pause(ms: number | undefined, signal: AbortSignal) {
         signal.addEventListener("abort", cancel, { once: true });
     });
 }
-async function read(url: string, ctx: any, expected: number) {
+async function read(url: string, ctx: RequestContext, expected: number) {
     const cached = cache.get(url);
     if (cached) {
         cache.delete(url);
@@ -54,9 +56,9 @@ async function read(url: string, ctx: any, expected: number) {
         budget.release(expected);
     }
 }
-const decodeJSON = (bytes: any) => JSON.parse(new TextDecoder().decode(bytes));
-const json = async (url: string, ctx: any) => decodeJSON(await read(url, ctx, 40000));
-async function sourceName(frame: any, ctx: any) {
+const decodeJSON = (bytes: AllowSharedBufferSource | undefined) => JSON.parse(new TextDecoder().decode(bytes));
+const json = async (url: string, ctx: RequestContext) => decodeJSON(await read(url, ctx, 40000));
+async function sourceName(frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, ctx: RequestContext) {
     const lon = (frame.lon * 180) / Math.PI,
         lat = (frame.lat * 180) / Math.PI,
         x = Math.floor(lon / 5),
@@ -71,7 +73,7 @@ async function sourceName(frame: any, ctx: any) {
         (lat - 5 * y) * 10000
     );
 }
-async function sample(bytes: any, frame: any, raster: any, tops: any, ctx: any) {
+async function sample(bytes: ArrayBuffer, frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, raster: Raster, tops: Raster, ctx: { elevation: number; }) {
     decoder ??= createLazPerf({
         locateFile: () => new URL("resources/earth/laz-perf.wasm", self.location.href).href
     });
@@ -127,7 +129,7 @@ async function sample(bytes: any, frame: any, raster: any, tops: any, ctx: any) 
         wasm._free(src);
     }
 }
-async function process(tile: any, ctx: any) {
+async function process(tile: import("./math").PageAddress, ctx: RequestContext) {
     const frame = tileFrame(tile.x, tile.y, tile.z),
         name = await sourceName(frame, ctx);
     if (!name) return;
@@ -139,7 +141,7 @@ async function process(tile: any, ctx: any) {
         if (!tables.has(key)) tables.set(key, json(base + "ept-hierarchy/" + key + ".json", ctx));
         return tables.get(key);
     }
-    async function count(node: any) {
+    async function count(node: { d: number; x: number; y: number; z: number; key: string; distance: number; }) {
         let t = await table("0-0-0-0");
         for (let d = 1; d <= node.d; d++) {
             const shift = node.d - d,

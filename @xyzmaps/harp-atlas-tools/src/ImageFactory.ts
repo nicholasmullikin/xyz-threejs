@@ -29,7 +29,7 @@ export interface ImageEncoder {
     copy(): ImageEncoder;
     resize(width: number, height: number): ImageEncoder;
 
-    write(filePath: string): Promise<any>;
+    write(filePath: string): Promise<unknown>;
 }
 
 export interface ImageDecoderConstructor {

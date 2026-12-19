@@ -154,7 +154,7 @@ async function check(engine: string) {
           initial.elevationMismatches / initial.elevationSamples < 0.05,
         name + " displayed elevation disagrees with the survey stencil",
       )
-      await page.evaluate((p: any) => {
+      await page.evaluate((p: number[]) => {
         const m = window.probe.map
         m.lookAt({
           target: { latitude: p[0], longitude: p[1], altitude: p[2] },

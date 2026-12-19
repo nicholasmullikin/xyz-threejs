@@ -26,7 +26,7 @@ export class CameraMovementDetector {
     private readonly m_lastCameraPos = new Vector3();
     private readonly m_newCameraPos = new Vector3();
     private m_cameraMovedLastFrame: boolean | undefined;
-    private m_throttlingTimerId?: number = undefined;
+    private m_throttlingTimerId?: ReturnType<typeof setTimeout> = undefined;
     private m_movementDetectorDeadline: number = 0;
 
     /**
@@ -149,7 +149,7 @@ export class CameraMovementDetector {
     private startMovementFinishedTimer(now: number) {
         if (this.m_throttlingTimerId === undefined) {
             const remainingTime = Math.max(0, this.m_movementDetectorDeadline - now);
-            this.m_throttlingTimerId = setTimeout(this.onDeadlineTimer, remainingTime) as any;
+            this.m_throttlingTimerId = setTimeout(this.onDeadlineTimer, remainingTime);
         }
     }
 

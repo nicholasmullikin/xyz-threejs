@@ -58,9 +58,9 @@ describe("AnimatedExtrusionHandler", function () {
     }
 
     beforeEach(() => {
-        technique = { name: "extruded-polygon", minZoomLevel } as any;
-        mapView = new FakeMapView() as any;
-        defaultDataSource = new FakeDataSource() as any;
+        technique = { name: "extruded-polygon", minZoomLevel } as unknown as Technique;
+        mapView = new FakeMapView() as MapView;
+        defaultDataSource = new FakeDataSource() as DataSource;
         handler = new AnimatedExtrusionHandler(mapView);
         clock = sinon.useFakeTimers();
     });
@@ -88,7 +88,7 @@ describe("AnimatedExtrusionHandler", function () {
         it("returns forced enabled if technique does not define animateExtrusion", function () {
             {
                 const enabled = handler.setAnimationProperties(
-                    { name: "extruded-polygon" } as any,
+                    { name: "extruded-polygon" } as unknown as Technique,
                     env
                 );
                 expect(enabled).to.be.true;
@@ -97,7 +97,7 @@ describe("AnimatedExtrusionHandler", function () {
             {
                 handler.enabled = false;
                 const enabled = handler.setAnimationProperties(
-                    { name: "extruded-polygon" } as any,
+                    { name: "extruded-polygon" } as unknown as Technique,
                     env
                 );
                 expect(enabled).to.be.false;
@@ -119,7 +119,7 @@ describe("AnimatedExtrusionHandler", function () {
                         name: "extruded-polygon",
                         animateExtrusion: true,
                         animateExtrusionDuration
-                    } as any,
+                    } as unknown as Technique,
                     env
                 );
                 expect(enabled).to.be.true;
@@ -131,7 +131,7 @@ describe("AnimatedExtrusionHandler", function () {
                         name: "extruded-polygon",
                         animateExtrusion: 1,
                         animateExtrusionDuration
-                    } as any,
+                    } as unknown as Technique,
                     env
                 );
                 expect(enabled).to.be.true;
@@ -149,7 +149,7 @@ describe("AnimatedExtrusionHandler", function () {
                     name: "extruded-polygon",
                     animateExtrusion: true,
                     animateExtrusionDuration
-                } as any,
+                } as unknown as Technique,
                 env
             );
             expect(enabled).to.be.false;
@@ -170,7 +170,7 @@ describe("AnimatedExtrusionHandler", function () {
             handler.update(minZoomLevel);
             expect(handler.isAnimating).to.be.false;
 
-            handler.add(tile as any, [{ extrusionRatio: 0 }]);
+            handler.add(tile as Tile, [{ extrusionRatio: 0 }]);
             handler.update(minZoomLevel);
             expect(handler.isAnimating).to.be.true;
         });
@@ -181,7 +181,7 @@ describe("AnimatedExtrusionHandler", function () {
 
             handler.setAnimationProperties(technique, env);
 
-            handler.add(tile as any, [material]);
+            handler.add(tile as Tile, [material]);
             handler.update(minZoomLevel);
             expect(handler.isAnimating).to.be.true;
 
@@ -215,12 +215,12 @@ describe("AnimatedExtrusionHandler", function () {
             const tile1 = new FakeTile(new TileKey(1, 2, minZoomLevel));
             const tile2 = new FakeTile(
                 new TileKey(1, 2, minZoomLevel),
-                new FakeDataSource() as any
+                new FakeDataSource() as DataSource | undefined
             );
 
             handler.setAnimationProperties(technique, env);
-            handler.add(tile1 as any, [material1]);
-            handler.add(tile2 as any, [material2]);
+            handler.add(tile1 as Tile, [material1]);
+            handler.add(tile2 as Tile, [material2]);
             handler.update(minZoomLevel);
 
             clock.tick(duration / 2);
@@ -243,10 +243,10 @@ describe("AnimatedExtrusionHandler", function () {
             const tile = new FakeTile(new TileKey(1, 2, minZoomLevel));
 
             handler.setAnimationProperties(technique, env);
-            handler.add(tile as any, [material]);
+            handler.add(tile as Tile, [material]);
             handler.update(minZoomLevel);
             expect(tile.removeTileCallback).to.not.be.undefined;
-            tile.removeTileCallback!(tile as any);
+            tile.removeTileCallback!(tile as Tile);
 
             clock.tick(duration);
             handler.update(minZoomLevel);
@@ -262,12 +262,12 @@ describe("AnimatedExtrusionHandler", function () {
             const secondTile = new FakeTile(firstTile.tileKey.changedLevelTo(secondZoomLevel));
 
             handler.setAnimationProperties(technique, env);
-            handler.add(firstTile as any, [{ extrusionRatio: 0 }]);
+            handler.add(firstTile as Tile, [{ extrusionRatio: 0 }]);
             handler.update(minZoomLevel);
             clock.tick(duration);
             handler.update(secondZoomLevel);
 
-            handler.add(secondTile as any, [material]);
+            handler.add(secondTile as Tile, [material]);
             expect(material.extrusionRatio).to.equal(1);
         });
 
@@ -284,12 +284,12 @@ describe("AnimatedExtrusionHandler", function () {
             const secondTile = new FakeTile(firstTile.tileKey.changedLevelTo(minZoomLevel));
 
             handler.setAnimationProperties(technique, env);
-            handler.add(firstTile as any, [{ extrusionRatio: 0 }]);
+            handler.add(firstTile as Tile, [{ extrusionRatio: 0 }]);
             handler.update(minZoomLevel);
             clock.tick(duration);
             handler.update(minZoomLevel);
 
-            handler.add(secondTile as any, [material]);
+            handler.add(secondTile as Tile, [material]);
             expect(material.extrusionRatio).to.equal(1);
         });
 
@@ -301,12 +301,12 @@ describe("AnimatedExtrusionHandler", function () {
             const secondTile = new FakeTile(new TileKey(3, 4, minZoomLevel));
 
             handler.setAnimationProperties(technique, env);
-            handler.add(firstTile as any, [firstMaterial]);
+            handler.add(firstTile as Tile, [firstMaterial]);
             handler.update(minZoomLevel);
             clock.tick(duration);
             handler.update(minZoomLevel);
 
-            handler.add(secondTile as any, [secondMaterial]);
+            handler.add(secondTile as Tile, [secondMaterial]);
             handler.update(minZoomLevel);
             expect(firstMaterial.extrusionRatio).to.equal(1);
             expect(secondMaterial.extrusionRatio).to.equal(0);

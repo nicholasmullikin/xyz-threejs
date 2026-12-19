@@ -8,7 +8,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-const cases = [
+const cases: [string, number, number, number, number, number, number][] = [
   ["coastal horizon", 34.402, -119.841, 8, 750, 79, 320],
   ["coast overhead", 34.402, -119.841, 8, 750, 0, 320],
   ["city blocks", 40.748, -73.986, 20, 450, 55, 20],
@@ -59,13 +59,13 @@ function sampleView() {
   return { samples, drawingWidth: width }
 }
 
-function compare(samples: any, policy: string, budget: number, heatmap: any) {
+function compare(samples: ReturnType<typeof sampleView>["samples"], policy: string, budget: number, heatmap?: number[]) {
   // Assume a common, fully resident z15 base. A missing child inherits its
   // nearest resident ancestor. Costs are equal-sized decoded 512px pages.
   const resident = samples.map(() => 15)
   const candidates = new Map()
-  const maxLevel = samples.reduce((highest: number, s: any) => Math.max(highest, s.z), 15)
-  samples.forEach(({ u, v }: any, i: any) => {
+  const maxLevel = samples.reduce((highest: number, s: { z: number }) => Math.max(highest, s.z), 15)
+  samples.forEach(({ u, v }, i) => {
     for (let level = 16; level <= maxLevel; level++) {
       const n = 2 ** level
       const key = [level, Math.floor(u * n), Math.floor(v * n)].join("/")
@@ -98,13 +98,13 @@ function compare(samples: any, policy: string, budget: number, heatmap: any) {
       resident[i] = Math.max(resident[i], best.level)
     used++
   }
-  const deficit = samples.reduce((n: number, s: any) => n + Math.max(0, s.z - 15), 0)
+  const deficit = samples.reduce((n: number, s: { z: number }) => n + Math.max(0, s.z - 15), 0)
   const missing = samples.reduce(
-    (n: number, s: any, i: any) => n + Math.max(0, s.z - resident[i]),
+    (n: number, s: { z: number }, i: number) => n + Math.max(0, s.z - resident[i]),
     0,
   )
   if (heatmap) {
-    samples.forEach((s: any, i: any) => {
+    samples.forEach((s: { row: number; col: number; z: number }, i: number) => {
       heatmap[s.row * 64 + s.col] = Math.max(0, s.z - resident[i])
     })
   }
@@ -112,7 +112,7 @@ function compare(samples: any, policy: string, budget: number, heatmap: any) {
   return deficit ? Math.round(100 * (1 - missing / deficit)) : null
 }
 
-function writeChart(rows: any, path: string) {
+function writeChart(rows: {name: string; maps: number[][]}[], path: string) {
   const colors = ["#237568", "#eed88c", "#e89b54", "#bd5a45", "#812d49"]
   const columns = ["Zoom 15 base", "Progressive", "Coverage", "Center priority"]
   const svg = [
@@ -133,10 +133,10 @@ function writeChart(rows: any, path: string) {
     label(x + 25, 63, i === 5 ? "Sky" : String(i), 15)
   })
   columns.forEach((name, i) => label(151 + i * 192, 98, name, 16))
-  rows.forEach(({ name, maps }: any, r: number) => {
+  rows.forEach(({ name, maps }, r: number) => {
     const y = 110 + r * 125
     label(12, y + 58, name, 15)
-    maps.forEach((cells: any, c: number) => {
+    maps.forEach((cells, c: number) => {
       const x = 150 + c * 192
       svg.push(
         `<svg x="${x}" y="${y}" width="180" height="102" viewBox="0 0 64 36" shape-rendering="crispEdges"><rect width="64" height="36" fill="#dbe3e9"/>`,
@@ -199,14 +199,14 @@ async function main() {
           uploadThroughput: 125000,
         })
       }
-      page.on("request", (req: any) => {
+      page.on("request", (req: { url: () => string | URL }) => {
         const match = new URL(req.url()).pathname.match(
           /\/mapbox\.satellite\/(\d+)\//,
         )
         if (match) requests.push(Number(match[1]))
       })
       const frame = await page.evaluate(
-        (pose: any) => {
+        (pose: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => {
           const m = window.probe.map
           m.lookAt(pose)
           m.update()
@@ -217,13 +217,13 @@ async function main() {
       await page.waitForFunction((f: number) => window.probe.map.frameNumber > f, frame)
       await page.waitForTimeout(3000)
       const { samples, drawingWidth } = await page.evaluate(sampleView)
-      assert.ok(samples.length && samples.every((s: any) => Number.isFinite(s.z)))
+      assert.ok(samples.length && samples.every((s: { z: unknown }) => Number.isFinite(s.z)))
       assert.deepEqual(errors, [])
-      const scores: Record<string, any> = {}
-      const maps: any[][] = [[]]
+      const scores: Record<string, (number | null)[]> = {}
+      const maps: number[][] = [[]]
       compare(samples, "coverage", 0, maps[0])
       for (const policy of ["progressive", "coverage", "focus"]) {
-        const cells: any[] = []
+        const cells: number[] = []
         maps.push(cells)
         scores[policy] = [4, 16, 64].map(n =>
           compare(samples, policy, n, n === 4 ? cells : undefined),
@@ -236,7 +236,7 @@ async function main() {
           constrained,
           drawingWidth,
           samples: samples.length,
-          wantsFiner: samples.filter((s: any) => s.z > 15).length,
+          wantsFiner: samples.filter((s: { z: number }) => s.z > 15).length,
           observedRequests: requests.length,
           highestRequested: requests.length ? Math.max(...requests) : null,
           deficitRecoveredPct: scores,

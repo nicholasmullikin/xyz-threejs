@@ -1,3 +1,5 @@
+import type { BuildingMesh } from "./building-material";
+import type { Vector3 } from "three";
 import * as buildingCoordinatesModule from "./building-coordinates.ts";
 import { arrival } from "./building-material.ts";
 function coords(lat: number, lon: number) {
@@ -20,7 +22,7 @@ function create(
     style: ReturnType<typeof import("./building-material").createStyle>,
     source: import("./building-data-source").BuildingsDataSource
 ) {
-    let visibleTiles: any, approachCenter, previousZoom: number,
+    let visibleTiles: Map<number, import("@xyzmaps/harp-mapview").Tile> | undefined, approachCenter, previousZoom: number,
         lastApproach = -Infinity,
         enabled = true,
         disposed = false,
@@ -57,7 +59,7 @@ function create(
                 return;
             return map.projection.unprojectAltitude(hit);
         },
-        update(entries: any, mode: string, approaching: boolean, constrained: boolean) {
+        update(entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[], mode: string, approaching: boolean, constrained: boolean) {
             const wasEnabled = source.enabled;
             source.enabled =
                 enabled &&
@@ -66,7 +68,7 @@ function create(
                 map.camera.position.length() - 6378137 < 35000;
             if (wasEnabled !== source.enabled) map.update();
             source.stats.active = source.enabled;
-            const entry = entries.find((e: any) => e.dataSource === source);
+            const entry = entries.find((e) => e.dataSource === source);
             visibleTiles = entry?.renderedTiles;
             const now = performance.now();
             const withdrawing = map.zoomLevel < previousZoom && entry?.visibleTiles.length;
@@ -77,8 +79,8 @@ function create(
             else if (approaching && map.cameraIsMoving) lastApproach = now;
             const elapsed = now - lastApproach;
             const focus = map.cameraIsMoving ? elapsed < 900 :
-                elapsed < 6500 && !!source.approachFilter && !!entry?.visibleTiles.some((tile: any) =>
-                    tile.loadingFootprint && source.approachFilter?.(tile.tileKey));
+                elapsed < 6500 && !!source.approachFilter && !!entry?.visibleTiles.some((tile) =>
+                    "loadingFootprint" in tile && tile.loadingFootprint && source.approachFilter?.(tile.tileKey));
             if (!focus) lastApproach = -Infinity;
             if (focus !== !!source.approachFilter) {
                 source.stationaryTileSelectionRevision++;
@@ -91,7 +93,7 @@ function create(
                 const [x, y] = coords(map.target.latitude, map.target.longitude);
                 const column = Math.floor(x), row = Math.floor(y);
                 const across = Math.abs(x - column - .5) >= Math.abs(y - row - .5);
-                const near = (key: any) => {
+                const near = (key: import("@xyzmaps/harp-geoutils").TileKey) => {
                     const dx = Math.abs(key.column + .5 - x);
                     return across
                         ? key.row === row && Math.min(dx, 16384 - dx) < 1
@@ -100,7 +102,7 @@ function create(
                 if (focus) source.approachFilter = key => key.column === column && key.row === row;
                 if (withdrawing)
                     for (const tile of entry.visibleTiles)
-                        if (tile.loadingFootprint && near(tile.tileKey)) returning.set(tile, now + 4000);
+                        if ("loadingFootprint" in tile && tile.loadingFootprint && near(tile.tileKey)) returning.set(tile, now + 4000);
                 for (const [tile, until] of returning) {
                     if (tile.disposed || tile.hasGeometry || now >= until || !near(tile.tileKey) ||
                         map.visibleTileSet.getCachedTile(source, tile.tileKey, 0, map.frameNumber) !== tile)
@@ -118,7 +120,7 @@ function create(
             // Older elevation providers can still use the broad terrain signature.
             const terrain = getHeight.revisionForTile
                 ? undefined
-                : entries.find((e: any) => e.dataSource.name === "terrain");
+                : entries.find((e) => e.dataSource.name === "terrain");
             const version = terrain
                 ? [...terrain.renderedTiles.values()].map(t => t.tileKey.mortonCode()).join(",")
                 : "";
@@ -143,17 +145,17 @@ function create(
             if (entry && source.enabled)
                 for (const tile of entry.visibleTiles) {
                     const { column, row } = tile.tileKey;
-                    const state = tile.objects.find((o: any) => o.isMesh)?.material.userData?.earthBuilding;
+                    const state = (tile.objects as BuildingMesh[]).find((o) => o.isMesh)?.material.userData?.earthBuilding;
                     const progress = state ? arrival(state, now, approaching) : Number(tile.allGeometryLoaded);
                     if (progress < 1) arrivals.set(row * 16384 + column, progress);
                 }
             if (entry)
                 for (const tile of entry.renderedTiles.values())
-                    for (const mesh of tile.objects) mesh.visible = source.enabled;
+                    for (const mesh of tile.objects as BuildingMesh[]) mesh.visible = source.enabled;
             if (entry && source.enabled)
                 for (const tile of entry.renderedTiles.values()) {
                     source.stats.tiles++;
-                    for (const mesh of tile.objects)
+                    for (const mesh of tile.objects as BuildingMesh[])
                         if (mesh.isMesh) {
                             if (!mesh.geometry.boundingSphere)
                                 mesh.geometry.computeBoundingSphere();
@@ -197,7 +199,7 @@ function create(
     };
 }
 // Only on drag start. Mesh.raycast misses the shader's foundation and roof offsets.
-function pickBuilding(THREE: typeof import("../three"), ray: any, tiles: any) {
+function pickBuilding(THREE: typeof import("../three"), ray: import("three").Ray, tiles: Iterable<import("@xyzmaps/harp-mapview").Tile>) {
     const local = ray.clone(),
         triangle = new THREE.Triangle(),
         point = new THREE.Vector3();
@@ -217,10 +219,11 @@ function pickBuilding(THREE: typeof import("../three"), ray: any, tiles: any) {
     for (const tile of tiles) {
         local.origin.copy(ray.origin).sub(tile.center);
         const base = -side.dot(local.origin);
-        for (const mesh of tile.objects) {
+        for (const mesh of tile.objects as BuildingMesh[]) {
             if (!mesh.visible || !mesh.isMesh || mesh.material.uniforms.tileFade.value < 0.5)
                 continue;
-            const { index, attributes, boundingSphere } = mesh.geometry;
+            const { index, boundingSphere } = mesh.geometry;
+            const attributes = mesh.geometry.attributes as Record<string, import("three").BufferAttribute>;
             if (
                 !index ||
                 !boundingSphere ||
@@ -239,7 +242,7 @@ function pickBuilding(THREE: typeof import("../three"), ray: any, tiles: any) {
                     side.z * positions[n + 2]
                 );
             }
-            function vertex(p: any, i: any) {
+            function vertex(p: Vector3, i: number) {
                 p.fromBufferAttribute(position, i).add(tile.center);
                 p.setLength(p.length() + foundationHeight.array[i] * (10000 / 65535) - 999.5).sub(
                     tile.center

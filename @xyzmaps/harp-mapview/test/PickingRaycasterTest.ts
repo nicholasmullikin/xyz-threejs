@@ -19,7 +19,7 @@ import { PickingRaycaster } from "../lib/PickingRaycaster";
 function createFakeObject<T extends THREE.Object3D>(type: new () => T): T {
     const object = new type();
     sinon.stub(object, "raycast").callsFake((_, intersects) => {
-        (intersects as any).push({ distance: 0, point: new THREE.Vector3(), object });
+        (intersects as THREE.Intersection[]).push({ distance: 0, point: new THREE.Vector3(), object });
     });
     return object;
 }

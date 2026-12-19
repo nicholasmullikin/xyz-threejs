@@ -271,7 +271,7 @@ export class TileObjectRenderer {
             return true;
         }
 
-        const geometry: THREE.BufferGeometry | undefined = (object as any).geometry;
+        const geometry: THREE.BufferGeometry | undefined = (object as THREE.Mesh).geometry;
 
         if (!geometry || !geometry.isBufferGeometry) {
             // Nothing to do, the geometry is not a [[THREE.BufferGeometry]]

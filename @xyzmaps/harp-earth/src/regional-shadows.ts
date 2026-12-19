@@ -1,10 +1,11 @@
+import type { Texture } from "three";
 import { earthWorkerUrl } from "./worker-url.ts";
 import { WIDTH, horizonRegion, wrappedDelta, covers, encodeHorizon } from "./terrain-horizon.ts";
-function createRegionalShadows(THREE: typeof import("../three"), map: any, stats: any) {
+function createRegionalShadows(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, stats: { enabled: boolean; active: boolean; renders: number; casters: number; receivers: number; regional: boolean; regionalUpdates: number; regionalBytes: number; }) {
     let worker: Worker | undefined,
         pending: boolean | undefined,
-        field: any,
-        lastUpload: any,
+        field: ReturnType<typeof horizonRegion> & {pixels: Uint8Array; target?: {texture: Texture}} | undefined,
+        lastUpload: typeof field,
         retryAt = 0,
         updatedAt = -Infinity,
         timer: ReturnType<typeof setTimeout> | undefined;
@@ -20,7 +21,7 @@ function createRegionalShadows(THREE: typeof import("../three"), map: any, stats
         regionalSunSouth: south,
         regionalSunEnabled: enabled
     };
-    function changed(a: any, b: any, scale: number) {
+    function changed(a: { x: number; y: number; slope: number; azimuth: number; } | undefined, b: { x: number; y: number; span: number; dx: number; dy: number; slope: number; azimuth: number; }, scale: number) {
         return (
             !a ||
             Math.abs(wrappedDelta(a.x, b.x)) + Math.abs(a.y - b.y) > b.span * scale ||
@@ -49,7 +50,7 @@ function createRegionalShadows(THREE: typeof import("../three"), map: any, stats
         updatedAt = -Infinity;
         stats.regional = false;
     }
-    function update(geo: any, sun: any) {
+    function update(geo: import("@xyzmaps/harp-geoutils").GeoCoordinates, sun: import("three").Vector3) {
         if (typeof OffscreenCanvas === "undefined" || typeof createImageBitmap !== "function")
             return;
         const region = horizonRegion(geo.latitude, geo.longitude, sun);
@@ -80,8 +81,8 @@ function createRegionalShadows(THREE: typeof import("../three"), map: any, stats
                 pending = false;
                 if (data.heights) {
                     field = { ...data.region, pixels: encodeHorizon(data.heights) };
-                    const lon = (field.x * 2 - 1) * Math.PI;
-                    const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * field.y)));
+                    const lon = (field!.x * 2 - 1) * Math.PI;
+                    const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * field!.y)));
                     const sl = Math.sin(lat),
                         cl = Math.cos(lat),
                         so = Math.sin(lon),
@@ -105,7 +106,7 @@ function createRegionalShadows(THREE: typeof import("../three"), map: any, stats
         updatedAt = now;
         worker.postMessage(region);
     }
-    function upload(renderer: any, target: any, resolution: any) {
+    function upload(renderer: import("three").WebGLRenderer, target: { texture: Texture; }, resolution: number) {
         enabled.value = field ? 1 : 0;
         if (!field || (lastUpload === field && field.target === target)) return;
         // The depth atlas uses its square viewport. A 33-row strip outside that
@@ -117,6 +118,6 @@ function createRegionalShadows(THREE: typeof import("../three"), map: any, stats
         lastUpload = field;
         field.target = target;
     }
-    return { update, covers: (key: any) => covers(field, key), uniforms, upload, reset };
+    return { update, covers: (key: import("@xyzmaps/harp-geoutils").TileKey) => covers(field, key), uniforms, upload, reset };
 }
 export { createRegionalShadows };

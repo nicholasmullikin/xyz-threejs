@@ -1,14 +1,23 @@
+interface TimerAPI {
+    create(): WebGLQuery | null;
+    begin(query: WebGLQuery): void;
+    end(): void;
+    available(query: WebGLQuery): boolean;
+    result(query: WebGLQuery): number;
+    remove(query: WebGLQuery): void;
+    disjoint(): boolean;
+}
 import type { MapViewEventNames } from "@xyzmaps/harp-mapview";
 import * as frameCadenceModule from "./frame-cadence.ts";
 /* Bounded, asynchronous timing. No synchronous GPU readback or polling loop. */
-function createProfiler(map: import("@xyzmaps/harp-mapview").MapView) {
+function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView) {
     const renderer = map.renderer,
         gl = renderer.getContext();
     const cpu: Record<string, number[]> = {},
         gpu: Record<string, number[]> = {},
         completed = new Map();
-    let pending: any[] = [],
-        api: any,
+    let pending: {query: WebGLQuery; name: string; frame: number}[] = [],
+        api: TimerAPI | undefined,
         disposed = false,
         frame = 0,
         gpuSample = 0,
@@ -25,24 +34,24 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView) {
             : renderer.capabilities.isWebGL2 && "createQuery" in gl
               ? {
                     create: () => gl.createQuery(),
-                    begin: (q: any) => gl.beginQuery(ext.TIME_ELAPSED_EXT, q),
+                    begin: (q: WebGLQuery) => gl.beginQuery(ext.TIME_ELAPSED_EXT, q),
                     end: () => gl.endQuery(ext.TIME_ELAPSED_EXT),
-                    available: (q: any) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
-                    result: (q: any) => gl.getQueryParameter(q, gl.QUERY_RESULT),
-                    remove: (q: any) => gl.deleteQuery(q),
+                    available: (q: WebGLQuery) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
+                    result: (q: WebGLQuery) => gl.getQueryParameter(q, gl.QUERY_RESULT),
+                    remove: (q: WebGLQuery) => gl.deleteQuery(q),
                     disjoint: () => gl.getParameter(ext.GPU_DISJOINT_EXT)
                 }
               : {
                     create: () => ext.createQueryEXT(),
-                    begin: (q: any) => ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q),
+                    begin: (q: WebGLQuery) => ext.beginQueryEXT(ext.TIME_ELAPSED_EXT, q),
                     end: () => ext.endQueryEXT(ext.TIME_ELAPSED_EXT),
-                    available: (q: any) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
-                    result: (q: any) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
-                    remove: (q: any) => ext.deleteQueryEXT(q),
+                    available: (q: WebGLQuery) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
+                    result: (q: WebGLQuery) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
+                    remove: (q: WebGLQuery) => ext.deleteQueryEXT(q),
                     disjoint: () => gl.getParameter(ext.GPU_DISJOINT_EXT)
                 };
     }
-    const record = (target: Record<string, number[]>, name: string, ms: any) => {
+    const record = (target: Record<string, number[]>, name: string, ms: number) => {
         if (!Number.isFinite(ms) || ms < 0) return;
         const values = (target[name] ||= []);
         values.push(ms);
@@ -57,12 +66,13 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView) {
             for (const name of Object.keys(gpu)) delete gpu[name];
             return;
         }
+        const timer = api;
         pending = pending.filter(item => {
-            if (!api.available(item.query)) return true;
-            const ms = api.result(item.query) / 1e6;
+            if (!timer.available(item.query)) return true;
+            const ms = timer.result(item.query) / 1e6;
             record(gpu, item.name, ms);
             completed.set(item.frame, (completed.get(item.frame) || 0) + ms);
-            api.remove(item.query);
+            timer.remove(item.query);
             return false;
         });
         for (const [id, total] of completed) {
@@ -73,7 +83,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView) {
         }
     }
     const original = renderer.render;
-    function render(scene: any, camera: any) {
+    function render(scene: import("three").Object3D, camera: import("three").Camera) {
         if (disposed || depth || frame % 6 !== 0) return original.call(renderer, scene, camera);
         const name = scene.userData.earthPass || "scene";
         const query =
@@ -82,12 +92,12 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView) {
                 : undefined;
         const start = performance.now();
         depth++;
-        if (query) api.begin(query);
+        if (query) api!.begin(query);
         try {
             return original.call(renderer, scene, camera);
         } finally {
             if (query) {
-                api.end();
+                api!.end();
                 pending.push({ query, name, frame });
             }
             depth--;
@@ -122,7 +132,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView) {
                     name,
                     {
                         samples: values.length,
-                        mean: values.reduce((a: any, b: any) => a + b, 0) / values.length,
+                        mean: values.reduce((a, b) => a + b, 0) / values.length,
                         median: ordered[Math.floor(ordered.length / 2)],
                         p95: ordered[Math.floor(ordered.length * 0.95)]
                     }
@@ -181,7 +191,7 @@ function createQualityController() {
     let level = 0,
         started: number | undefined,
         changed = -Infinity,
-        lastSample: any,
+        lastSample: number | undefined,
         cpuLoad = 0,
         slowCpu = 0,
         slowGpu = 0,
@@ -193,7 +203,7 @@ function createQualityController() {
         get level() {
             return level;
         },
-        observe({ now, cpuMs, gpuMs, gpuSample, ready, active }: any) {
+        observe({ now, cpuMs, gpuMs, gpuSample, ready, active }: {now: number; cpuMs: number; gpuMs: number | undefined; gpuSample?: number; ready: boolean; active: boolean}) {
             if (!ready) {
                 started = undefined;
                 return false;
@@ -229,7 +239,7 @@ function createQualityController() {
 // Adjust only the scene render target while navigating. The native canvas,
 // terrain LOD and CSS controls retain their settled resolution. Count distinct
 // asynchronous GPU samples, so a single slow frame cannot cause a downgrade.
-function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, profiler: any) {
+function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, profiler: ReturnType<typeof createProfiler>) {
     const scales = [1, 0.8, 0.65, 0.5];
     let level = 0,
         lastSample = -1,
@@ -239,7 +249,7 @@ function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, p
         fast = 0,
         previousMovement = -Infinity;
     const cadence = frameCadenceModule.createFrameCadence();
-    let raf: number | undefined, previousTick: number | undefined, lastFrame: any;
+    let raf: number | undefined, previousTick: number | undefined, lastFrame: number | undefined;
     function stopCadence() {
         if (raf !== undefined) cancelAnimationFrame(raf);
         raf = previousTick = lastFrame = undefined;

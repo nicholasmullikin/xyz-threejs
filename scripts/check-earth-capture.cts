@@ -12,6 +12,8 @@ const {
   mapboxToken,
   reportFailure,
 } = require("./lib/earth-browser.cts")
+type CapturePin = { mx: number; my: number; key: { z: number; x: number; y: number } };
+type CaptureFrame = { time: number; cam: Partial<import("@xyzmaps/harp-mapview").LookAtParams>; elevation: number; buffer: number[] };
 async function main() {
   const { pin, frames } = JSON.parse(await fs.readFile(process.argv[2], "utf8"))
   const [width, height] = frames[0].buffer
@@ -67,11 +69,11 @@ async function main() {
       })
     }
     await page.waitForFunction(
-      ({ pin, level }: any) => {
+      ({ pin, level }: { pin: CapturePin; level: number }) => {
         const map = window.probe.map,
           s = window.surfaceModules["diagnostic-surface"]
         const cut = map.visibleTileSet.dataSourceTileList.find(
-          (e: any) => e.dataSource.name === "terrain",
+          (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
         )
         return (
           cut &&
@@ -85,7 +87,7 @@ async function main() {
     )
     await page.waitForTimeout(800)
     const result = await page.evaluate(
-      async ({ pin, frames }: any) => {
+      async ({ pin, frames }: { pin: CapturePin; frames: CaptureFrame[] }) => {
         const { map, THREE } = window.probe,
           s = window.surfaceModules["diagnostic-surface"],
           swaps = []
@@ -97,8 +99,8 @@ async function main() {
           missing = 0,
           measuredFrames = 0,
           maxSelected = 0
-        const ds = map.getDataSourceByName("terrain")
-        ds.diagnostic = {}
+        const ds = map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource
+        ds.diagnostic = { holdTerrain: false, prefetchOff: false }
         let lastDesired
         const start = performance.now()
         for (const f of frames) {
@@ -107,19 +109,19 @@ async function main() {
           map.lookAt(f.cam)
           await new Promise<void>(resolve => {
             const cb = () => {
-              map.removeEventListener("didrender", cb)
+              map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, cb)
               resolve()
             }
-            map.addEventListener("didrender", cb)
+            map.addEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, cb)
             map.update()
           })
           const cut = map.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )
-          const tiles = s.indexTiles(cut.renderedTiles.values())
-          const t = tiles.find((t: any) => s.contains(t, pin.mx, pin.my))
+          const tiles = s.indexTiles([...cut!.renderedTiles.values()])
+          const t = tiles.find((t) => s.contains(t, pin.mx, pin.my))
           const grid = s.samplePatch(THREE, pin.key, tiles)
-          const line = (g: any) =>
+          const line = (g: ReturnType<typeof s.samplePatch>) =>
             s.outline(
               s.projectPatch(THREE, map, g),
               map.canvas.width,
@@ -136,7 +138,7 @@ async function main() {
           if (!t) missing++
           else minLevel = Math.min(minLevel, s.sourceLevel(t))
           const z = t?.tileKey.level
-          const desired = ds.diagnostic.desired?.find((e: any) =>
+          const desired = ds.diagnostic.desired?.find(e =>
             s.contains(e, pin.mx, pin.my),
           )?.tileKey.level
           if (owner !== z || lastDesired !== desired)

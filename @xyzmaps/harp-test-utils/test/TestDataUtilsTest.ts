@@ -30,7 +30,7 @@ describe("@xyzmaps/harp-test-utils", function () {
             );
 
             assert(jsonFromFile);
-            assert.equal(jsonFromFile.message, "Test message");
+            assert.equal((jsonFromFile as { message: string }).message, "Test message");
         });
         it(`loads static binary file`, async function () {
             const bufferResult = await loadTestResource(

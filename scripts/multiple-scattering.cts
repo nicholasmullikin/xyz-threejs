@@ -6,7 +6,7 @@ const rayleigh = [0.005802, 0.013558, 0.0331],
     ozone = [0.00065, 0.001881, 0.000085];
 const width = 48,
     height = 24;
-function generate(transmittance: any) {
+function generate(transmittance: {data: ArrayLike<number>; width: number; height: number}) {
     const { data: trans, width: tw, height: th } = transmittance;
     const data = new Uint8Array(width * height * 4);
     const rayCount = 64,

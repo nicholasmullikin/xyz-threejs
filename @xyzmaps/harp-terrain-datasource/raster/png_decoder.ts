@@ -11,7 +11,7 @@ import { perimeterIndices, skirtIndexBuffer } from "../geomorph/terrain-grid.ts"
 import { surfaceNormals } from "../geomorph/terrain-normals.ts";
 import { removeRasterSteps } from "./terrain-steps.ts";
 import { makeAdaptiveTerrain } from "./terrain-adaptive.ts";
-import { cropParentSurface, parentPatchLayout } from "./terrain-parent.ts";
+import { cropParentSurface, parentPatchLayout, type ParentTerrainSurface, type TerrainParentPayload } from "./terrain-parent.ts";
 import { WorldHeights, WorldHeightPage } from "./world-heights";
 import { rasterError } from "./terrain-raster-error";
 
@@ -107,7 +107,7 @@ function needsMoreTerrainDetail(heights: Float32Array, width: number, height: nu
 }
 
 type BlendSurvey = (heights: Float32Array, image: PNGImage, child: TileKey,
-    parent: object, radius: number, edgePixels: number) => { minHeight: number; maxHeight: number };
+    parent: TerrainParentPayload, radius: number, edgePixels: number) => { minHeight: number; maxHeight: number };
 
 export class PNGTileDecoder implements ITileDecoder {
     constructor(private readonly blendSurvey?: BlendSurvey) {}
@@ -581,9 +581,9 @@ export class PNGTileDecoder implements ITileDecoder {
         projection.projectBox(geoBox, obb);
 
         if ("kind" in data && data.kind === "parent-terrain-surface") {
-            const layout = parentPatchLayout(data, tileKey);
+            const layout = parentPatchLayout(data as unknown as ParentTerrainSurface, tileKey);
             const { positions, minHeight, maxHeight } = cropParentSurface(
-                data, tileKey, obb, layout.width, projection.unitScale, layout.skirtVertices
+                data as unknown as ParentTerrainSurface, tileKey, obb, layout.width, projection.unitScale, layout.skirtVertices
             );
             return this.finishTile(positions, minHeight, maxHeight, undefined, layout,
                 (data as { sourceLevel?: number }).sourceLevel,
@@ -631,7 +631,7 @@ export class PNGTileDecoder implements ITileDecoder {
                     ? (data as {
                           kind: string;
                           raster: ArrayBuffer;
-                          parent: object;
+                          parent: TerrainParentPayload;
                           edgeDistancePixels: number;
                       })
                     : undefined;

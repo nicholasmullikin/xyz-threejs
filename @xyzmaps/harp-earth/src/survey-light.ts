@@ -1,3 +1,5 @@
+import type { Object3D, Vector2, Vector3 } from "three";
+import type { Sky, Environment } from "./render-types";
 import * as cloudShadowCacheModule from "./cloud-shadow-cache.ts";
 import * as aerialViewModule from "./aerial-view.ts";
 import * as environmentModule from "./environment.ts";
@@ -10,7 +12,7 @@ const shadow = cloudShadowCacheModule.coordinates;
 // Share the native terrain's radiometric curve, sun transmittance and clouds.
 // The source photography already contains directional shadows: use its regional
 // daylight exposure, leaving measured wall geometry and photographic shading intact.
-function attachSurveyLight(shader: any, sky: any, environment: any) {
+function attachSurveyLight(shader: import("three").Shader, sky: Sky, environment: Environment) {
     Object.assign(shader.uniforms, sky.uniforms, environment.uniforms);
     const atlas = !!sky.aerial;
     shader.vertexShader =
@@ -42,11 +44,11 @@ function attachSurveyLight(shader: any, sky: any, environment: any) {
         vec3 surveyLight(vec3 albedo,float incidence){return surveyRadiance(albedo,incidence,vec3(0.),normalize(cameraKm+surveyRelative));}\n` +
         shader.fragmentShader;
 }
-function createSurveyTerrainMask(THREE: typeof import("../three"), camera: any, group: any, visibility: any, clipRange: any, resolution: any) {
+function createSurveyTerrainMask(THREE: typeof import("../three"), camera: import("three").PerspectiveCamera, group: Object3D, visibility: { value: number; }, clipRange: { value: number; }, resolution: Vector2) {
     const maskRay = new THREE.Raycaster(), screen = new THREE.Vector3(), forward = new THREE.Vector3();
-    const maskHits: any[] = [];
+    const maskHits: import("three").Intersection[] = [];
     const fraction = (value: number) => value - Math.floor(value);
-    return function masksTerrain(point: any) {
+    return function masksTerrain(point: Vector3) {
         if (!visibility.value) return false;
         screen.copy(point).project(camera);
         if (Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1 || Math.abs(screen.z) > 1)
@@ -63,10 +65,11 @@ function createSurveyTerrainMask(THREE: typeof import("../three"), camera: any, 
         maskRay.far = camera.far / forwardCosine;
         maskRay.intersectObject(group, true, maskHits);
         const masked = maskHits.some(hit => {
-            let object = hit.object;
-            const material = Array.isArray(object.material)
-                ? object.material[hit.face.materialIndex]
-                : object.material;
+            const mesh = hit.object as import("three").Mesh;
+            let object: Object3D | null = mesh;
+            const material = Array.isArray(mesh.material)
+                ? mesh.material[hit.face!.materialIndex]
+                : mesh.material;
             if (!material?.visible || !material.stencilWrite || material.stencilRef !== 64)
                 return false;
             while (object && object !== group) {

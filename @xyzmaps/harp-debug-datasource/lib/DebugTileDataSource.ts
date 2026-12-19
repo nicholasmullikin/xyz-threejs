@@ -83,12 +83,12 @@ export class DebugTile extends Tile {
                 x = positionAttr.getX(index);
                 y = positionAttr.getY(index);
                 z = positionAttr.getZ(index);
-            } else if ("array" in positionAttr && Array.isArray((positionAttr as any).array)) {
+            } else if ("array" in positionAttr && Array.isArray((positionAttr as unknown as { array: number[] }).array)) {
                 // Fallback, should not usually be needed
                 const i = index * 3;
-                x = (positionAttr as any).array[i];
-                y = (positionAttr as any).array[i + 1];
-                z = (positionAttr as any).array[i + 2];
+                x = (positionAttr as unknown as { array: number[] }).array[i];
+                y = (positionAttr as unknown as { array: number[] }).array[i + 1];
+                z = (positionAttr as unknown as { array: number[] }).array[i + 2];
             } else {
                 throw new Error("Unknown attribute type for position");
             }

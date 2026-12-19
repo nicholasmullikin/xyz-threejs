@@ -43,9 +43,7 @@ export const TEXTURE_PROPERTY_KEYS = [
 ];
 
 // TODO: Can be removed, when all when interpolators are implemented as {@link Expr}s
-type RemoveInterpolatedPropDef<T> = T | InterpolatedPropertyDefinition<any> extends T
-    ? Exclude<T, InterpolatedPropertyDefinition<any>>
-    : T;
+type RemoveInterpolatedPropDef<T> = Exclude<T, InterpolatedPropertyDefinition<unknown>>;
 type RemoveJsonExpr<T> = T | JsonExpr extends T ? Exclude<T, JsonExpr> : T;
 
 /**
@@ -449,7 +447,7 @@ export function supportsTextures(
  */
 export function textureCoordinateType(technique: Technique): TextureCoordinateType | undefined {
     return supportsTextures(technique) || isShaderTechnique(technique)
-        ? technique.textureCoordinateType
+        ? technique.textureCoordinateType as TextureCoordinateType | undefined
         : undefined;
 }
 
@@ -463,7 +461,7 @@ export function addBuffersToTransferList(technique: Technique, transferList: Arr
         isTerrainTechnique(technique)
     ) {
         for (const texturePropertyKey of TEXTURE_PROPERTY_KEYS) {
-            const textureProperty = (technique as any)[texturePropertyKey];
+            const textureProperty = (technique as unknown as Record<string, unknown>)[texturePropertyKey];
             if (isTextureBuffer(textureProperty)) {
                 if (textureProperty.buffer instanceof ArrayBuffer) {
                     transferList.push(textureProperty.buffer);
@@ -544,7 +542,7 @@ export function setTechniqueRenderOrderOrPriority(
             const secondaryRenderOrder = computeRenderOrder(technique._secondaryCategory);
 
             if (secondaryRenderOrder !== undefined) {
-                (technique as any).secondaryRenderOrder = secondaryRenderOrder;
+                (technique as { secondaryRenderOrder?: number }).secondaryRenderOrder = secondaryRenderOrder;
             }
         }
     }

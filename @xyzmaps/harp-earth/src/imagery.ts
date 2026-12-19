@@ -1,3 +1,36 @@
+interface ImageryOptions {
+    reference?: {url: string; west: number; south: number; east: number; north: number};
+    initialSurface?: Partial<{loader: ReturnType<typeof texturesModule.createTextureLoader>; surface: ReturnType<typeof globalSurfaceModule.createGlobalSurface>}>;
+    openImagery?: string | null;
+    compressedPages?: string | null;
+    localCompression?: boolean;
+    cacheBytes?: number;
+    cacheLimit?: number;
+    waterModel?: string | null;
+    windScale?: number;
+    waterDebug?: boolean;
+    slopeGlint?: boolean;
+    orbital?: boolean;
+    baseUrl?: string;
+    stageSurface?: boolean;
+    cloudProbe?: ReturnType<typeof import("./water-reflections").cloudProbe>;
+    planarProbe?: ReturnType<typeof import("./water-planar").planarProbe>;
+    roads?: ReturnType<typeof import("./roads").createRoads>;
+    water?: ReturnType<typeof import("./mapped-water").mappedWater>;
+}
+interface ImageryDiagnostic { holdImagery?: boolean; prefetchOff?: boolean }
+interface ImagePage extends imageryProviderModule.ResidentPage {
+    owned?: boolean; references?: number; flatWater?: number[];
+}
+interface PageRef { entry: ImagePage; uv: number[] }
+interface ImageState extends imageryRefinementModule.BindingState {
+    from: PageRef; to: PageRef; start: number; approaching: boolean;
+}
+type DetailPages = import("./imagery-coverage").DetailPage[] | undefined;
+
+import type { Tile } from "@xyzmaps/harp-mapview";
+import type { ShaderMaterial, Texture } from "three";
+import type { Sky, Environment } from "./render-types";
 import * as terrainShadersModule from "./terrain-shaders.ts";
 import * as oceanReliefModule from "./ocean-relief.ts";
 import * as globalSurfaceModule from "./global-surface.ts";
@@ -15,7 +48,7 @@ import * as texturesModule from "./textures.ts";
  * Horizon range and logarithmic depth: Cesium planetary rendering approach.
  */
 
-import { R, transform } from "./math.ts";
+import { type PageAddress, R, transform } from "./math.ts";
 const { drawRaster, estimatedBytes } = texturesModule;
 import { createSurfaceLookup, neighbourTransform } from "./imagery-surface.ts";
 import { createReadmission, coversPreviousSample } from "./imagery-admission.ts";
@@ -32,19 +65,19 @@ const FADE_MS = 380,
     CACHE_LIMIT = 160,
     CACHE_BYTES = 96 * 1024 * 1024,
     MAX_REQUESTS = 8;
-function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, ds: any, token: string, sky: any, environment: any, options: Record<string, any> = {}) {
-    let diagnostic: any, maskRequest: any, maskRetry=0, orbitActive=false;
+function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, ds: import("./terrain-data-source").EarthTerrainDataSource, token: string, sky: Sky, environment: Environment, options: ImageryOptions = {}) {
+    let diagnostic: ImageryDiagnostic | undefined, maskRequest: (() => void) | undefined, maskRetry=0, orbitActive=false;
 
     const waterModel = options.waterModel;
-    const waterDefines: Record<string, any> = {};
-    if (["shared", "waves", "clouds", "planar", "coastal"].includes(waterModel)) waterDefines.EARTH_WATER_MODEL = 1;
-    if (["waves", "clouds", "planar", "coastal"].includes(waterModel)) waterDefines.EARTH_WATER_FILTER = 1;
+    const waterDefines: Record<string, number> = {};
+    if (["shared", "waves", "clouds", "planar", "coastal"].includes(waterModel ?? "")) waterDefines.EARTH_WATER_MODEL = 1;
+    if (["waves", "clouds", "planar", "coastal"].includes(waterModel ?? "")) waterDefines.EARTH_WATER_FILTER = 1;
     if (options.slopeGlint) waterDefines.EARTH_WATER_SLOPES=1;
     if (waterModel === "coastal") waterDefines.EARTH_WATER_BODY = 1;
     if (options.cloudProbe) waterDefines.EARTH_WATER_CLOUDS = 1;
     if (options.planarProbe) waterDefines.EARTH_WATER_PLANAR = 1;
     if (options.waterDebug) waterDefines.EARTH_WATER_DEBUG = 1;
-    const openSource = openImageryModule.sources[options.openImagery];
+    const openSource = openImageryModule.sources[options.openImagery ?? ""];
     const openImagery = !!openSource;
     const lifetime = lifetimeModule.createLifetime();
     const cacheBytes = options.cacheBytes ?? CACHE_BYTES,
@@ -82,7 +115,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         missing = new Map(),
         states = new WeakMap();
     let previous = new Map(),
-        activeStates: any[] = [],
+        activeStates: ImageState[] = [],
         pinned = new Set<string>(),
         mode = "a",
         contoursEnabled = true,
@@ -142,12 +175,12 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
     const surface = createSurfaceLookup(() => map.update());
     const uniformPages = createUniformPages();
     const preview = imageryPreviewModule.createPreview(map);
-    let previousZoom: number, approach: any;
+    let previousZoom: number, approach: { z: number; x: number; y: number; } | undefined;
     let previousBias = 0,
         previousRoadActive = false,previousWaterRevision=-1,
         previousWarm: string | undefined,
-        previousMoving: any,
-        staleTimer: any,
+        previousMoving: boolean,
+        staleTimer: string | number | NodeJS.Timeout | undefined,
         staleDeadline = Infinity;
     lifetime.own(() => clearTimeout(staleTimer));
     let topology = 0,
@@ -159,7 +192,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
     });
     lifetime.own(backoff.dispose);
     const updateOcean =
-        waterModel !== "coastal" && sky.uniforms.skyViewAtlas && token
+        waterModel !== "coastal" && ("skyViewAtlas" in sky.uniforms && sky.uniforms.skyViewAtlas) && token
             ? oceanSurfaceModule.createOcean(THREE, map, lifetime, () => {
                   revision++;
                   map.update();
@@ -196,7 +229,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             : undefined;
     const overview = () => oceanRelief?.texture || base.texture;
     const key = (z: number, x: number, y: number) => `${z}/${x}/${y}`;
-    const makeRef = (entry: any, tile: any) => ({
+    const makeRef = (entry: ImagePage, tile: PageAddress) => ({
         entry,
         uv: entry.z < 0 ? [1, 1, 0, 0] : transform(tile, entry)
     });
@@ -303,9 +336,9 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             entry.cancel = loader.load(
                 entry.key.startsWith("c:")
                     ? `https://tile.openstreetmap.org/${entry.z}/${entry.x}/${entry.y}.png`
-                    : openImagery ? openSource.tile(entry.z, entry.x, entry.y)
+                    : openImagery ? openSource.tile(entry.z, entry.x, entry.y)!
                     : `https://api.mapbox.com/v4/mapbox.satellite/${entry.z}/${entry.x}/${entry.y}${entry.compact ? "" : "@2x"}.${format}?access_token=${token}`,
-                (texture: any) => {
+                (texture: Texture & {isCompressedTexture?: boolean}) => {
                     if (lifetime.disposed || pending.get(entry.key) !== entry) {
                         texture.dispose();
                         return;
@@ -343,7 +376,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                     pump();
                 },
                 undefined,
-                (error: any) => {
+                (cause: unknown) => {
+                    const error = cause as {status?: number; stalled?: boolean; codecExhausted?: boolean; message?: string};
                     if (lifetime.disposed || pending.get(entry.key) !== entry) return;
                     pending.delete(entry.key);
                     revision++;
@@ -398,7 +432,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             );
         }
     }
-    function best(tile: any, excludeExact = false, maxLevel = tile.z, allowed?: any) {
+    function best(tile: PageAddress, excludeExact = false, maxLevel = tile.z, allowed?: Set<string> | undefined) {
         for (let z = Math.min(maxLevel, tile.z - (excludeExact ? 1 : 0)); z >= 0; z--) {
             const div = 2 ** (tile.z - z),
                 entry = residentPage(
@@ -423,9 +457,9 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         (bounds.east - bounds.west) * radians,
         mercatorY(bounds.north) - mercatorY(bounds.south)
     ) : new THREE.Vector4();
-    const referenceMap = { value: neutral };
+    const referenceMap: {value: Texture} = { value: neutral };
     let loadingReference = false;
-    function updateReference(material: any) {
+    function updateReference(material: ShaderMaterial) {
         const cartographic = mode !== "a" && !material.defines.EARTH_ORBITAL;
         const enabled = cartographic && mode === "reference" && referenceMap.value !== neutral;
         if (
@@ -495,7 +529,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         result.defaultAttributeValues.terrainSourceNormal = [0, 0, 0];
         return result;
     }
-    function drawRef(ctx: any, ref: any, tile: any, alpha = 1) {
+    function drawRef(ctx: CanvasRenderingContext2D, ref: PageRef, tile: PageAddress, alpha = 1) {
         const image = ref.entry.texture.image;
         if (!image || !image.width || image.data) return false;
         ctx.globalAlpha = alpha;
@@ -544,24 +578,24 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         );
         return true;
     }
-    function contains(outer: any, inner: any) {
+    function contains(outer: { z: number; x: number; y: number; }, inner: { z: number; x: number; y: number; }) {
         if (outer.z > inner.z) return false;
         const scale = 2 ** (inner.z - outer.z);
         return Math.floor(inner.x / scale) === outer.x && Math.floor(inner.y / scale) === outer.y;
     }
     // A second DEM cut can occur before the first crossfade finishes. Its
     // children share the existing snapshot and its original fade clock.
-    function retainFrom(entry: any, tile: any) {
-        if (entry.owned) entry.references++;
+    function retainFrom(entry: ImagePage, tile: PageAddress) {
+        if (entry.owned) entry.references!++;
         return makeRef(entry, tile);
     }
-    function releaseFrom(state: any) {
+    function releaseFrom(state: ImageState) {
         const entry = state.from.entry;
         if (!entry.owned) return;
-        if (--entry.references === 0) entry.texture.dispose();
+        if (--entry.references! === 0) entry.texture.dispose();
         state.from = state.to;
     }
-    function handoff(state: any, target: any, fallback: any, samples: number | undefined, now: number, pages: any) {
+    function handoff(state: ImageState, target: PageRef, fallback: PageRef, samples: number | undefined, now: number, pages: DetailPages) {
         const tile = state.tile;
         let parent;
         for (let z = tile.z; z >= 0 && !parent; z--) {
@@ -602,7 +636,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             }
         }
     }
-    function oldView(state: any, fallback: any, samples: any, pages: any) {
+    function oldView(state: ImageState, fallback: PageRef, samples: number | undefined, pages: DetailPages): PageRef {
         const tile = state.tile;
         const children = [...previous.values()].filter(
             s => s.tile.z > tile.z && contains(tile, s.tile)
@@ -612,7 +646,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         // fine pixels. Carry their actual textures in the same bounded slots.
         if (mode === "a" && refinement.slots && children.length) {
             const shared = new Map();
-            const offer = (entry: any, alpha: number) => {
+            const offer = (entry: ImagePage, alpha: number) => {
                 if (entry.z <= tile.z || !alpha || cache.get(entry.key) !== entry) return;
                 const old = shared.get(entry);
                 if (!old || old.alpha < alpha)
@@ -626,8 +660,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 }
                 for (const patch of child.details || []) offer(patch.entry, patch.alpha);
             }
-            const priority = new Map<string,number>((pages || []).map((page: any) => [page.key, page.score]));
-            const score = (page: any) => priority.get(page.entry.key) ??
+            const priority = new Map<string,number>((pages || []).map((page) => [page.key, page.score]));
+            const score = (page: { entry: { key: string; z: number; }; alpha: number; }) => priority.get(page.entry.key) ??
                 refinement.plan.selected.get(page.entry.key)?.score ?? page.alpha / 2 ** (page.entry.z - tile.z);
             state.details = carriedPages(
                 [...shared.values()], tile, refinement.plan.samples, refinement.activeSlots, score
@@ -639,7 +673,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             child =>
                 (child.mix < 1 && child.from.entry !== fallback.entry) ||
                 (child.mix > 0 && child.to.entry !== fallback.entry) ||
-                child.details?.some((page: any) => page.alpha > 0)
+                child.details?.some((page: { alpha: number; }) => page.alpha > 0)
         );
         if (!changed.length) return fallback;
         // A mosaic exists for just one fade. A distant ridge that covers
@@ -689,11 +723,11 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         stats.mosaics++;
         stats.mosaicPixels += size * size;
         return {
-            entry: { ...tile, texture, key: "mosaic", owned: true, references: 1 },
+            entry: { ...tile, texture, key: "mosaic", owned: true, references: 1, last: 0, readyAt: 0 },
             uv: [1, 1, 0, 0]
         };
     }
-    function bind(state: any, now: number) {
+    function bind(state: ImageState, now: number) {
         const u = state.material.uniforms;
         // A long queue of coarse fades can outlast the entire descent.
         const duration = state.approaching && state.to.entry.z - state.from.entry.z >= 2
@@ -722,7 +756,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
     }
     // The interactive terrain fills uncovered rays in the sky pass. Only the
     // lightweight orbital renderer uses a dedicated sphere and haze cache.
-    let globe: any;
+    let globe: import("@xyzmaps/harp-mapview").MapAnchor<import("three").Mesh<import("three").SphereGeometry, ShaderMaterial>> | undefined;
     if (!sky.uniforms.fallbackSurface) {
         globe = new THREE.Mesh(new THREE.SphereGeometry(R, 256, 128), material(!!options.orbital));
         globe.renderOrder = -100;
@@ -731,7 +765,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         map.mapAnchors.add(globe);
     }
     let seamMap = new Map();
-    function updateSeams(rendered: any) {
+    function updateSeams(rendered: Map<number, Tile>) {
         if (rendered.size === seamMap.size) {
             let changed = false;
             for (const tile of rendered.values()) {
@@ -788,7 +822,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         }
         return true;
     }
-    function update(entries: any, surfaceRevision = 0, shareBandwidth = false) {
+    function update(entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[], surfaceRevision = 0, shareBandwidth = false) {
         if (lifetime.disposed) return;
         const limit = shareBandwidth ? 4 : MAX_REQUESTS;
         if (limit !== requestLimit) {
@@ -807,7 +841,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             const altitude = map.camera.position.length()*.001 - 6378.137;
             const mask = sky.uniforms.globalWaterMask;
             if (options.water?.stats.enabled && mode==="a" && altitude>8 && !mask.value && !maskRequest && now>=maskRetry) {
-                maskRequest=loader.load("resources/earth/background/ocean-mask.webp",(texture: any)=>{
+                maskRequest=loader.load("resources/earth/background/ocean-mask.webp",(texture: Texture)=>{
                     maskRequest=undefined;
                     if(lifetime.disposed){texture.dispose();return;}
                     texture.wrapS=THREE.RepeatWrapping;
@@ -817,8 +851,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 },undefined,()=>{maskRequest=undefined;maskRetry=performance.now()+60000;});
             }
             const weight=Math.max(0,Math.min(1,(altitude-8)/22));
-            sky.uniforms.globalWaterStrength.value=mode==="a" && options.water?.stats.enabled && mask.value ? weight*weight*(3-2*weight) : 0;
-            const on=sky.uniforms.globalWaterStrength.value>0;
+            sky.uniforms.globalWaterStrength!.value=mode==="a" && options.water?.stats.enabled && mask.value ? weight*weight*(3-2*weight) : 0;
+            const on=sky.uniforms.globalWaterStrength!.value>0;
             if(orbitActive!==on){orbitActive=on;revision++;}
         }
         const provider = backoff.state(mode === "a" ? "" : "c:");
@@ -826,7 +860,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         globalSurface.update(map.zoomLevel, mode === "a" && provider?.reason === "authentication");
         if (globe) globe.material.uniforms.earthMap.value = overview();
         else globalSurface.bind(sky, environment, overview());
-        const entry = entries.find((e: any) => e.dataSource === ds);
+        const entry = entries.find((e) => e.dataSource === ds);
         if (!entry) return;
         const roadsActive = !!options.roads?.stats.active;
         const waterRevision=options.water?.revision||0;
@@ -1060,8 +1094,8 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             const regional = mode === "a" && !openImagery && state.to.entry.z === 8 &&
                 !state.to.entry.owned && !state.to.entry.compact && state.mix > 0.5;
             let lowest = level,
-                source: any;
-            seamMap.get(tile).sides.forEach((neighbours: any, side: any) => {
+                source: ImagePage | undefined;
+            seamMap.get(tile).sides.forEach((neighbours: Tile[], side: number) => {
                 for (const neighbour of neighbours) {
                     const ns = visible.get(neighbour)?.state;
                     if (!ns) continue;
@@ -1087,7 +1121,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 if (!ancestor && source !== base) {
                     for (let side = 0; side < 4; side++) {
                         if (
-                            !seamMap.get(tile).sides[side].some((n: any) => {
+                            !seamMap.get(tile).sides[side].some((n: Tile) => {
                                 const ns = visible.get(n)?.state;
                                 return (
                                     ns && (ns.mix > 0.5 ? ns.to.entry : ns.from.entry) === source
@@ -1227,13 +1261,13 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         // Borrowed samples are valid for this draw. A consumer clears its
         // material's sampler uniforms after drawing so hidden building tiles
         // cannot keep an evicted decoded image alive.
-        setOceanRelief(value: any) {
+        setOceanRelief(value: boolean) {
             oceanRelief?.set(value);
         },
         getPreviewPage() {
             return lifetime.disposed ? null : preview.get(performance.now());
         },
-        setDiagnostic(value: any) {
+        setDiagnostic(value?: ImageryDiagnostic) {
             diagnostic = value;
             revision++;
             map.update();
@@ -1247,13 +1281,13 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             return { desired: desired.concat([...refinement.plan.selected.values()]),
                 queued: [...queue.values()], pending: [...pending.values()], resident: [...cache.values()] };
         },
-        getTerrainState(tile: any){
+        getTerrainState(tile: PageAddress){
             for(let z=tile.z;z>=0;z--){
                 const n=2**(tile.z-z),state=previous.get(key(z,Math.floor(tile.x/n),Math.floor(tile.y/n)));
                 if(state)return state;
             }
         },
-        getSurfacePages(tileKey: any, limit: number | undefined) {
+        getSurfacePages(tileKey: Pick<import("@xyzmaps/harp-geoutils").TileKey, "column" | "row" | "level">, limit?: number) {
             if (lifetime.disposed || mode !== "a") return surface.empty;
             return surface.get(tileKey, activeStates, refinement.plan.samples || [], cache, limit);
         },
@@ -1315,7 +1349,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 loadingReference = true;
                 loader.load(
                     bounds.url,
-                    (texture: any) => {
+                    (texture: Texture) => {
                         texture.generateMipmaps = false;
                         texture.minFilter = THREE.LinearFilter;
                         referenceMap.value = texture;

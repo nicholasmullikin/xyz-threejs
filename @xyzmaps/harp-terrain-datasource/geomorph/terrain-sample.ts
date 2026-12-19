@@ -1,25 +1,53 @@
+import type { BufferGeometry, BufferAttribute, Vector3 } from "three";
 import { edgeSample, nativeGeometry } from "./terrain-edge-faces.ts";
 import { gridWidth } from "./terrain-grid.ts";
 // The compact mesh stores its clockwise perimeter first, followed by the
 // retained interior vertices in row order. A bit per possible grid vertex
 // plus one prefix sum per word locates a retained vertex without a dense map.
-const layouts = new WeakMap();
-const nativeEdges = new WeakMap();
-const axes = ["x", "y", "z"];
+export interface TerrainTopology {
+    mask: Uint32Array;
+    rank: Uint32Array;
+    edgeStep: number;
+}
+export interface TerrainMorph {
+    delta: ArrayLike<number>;
+    factor: number;
+    scale: number;
+    min: number;
+    max: number;
+    normalDelta?: ArrayLike<number>;
+    normalFactor?: number;
+    atParent?: boolean;
+    retiring?: boolean;
+}
+export interface TerrainSurface {
+    positions: ArrayLike<number>;
+    topology?: TerrainTopology;
+    width: number;
+    diagonal?: number;
+    nativeEdge?: ArrayLike<number>;
+    native?: boolean;
+    normals?: ArrayLike<number>;
+    normalScale?: number;
+    morph?: TerrainMorph;
+}
+const layouts = new WeakMap<BufferGeometry, TerrainTopology>();
+const nativeEdges = new WeakMap<BufferGeometry, ArrayLike<number>>();
+const axes = ["x", "y", "z"] as const;
 function popcount(x: number) {
     x -= (x >>> 1) & 0x55555555;
     x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
     return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
-function terrainTopology(geometry: any) {
+function terrainTopology(geometry: BufferGeometry) {
     const meta = geometry.userData?.attributeMetadata?.position;
     if (!meta?.terrainSurfaceCount) return;
     let topology = layouts.get(geometry);
     if (topology) return topology;
-    const width = meta.terrainGridWidth,
+    const width = meta.terrainGridWidth as number,
         n = width - 1;
     const edgeSegments = (meta.terrainEdgeWidth ?? width) - 1;
-    const uv = geometry.attributes.uv;
+    const uv = geometry.attributes.uv as BufferAttribute;
     const mask = new Uint32Array(Math.ceil((width * width) / 32));
     for (let i = 4 * edgeSegments; i < meta.terrainSurfaceCount; i++) {
         const x = Math.round(n * uv.getX(i)),
@@ -44,7 +72,7 @@ function perimeterIndex(x: number, y: number, n: number) {
     if (x === 0) return 4 * n - y;
     return -1;
 }
-function compactVertex(topology: any, x: number, y: number, n: number) {
+function compactVertex(topology: TerrainTopology, x: number, y: number, n: number) {
     const edge = perimeterIndex(x, y, n);
     if (edge !== -1) return edge % topology.edgeStep ? -1 : edge / topology.edgeStep;
     const code = y * (n + 1) + x,
@@ -55,17 +83,17 @@ function compactVertex(topology: any, x: number, y: number, n: number) {
     return topology.rank[word] + popcount(bits & (bit - 1));
 }
 // Sample the same three vertex normals and optional transition as the vertex shader.
-function sampleNormal(surface: any, a: number, b: number, c: number, wa: number, wb: number, wc: number, out: number[]) {
+function sampleNormal(surface: TerrainSurface, a: number, b: number, c: number, wa: number, wb: number, wc: number, out: number[] | Float64Array) {
     const normals = surface.normals, scale = surface.normalScale;
     const morph = surface.morph, factor = morph?.normalFactor;
     const delta = morph?.normalDelta;
     for (let axis = 0; axis < 3; axis++) {
         const i = a + axis, j = b + axis, k = c + axis;
-        const native = (normals[i] * wa + normals[j] * wb + normals[k] * wc) * scale;
-        out[axis] = factor ? native + (delta[i] * wa + delta[j] * wb + delta[k] * wc) * factor : native;
+        const native = (normals![i] * wa + normals![j] * wb + normals![k] * wc) * scale!;
+        out[axis] = factor ? native + (delta![i] * wa + delta![j] * wb + delta![k] * wc) * factor : native;
     }
 }
-function sourceOffset(surface: any, vertex: number) {
+function sourceOffset(surface: TerrainSurface, vertex: number) {
     const edge = surface.nativeEdge;
     if (!edge) return -1;
     if (surface.topology) return vertex * 3 < edge.length ? vertex * 3 : -1;
@@ -73,14 +101,14 @@ function sourceOffset(surface: any, vertex: number) {
     return 3 * perimeterIndex(vertex % width, Math.floor(vertex / width), width - 1);
 }
 /** Read an original vertex when the displayed perimeter has been stitched. */
-function readNativeVertex(surface: any, index: number, out: any) {
+function readNativeVertex(surface: TerrainSurface, index: number, out: Vector3) {
     const edge = sourceOffset(surface, index);
-    return edge < 0 ? out.fromArray(surface.positions, index * 3) : out.fromArray(surface.nativeEdge, edge);
+    return edge < 0 ? out.fromArray(surface.positions, index * 3) : out.fromArray(surface.nativeEdge!, edge);
 }
-function getNativeTerrainSurface(geometry: any) {
+function getNativeTerrainSurface(geometry: BufferGeometry): TerrainSurface {
     geometry = nativeGeometry(geometry);
     return {
-        positions: geometry.attributes.position.array,
+        positions: (geometry.attributes.position as BufferAttribute).array,
         topology: terrainTopology(geometry),
         width: gridWidth(geometry),
         diagonal: geometry.userData?.attributeMetadata?.position?.terrainDiagonal,
@@ -88,7 +116,7 @@ function getNativeTerrainSurface(geometry: any) {
         native: true
     };
 }
-function samplePosition(surface: any, u: number, v: number, out: any, normal?: any) {
+function samplePosition<T extends { x: number; y: number; z: number }>(surface: TerrainSurface, u: number, v: number, out: T, normal?: Float64Array | number[]) {
     const n = surface.width - 1,
         p = surface.positions,
         topology = surface.topology;
@@ -101,7 +129,7 @@ function samplePosition(surface: any, u: number, v: number, out: any, normal?: a
             const vertex = compactVertex(topology, x, y, n);
             if (vertex >= 0) {
                 const edge = sourceOffset(surface, vertex);
-                const values = edge < 0 ? p : surface.nativeEdge;
+                const values = edge < 0 ? p : surface.nativeEdge!;
                 const index = edge < 0 ? vertex * 3 : edge;
                 out.x = values[index];
                 out.y = values[index + 1];
@@ -225,7 +253,7 @@ function samplePosition(surface: any, u: number, v: number, out: any, normal?: a
  * @returns {Readonly<{delta: Int16Array | Float32Array, factor: number, scale: number, min: number, max: number,
  * normalDelta?: Int8Array, normalFactor?: number, atParent?: boolean, retiring?: boolean}> | undefined}
  */
-function getTerrainMorph(geometry: any) {
-    return geometry?.userData?.terrainTransition;
+function getTerrainMorph(geometry: BufferGeometry | undefined) {
+    return geometry?.userData?.terrainTransition as TerrainMorph | undefined;
 }
 export { terrainTopology, perimeterIndex, samplePosition, getTerrainMorph, getNativeTerrainSurface, readNativeVertex, nativeEdges };

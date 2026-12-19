@@ -26,7 +26,7 @@ const solarDate = "2026-12-16"
 const viewport = { width: 1440, height: 900 }
 const [folder, scene, engine, option] = process.argv.slice(2)
 
-async function google(page: import("playwright").Page, [lat, lon, , span]: any) {
+async function google(page: import("playwright").Page, [lat, lon, , span]: number[]) {
   const url =
     "https://www.google.com/maps/@" + [lat, lon, span + "m"].join(",") + "/data=!3m1!1e3?hl=en"
   await page.goto(url, { waitUntil: "domcontentloaded" })
@@ -45,7 +45,7 @@ async function google(page: import("playwright").Page, [lat, lon, , span]: any) 
   await page.getByText("3D", { exact: true }).first().waitFor()
 }
 
-async function earth(page: import("playwright").Page, [latitude, longitude, altitude]: any) {
+async function earth(page: import("playwright").Page, [latitude, longitude, altitude]: number[]) {
   // Playwright's fixed clock replaces performance.timeOrigin, breaking CDP frame alignment.
   await page.addInitScript((day: string) => {
     const fixed = Date.parse(day + "T12:00:00Z")
@@ -84,15 +84,16 @@ async function earth(page: import("playwright").Page, [latitude, longitude, alti
   return initial
 }
 
-async function resetView(page: import("playwright").Page, initial: any) {
-  await page.evaluate(({ latitude, longitude, altitude, distance }: any) => {
+type Initial = Awaited<ReturnType<typeof earth>>
+async function resetView(page: import("playwright").Page, initial: Initial) {
+  await page.evaluate(({ latitude, longitude, altitude, distance }) => {
     const map = window.probe.map
     map.setFovCalculation({ type: "fixed", fov: 35 })
     map.lookAt({ target: { latitude, longitude, altitude }, distance, tilt: 0, heading: 0 })
   }, initial)
 }
 
-function instrument({ engine, live = false }: any) {
+function instrument({ engine, live = false }: {engine: string; live?: boolean}) {
   const bar = document.createElement("div")
   bar.style.cssText =
     "position:fixed;z-index:2147483647;top:70px;right:64px;padding:4px 8px;background:#081321ed;color:white;font:15px monospace;pointer-events:none"
@@ -100,7 +101,7 @@ function instrument({ engine, live = false }: any) {
   addEventListener("keydown", e => {
     if (e.key === "F8") bar.hidden = !bar.hidden
   })
-  const data = { frames: [] as any[], input: [] as any[], poses: [] as any[] }
+  const data: Window["motionLog"] = { frames: [], input: [], poses: [] }
   const time = () => performance.timeOrigin + performance.now()
   performance.setResourceTimingBufferSize(10000)
   let calls = 0
@@ -133,7 +134,7 @@ function instrument({ engine, live = false }: any) {
         : location.pathname.match(/@([0-9a-z.,-]+)/)?.[1]
       const count = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).length
       if (!live) {
-        const row: any[] = [time(), pose, count]
+        const row: typeof data.poses[number] = [time(), pose, count]
         if (m) {
           const { screenPixelsAtTarget, meanMissingLevels, matchedSamples, feedbackSamples, pending, fading } = m.earth.stats
           // Retain the original pose tuple for consumers of earlier recordings.
@@ -188,7 +189,7 @@ async function move(page: import("playwright").Page) {
 }
 
 // Replay without screencasting or a DOM overlay, both of which add compositor work.
-async function profile(page: import("playwright").Page, initial: any, dir: any) {
+async function profile(page: import("playwright").Page, initial: Initial, dir: string) {
   const output = path.join(dir, "profile.json")
   assert.ok(!fs.existsSync(output), "Choose a fresh profile directory")
   const runs = []
@@ -200,17 +201,17 @@ async function profile(page: import("playwright").Page, initial: any, dir: any) 
       const map = window.probe.map
       performance.clearResourceTimings()
       map.earth.performance.reset()
-      const inputs: any[] = [], intervals: any[] = [], start = performance.now()
+      const inputs: [number, string][] = [], intervals: [number, number, number][] = [], start = performance.now()
       // A responsive browser can skip map draws while the GPU is busy.
       const draws: number[] = []
       const recordDraw = () => draws.push(performance.now() - start)
-      map.addEventListener("didrender", recordDraw)
+      map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, recordDraw)
       const events = new AbortController()
-      function markInput(e: any) {
-        const gesture = e.type === "wheel" ? (e.deltaY < 0 ? "in" : "out") : (e.ctrlKey ? "tilt" : "pan")
+      function markInput(e: MouseEvent) {
+        const gesture = e.type === "wheel" ? ((e as WheelEvent).deltaY < 0 ? "in" : "out") : (e.ctrlKey ? "tilt" : "pan")
         inputs.push([performance.now() - start, gesture])
       }
-      for (const type of ["mousedown", "wheel"])
+      for (const type of ["mousedown", "wheel"] as const)
         addEventListener(type, markInput, { capture: true, passive: true, signal: events.signal })
       let last: number | undefined, tickId: number
       function tick(now: number) {
@@ -223,12 +224,12 @@ async function profile(page: import("playwright").Page, initial: any, dir: any) 
       return () => {
         cancelAnimationFrame(tickId)
         events.abort()
-        map.removeEventListener("didrender", recordDraw)
+        map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames.AfterRender, recordDraw)
         const samples = intervals.map(row => row[1]).sort((a, b) => a - b)
         const resources = (performance.getEntriesByType("resource") as PerformanceResourceTiming[])
         const completions = resources.map(r => r.responseEnd - start)
-        const byLevel: Record<string, any> = {}
-        const level = (z: string) => (byLevel[z] ??= { loads: 0, cacheBytes: 0 })
+        const byLevel: Record<string, { loads: number; cacheBytes: number }> = {}
+        const level = (z: string | number) => (byLevel[z] ??= { loads: 0, cacheBytes: 0 })
         // Keep only level counts and bytes. Resource URLs can contain credentials.
         for (const entry of resources) {
           const match = new URL(entry.name).pathname.match(/\/mapbox\.satellite\/(\d+)\//)
@@ -254,29 +255,29 @@ async function profile(page: import("playwright").Page, initial: any, dir: any) 
       }
     })
     await move(page)
-    const run = await finish.evaluate((stop: any) => stop())
+    const run = await finish.evaluate((stop) => stop())
     await finish.dispose()
     const { draws } = run.timeline
     assert.ok(draws.length > 1 && draws.every((t: number, j: number) => t >= (draws[j - 1] ?? 0)))
     assert.ok(run.p95 && run.cpu.frame && run.pose[3] > 30)
     assert.equal(
-      Object.values(run.imagery.byLevel).reduce((sum, row: any) => sum + row.cacheBytes, 0),
+      Object.values(run.imagery.byLevel).reduce((sum, row) => sum + row.cacheBytes, 0),
       run.imagery.cacheBytes,
     )
-    assert.deepEqual(run.timeline.inputs.map((row: any) => row[1]), ["tilt", "pan", "in", "in", "out", "out"])
+    assert.deepEqual(run.timeline.inputs.map((row) => row[1]), ["tilt", "pan", "in", "in", "out", "out"])
     console.log(i, run.resources, run.slow, run.p95, run.cpu.frame, run.gpu.frame)
     runs.push(run)
   }
   fs.writeFileSync(output, JSON.stringify({ scene, viewport, solarDate, warmup: runs.shift(), runs }, null, 2))
 }
 
-async function capture(page: import("playwright").Page, dir: any) {
+async function capture(page: import("playwright").Page, dir: string) {
   const session = await page.context().newCDPSession(page)
   const video: number[] = []
-  session.on("Page.screencastFrame", ({ sessionId, metadata, data }: any) => {
+  session.on("Page.screencastFrame", ({ sessionId, metadata, data }) => {
     session.send("Page.screencastFrameAck", { sessionId }).catch(() => {})
     fs.writeFileSync(path.join(dir, video.length + ".jpg"), data, "base64")
-    video.push(metadata.timestamp * 1000)
+    video.push(metadata.timestamp! * 1000)
   })
   await page.mouse.move(720, 450)
   await page.waitForTimeout(6500)
@@ -286,20 +287,22 @@ async function capture(page: import("playwright").Page, dir: any) {
   await move(page)
   await session.send("Page.stopScreencast")
   const log = await page.evaluate(() => window.motionLog)
-  const t0 = log.input.find((r: string[]) => r[1] === "mousedown")?.[0]
+  const t0 = log.input.find(r => r[1] === "mousedown")?.[0]
+  if (t0 === undefined) throw Error("Missing mousedown")
   assert.ok(video.length > 40 && t0 > video[0] && video.at(-1)! > t0 + 10000)
-  assert.equal(log.input.filter((r: string[]) => r[1] === "wheel").length, 4)
+  assert.equal(log.input.filter(r => r[1] === "wheel").length, 4)
   if (engine === "google")
     assert.ok(
-      log.poses.some((r: any) => r[1]?.includes("t")),
+      log.poses.some(r => r[1]?.includes("t")),
       "Google stayed flat"
     )
   else
-    assert.ok(log.poses.every((row: any) => {
+    assert.ok(log.poses.every(row => {
+      if (!row[3]) return false
       const { matchedSamples, feedbackSamples } = row[3]
       assert.ok(matchedSamples >= 0 && matchedSamples <= feedbackSamples)
       const view = row[3].view.split(",")
-      return view.length === 6 && view.every((v: number) => v && Number.isFinite(+v))
+      return view.length === 6 && view.every(v => v && Number.isFinite(+v))
     }), "incomplete Earth camera pose")
   if (engine === "earth" && scene === "park") {
     // The overhead-to-tilt move can reparent an existing survey patch to a new imagery tile.
@@ -308,10 +311,10 @@ async function capture(page: import("playwright").Page, dir: any) {
       let linked = 0, stale = 0
       for (const mesh of m.mapAnchors.children) {
         if (!mesh.visible || !mesh.userData.lidarSurface) continue
-        const { uniforms } = m.renderer.properties.get(mesh.material)
+        const { uniforms } = m.renderer.properties.get((mesh as ProbeMesh).material)
         if (!uniforms) continue
         linked++
-        if (uniforms.toMap !== mesh.material.uniforms.toMap) stale++
+        if (uniforms.toMap !== (mesh as ProbeMesh).material.uniforms.toMap) stale++
       }
       return { linked, stale }
     })
@@ -327,7 +330,7 @@ async function capture(page: import("playwright").Page, dir: any) {
     engine,
     video.length,
     "frames",
-    [0, 2400, 5100, 7250, 10600].map(t => log.poses.find((r: number[]) => r[0] > t0 + t)?.[1])
+    [0, 2400, 5100, 7250, 10600].map(t => log.poses.find(r => r[0] > t0 + t)?.[1])
   )
 }
 
@@ -356,7 +359,7 @@ async function main() {
     }
     const dir = path.resolve(folder, scene, engine)
     fs.mkdirSync(dir, { recursive: true })
-    if (option === "--profile") await profile(page, initial, dir)
+    if (option === "--profile" && initial) await profile(page, initial, dir)
     else {
       assert.ok(
         !fs.existsSync(path.join(dir, "capture.json")),

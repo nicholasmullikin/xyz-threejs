@@ -1,9 +1,11 @@
+import type { Texture } from "three";
+import type { Sky, TerrainHeight, SurfacePages } from "./render-types";
 import * as workerUrlModule from "./worker-url.ts";
 import { mercatorY } from "./canopy-grid.ts";
 import { createPatch } from "./canopy-material.ts";
 import { createTextureLoader } from "./textures.ts";
 
-function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, getHeight: any, getSurfacePages: any, lowMemory: boolean) {
+function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, getHeight: TerrainHeight, getSurfacePages: SurfacePages, lowMemory: boolean) {
     const capabilities = map.renderer.capabilities;
     const supported =
         capabilities.maxVertexTextures > 0 &&
@@ -16,9 +18,9 @@ function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         misses = new Map();
     let wanted = new Map(),
         worker: Worker | undefined,
-        atlas: any,
-        cancelAtlas: any,
-        retry: any,
+        atlas: Texture | undefined,
+        cancelAtlas: (() => void) | undefined,
+        retry: string | number | NodeJS.Timeout | undefined,
         serial = 0,
         disposed = false;
     let mode = "a",
@@ -205,7 +207,7 @@ function createCanopy(THREE: typeof import("../three"), map: import("@xyzmaps/ha
     }
     return {
         stats,
-        setEnabled(value: any) {
+        setEnabled(value: boolean) {
             const on = !!(supported && value);
             if (on === stats.enabled) return;
             stats.enabled = on;

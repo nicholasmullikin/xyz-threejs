@@ -227,7 +227,7 @@ export class OmvDebugLabelsTile extends Tile {
                         labelElement.ignoreDistance = true;
                         labelElement.priority = TextElement.HIGHEST_PRIORITY;
 
-                        (labelElement as any)._isDebug = true;
+                        (labelElement as { _isDebug?: boolean })._isDebug = true;
 
                         addedTextElements.push(labelElement);
                     }
@@ -282,13 +282,13 @@ export class OmvDebugLabelsTile extends Tile {
 
             for (const textPath of this.preparedTextPaths) {
                 const technique = decodedTile.techniques[textPath.technique];
-                if (!isTextTechnique(technique) || (textPath as any)._isDebug !== undefined) {
+                if (!isTextTechnique(technique) || (textPath as { _isDebug?: boolean })._isDebug !== undefined) {
                     continue;
                 }
                 if (technique.color !== undefined) {
                     colorMap.set(
                         textPath.technique,
-                        new THREE.Color(getPropertyValue(technique.color, env))
+                        new THREE.Color(getPropertyValue(technique.color, env) as THREE.ColorRepresentation)
                     );
                 }
 
@@ -299,7 +299,7 @@ export class OmvDebugLabelsTile extends Tile {
                 const elementIndex = this.preparedTextPaths.indexOf(textPath);
 
                 const createDebugInfo =
-                    (!textFilter || (text && text.includes(textFilter))) &&
+                    (!textFilter || (text && text.includes(textFilter as string))) &&
                     (indexFilter === undefined || indexFilter === elementIndex);
 
                 if (createDebugInfo) {
@@ -340,11 +340,11 @@ export class OmvDebugLabelsTile extends Tile {
                                     ),
                                     textRenderStyle,
                                     textLayoutStyle,
-                                    getPropertyValue(technique.priority ?? 0, env),
+                                    getPropertyValue(technique.priority ?? 0, env) as number,
                                     xOffset,
                                     yOffset
                                 );
-                                labelElement.minZoomLevel = getPropertyValue(minZoomLevel, env);
+                                labelElement.minZoomLevel = getPropertyValue(minZoomLevel, env) as number;
                                 labelElement.mayOverlap = true;
                                 labelElement.reserveSpace = false;
                                 labelElement.alwaysOnTop = true;

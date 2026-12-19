@@ -139,7 +139,7 @@ export class GeometryKindSet extends Set {
     /**
      * Return `true` if the Set is a superset of the set 'subset'.
      */
-    isSuperset(subset: Set<any>): boolean {
+    isSuperset(subset: Set<unknown>): boolean {
         for (const elem of subset) {
             if (!this.has(elem)) {
                 return false;
@@ -151,7 +151,7 @@ export class GeometryKindSet extends Set {
     /**
      * Return `true` if the Set intersects Set 'set'.
      */
-    hasIntersection(set: any) {
+    hasIntersection(set: Iterable<unknown>) {
         for (const elem of set) {
             if (this.has(elem)) {
                 return true;
@@ -164,7 +164,7 @@ export class GeometryKindSet extends Set {
      * Return `true` if the Set either intersects Set 'set' (if set is a Set), of has element 'set'
      * if set is not a Set.
      */
-    hasOrIntersects(set: any) {
+    hasOrIntersects(set: unknown) {
         if (set instanceof Set) {
             return this.hasIntersection(set);
         }
@@ -174,7 +174,7 @@ export class GeometryKindSet extends Set {
     /**
      * Return `true` if this set and the array of elements share at least a single element.
      */
-    hasOrIntersectsArray(subset: any[]) {
+    hasOrIntersectsArray(subset: unknown[]) {
         for (const elem of subset) {
             if (this.has(elem)) {
                 return true;
@@ -1319,7 +1319,7 @@ export interface ExtrudedPolygonTechniqueParams extends StandardTechniqueParams 
 }
 
 export interface ShaderTechniqueMaterialParameters {
-    [name: string]: any;
+    [name: string]: unknown;
 }
 
 /**
@@ -1337,7 +1337,7 @@ export interface ShaderTechniqueParams extends BaseTechniqueParams {
      */
     primitive: "point" | "line" | "segments" | "mesh";
 
-    [name: string]: any;
+    [name: string]: unknown;
 }
 
 /**
@@ -1548,8 +1548,9 @@ export interface TextureBuffer {
 /**
  * Type guard to check if an object is an instance of `TextureBuffer`.
  */
-export function isTextureBuffer(object: any): object is TextureBuffer {
-    return object && object.buffer && typeof object.type === "string";
+export function isTextureBuffer(object: unknown): object is TextureBuffer {
+    const candidate = object as Partial<TextureBuffer> | undefined;
+    return !!candidate && !!candidate.buffer && typeof candidate.type === "string";
 }
 
 /**

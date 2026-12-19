@@ -109,13 +109,18 @@ describe("GeoJsonTiler", function () {
         const indexId = "dummy";
         await tiler.registerIndex(indexId, featureCollectionWithIds);
 
-        const tile = (await tiler.getTile(indexId, new TileKey(0, 0, 1))) as any;
+        const tile = (await tiler.getTile(indexId, new TileKey(0, 0, 1))) as {
+            features: Array<{
+                id: string | number;
+                tags: Record<string, unknown>;
+                geometry: unknown;
+                type: number;
+            }>;
+        };
 
         expect(tile.features).has.lengthOf(3);
         const expectedFeatureIds = featureCollectionWithIds.features.map(feature => feature.id);
-        const actualFeatureIds: string[] = tile.features.map(
-            (feature: { id: string }) => feature.id
-        );
+        const actualFeatureIds = tile.features.map(feature => feature.id);
         expect(actualFeatureIds).has.members(expectedFeatureIds);
     });
 
@@ -123,12 +128,17 @@ describe("GeoJsonTiler", function () {
         const indexId = "dummy";
         await tiler.registerIndex(indexId, featureCollectionWithoutIds);
 
-        const tile = (await tiler.getTile(indexId, new TileKey(0, 0, 1))) as any;
+        const tile = (await tiler.getTile(indexId, new TileKey(0, 0, 1))) as {
+            features: Array<{
+                id: string | number;
+                tags: Record<string, unknown>;
+                geometry: unknown;
+                type: number;
+            }>;
+        };
 
         expect(tile.features).has.lengthOf(3);
-        const actualFeatureIds: Array<number | undefined> = tile.features.map(
-            (feature: { id: number }) => feature.id
-        );
+        const actualFeatureIds = tile.features.map(feature => feature.id);
         expect(actualFeatureIds).to.not.include(undefined);
     });
 });

@@ -51,7 +51,7 @@ import { FakeOmvDataSource } from "./FakeOmvDataSource";
 
 //    Mocha discourages using arrow functions, see https://mochajs.org/#arrow-functions
 
-declare const global: any;
+declare const global: Record<string, unknown>;
 
 const projections = [mercatorProjection, sphereProjection];
 
@@ -76,7 +76,7 @@ describe("MapView", function () {
             .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
         sandbox.stub(FontCatalogLoader, "loadFontCatalog").resolves();
         if (inNodeContext) {
-            const theGlobal: any = global;
+            const theGlobal = global;
             theGlobal.window = { window: { devicePixelRatio: 10 } };
             theGlobal.navigator = {};
             theGlobal.requestAnimationFrame = (callback: (time: DOMHighResTimeStamp) => void) => {
@@ -857,7 +857,7 @@ describe("MapView", function () {
         const fov = 45;
         mapView = new MapView({
             ...mapViewOptions,
-            canvas: (customCanvas as any) as HTMLCanvasElement,
+            canvas: (customCanvas as unknown) as HTMLCanvasElement,
             fovCalculation: { type: "fixed", fov }
         });
         mapView.resize(100, 100);
@@ -877,7 +877,7 @@ describe("MapView", function () {
         const fov = 45;
         mapView = new MapView({
             ...mapViewOptions,
-            canvas: (customCanvas as any) as HTMLCanvasElement,
+            canvas: (customCanvas as unknown) as HTMLCanvasElement,
             fovCalculation: { type: "fixed", fov }
         });
 
@@ -899,7 +899,7 @@ describe("MapView", function () {
         const fov = 45;
         mapView = new MapView({
             ...mapViewOptions,
-            canvas: (customCanvas as any) as HTMLCanvasElement,
+            canvas: (customCanvas as unknown) as HTMLCanvasElement,
             fovCalculation: { type: "dynamic", fov }
         });
 
@@ -921,7 +921,7 @@ describe("MapView", function () {
         const fov = 45;
         mapView = new MapView({
             ...mapViewOptions,
-            canvas: (customCanvas as any) as HTMLCanvasElement,
+            canvas: (customCanvas as unknown) as HTMLCanvasElement,
             fovCalculation: { type: "dynamic", fov }
         });
 
@@ -949,7 +949,7 @@ describe("MapView", function () {
 
         const customMapViewOptions = {
             ...mapViewOptions,
-            canvas: (customCanvas as any) as HTMLCanvasElement
+            canvas: (customCanvas as unknown) as HTMLCanvasElement
         };
         for (let x = -100; x <= 100; x += 100) {
             for (let y = -100; y <= 100; y += 100) {
@@ -983,7 +983,7 @@ describe("MapView", function () {
 
         const customMapViewOptions = {
             ...mapViewOptions,
-            canvas: (customCanvas as any) as HTMLCanvasElement
+            canvas: (customCanvas as unknown) as HTMLCanvasElement
         };
         for (let x = -100; x <= 100; x += 100) {
             for (let y = -100; y <= 100; y += 100) {
@@ -1585,11 +1585,11 @@ describe("MapView", function () {
             fakeElevationSource = {
                 name: "terrain",
                 attach(mapView: MapView) {
-                    this.mapView = mapView;
+                    (this as unknown as { mapView: MapView | undefined }).mapView = mapView;
                 },
                 clearCache() {},
                 detach() {
-                    this.mapView = undefined;
+                    (this as unknown as { mapView: MapView | undefined }).mapView = undefined;
                 },
                 dispose() {},
                 connect() {
@@ -1603,7 +1603,7 @@ describe("MapView", function () {
                 },
                 setLanguages() {},
                 mapView: undefined
-            } as any;
+            } as unknown as DataSource;
             fakeElevationRangeSource = {
                 connect: () => Promise.resolve(),
                 ready: () => true,
@@ -1613,11 +1613,11 @@ describe("MapView", function () {
                     maxElevation: 100,
                     calculationStatus: CalculationStatus.FinalPrecise
                 })
-            } as any;
+            } as ElevationRangeSource;
             fakeElevationProvider = {
                 clearCache() {},
                 getHeight: () => 0
-            } as any;
+            } as unknown as ElevationProvider;
         });
 
         describe("setElevationSource", function () {
@@ -1646,7 +1646,7 @@ describe("MapView", function () {
             it("can replace an elevation source", async function () {
                 const secondElevationSource: DataSource = {
                     ...fakeElevationSource
-                } as any;
+                } as unknown as DataSource;
 
                 mapView = new MapView(mapViewOptions);
                 await mapView.setElevationSource(

@@ -122,7 +122,7 @@ export namespace GeoJsonExample {
             e.preventDefault();
             overlay.style.display = "block";
         });
-        const removeOverlay = (e: any) => {
+        const removeOverlay = (e: Event) => {
             e.preventDefault();
             overlay.style.display = "none";
         };

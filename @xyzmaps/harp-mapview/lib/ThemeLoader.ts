@@ -303,7 +303,7 @@ export class ThemeLoader {
         }
 
         if (style.attr !== undefined) {
-            const attr = style.attr as any;
+            const attr = style.attr as Record<string, unknown>;
 
             contextLogger.pushAttr("attr");
             for (const prop in attr) {
@@ -347,7 +347,7 @@ export class ThemeLoader {
         contextLogger: IContextLogger
     ): T | undefined {
         let failed = false;
-        function resolveInternal(node: any) {
+        function resolveInternal(node: unknown) {
             if (isJsonExprReference(node)) {
                 const defName = node[1];
                 const def = definitions && definitions[defName];
@@ -374,7 +374,7 @@ export class ThemeLoader {
         if (failed) {
             return undefined;
         }
-        return r;
+        return r as T;
     }
 
     /**
@@ -444,7 +444,7 @@ export class ThemeLoader {
                     // extends the existing style referenced by `style.extends`.
                     const baseStyleIndex = styleIdMap.get(style.extends)!;
                     const baseStyle = newStyles[baseStyleIndex];
-                    newStyles[baseStyleIndex] = { ...baseStyle, ...style } as any;
+                    newStyles[baseStyleIndex] = { ...baseStyle, ...style } as Style;
                     newStyles[baseStyleIndex].extends = undefined;
                     return;
                 }
@@ -509,9 +509,9 @@ export class ThemeLoader {
     private static resolveResources(theme: Theme, childUrlResolver: UriResolver) {
         if (theme.sky && theme.sky.type === "cubemap") {
             for (let i = 0; i < SKY_CUBEMAP_FACE_COUNT; ++i) {
-                const faceUrl: string | undefined = (theme.sky as any)[SkyCubemapFaceId[i]];
+                const faceUrl: string | undefined = (theme.sky as unknown as Record<string, string | undefined>)[SkyCubemapFaceId[i]];
                 if (faceUrl !== undefined) {
-                    (theme.sky as any)[SkyCubemapFaceId[i]] = childUrlResolver.resolveUri(faceUrl);
+                    (theme.sky as unknown as Record<string, string | undefined>)[SkyCubemapFaceId[i]] = childUrlResolver.resolveUri(faceUrl);
                 }
             }
         }
@@ -542,9 +542,9 @@ export class ThemeLoader {
                 }
                 ["map", "normalMap", "displacementMap", "roughnessMap"].forEach(
                     texturePropertyName => {
-                        const textureProperty = (style.attr! as any)[texturePropertyName];
+                        const textureProperty = (style.attr! as Record<string, unknown>)[texturePropertyName];
                         if (textureProperty && typeof textureProperty === "string") {
-                            (style.attr! as any)[texturePropertyName] = childUrlResolver.resolveUri(
+                            (style.attr! as Record<string, unknown>)[texturePropertyName] = childUrlResolver.resolveUri(
                                 textureProperty
                             );
                         }

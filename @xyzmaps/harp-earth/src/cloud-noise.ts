@@ -15,7 +15,7 @@ function hash(x: number, y: number, z: number, period: number) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
 }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-function value(x: number, y: number, z: number, period: any) {
+function value(x: number, y: number, z: number, period: number) {
     const ix = Math.floor(x),
         iy = Math.floor(y),
         iz = Math.floor(z);
@@ -37,7 +37,7 @@ function value(x: number, y: number, z: number, period: any) {
         fz
     );
 }
-function worley(x: number, y: number, z: number, period: any) {
+function worley(x: number, y: number, z: number, period: number) {
     const ix = Math.floor(x),
         iy = Math.floor(y),
         iz = Math.floor(z);

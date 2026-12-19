@@ -309,11 +309,11 @@ export class VectorTileDataSource extends TileDataSource {
     async connect() {
         try {
             await super.connect();
-        } catch (error: any) {
+        } catch (error: unknown) {
             // error is a string if the promise was rejected.
             if (
-                error.message &&
-                WorkerServiceProtocol.isUnknownServiceError(error) &&
+                (error as Error).message &&
+                WorkerServiceProtocol.isUnknownServiceError(error as Error) &&
                 !missingOmvDecoderServiceInfoEmitted
             ) {
                 logger.info(
@@ -324,7 +324,7 @@ export class VectorTileDataSource extends TileDataSource {
             }
             throw typeof error === "string" ? new Error(error) : error;
         }
-        this.configureDecoder(undefined, this.m_decoderOptions);
+        this.configureDecoder(undefined, { ...this.m_decoderOptions });
     }
 
     /**

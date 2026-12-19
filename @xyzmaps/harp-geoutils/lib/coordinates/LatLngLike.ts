@@ -19,6 +19,11 @@ export interface LatLngLike {
 /**
  * Type guard to assert that `object` conforms to {@link LatLngLike} interface.
  */
-export function isLatLngLike(object: any): object is LatLngLike {
-    return object && typeof object.lat === "number" && typeof object.lng === "number";
+export function isLatLngLike(object: unknown): object is LatLngLike {
+    return (
+        typeof object === "object" &&
+        object !== null &&
+        "lat" in object && typeof object.lat === "number" &&
+        "lng" in object && typeof object.lng === "number"
+    );
 }

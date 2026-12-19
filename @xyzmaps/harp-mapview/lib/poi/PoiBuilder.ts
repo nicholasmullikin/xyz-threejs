@@ -23,7 +23,7 @@ const logger = LoggerManager.instance.create("PoiBuilder");
 
 function getImageTexture(technique: PoiTechnique | LineMarkerTechnique, env: MapEnv | Env) {
     return technique.imageTexture !== undefined
-        ? composeTechniqueTextureName(getPropertyValue(technique.imageTexture, env), technique)
+        ? composeTechniqueTextureName((getPropertyValue(technique.imageTexture, env) as string), technique)
         : undefined;
 }
 
@@ -59,16 +59,16 @@ export class PoiBuilder {
         this.m_imageTextureName = getImageTexture(technique, this.m_env);
 
         this.m_iconMinZoomLevel =
-            getPropertyValue(technique.iconMinZoomLevel ?? technique.minZoomLevel, this.m_env) ??
+            (getPropertyValue(technique.iconMinZoomLevel ?? technique.minZoomLevel, this.m_env) as number | null) ??
             undefined;
         this.m_iconMaxZoomLevel =
-            getPropertyValue(technique.iconMaxZoomLevel ?? technique.maxZoomLevel, this.m_env) ??
+            (getPropertyValue(technique.iconMaxZoomLevel ?? technique.maxZoomLevel, this.m_env) as number | null) ??
             undefined;
         this.m_textMinZoomLevel =
-            getPropertyValue(technique.textMinZoomLevel ?? technique.minZoomLevel, this.m_env) ??
+            (getPropertyValue(technique.textMinZoomLevel ?? technique.minZoomLevel, this.m_env) as number | null) ??
             undefined;
         this.m_textMaxZoomLevel =
-            getPropertyValue(technique.textMaxZoomLevel ?? technique.maxZoomLevel, this.m_env) ??
+            (getPropertyValue(technique.textMaxZoomLevel ?? technique.maxZoomLevel, this.m_env) as number | null) ??
             undefined;
 
         this.m_technique = technique;
@@ -131,7 +131,7 @@ export class PoiBuilder {
         const iconMayOverlap = technique.iconMayOverlap ?? technique.textMayOverlap;
 
         const iconReserveSpace = technique.iconReserveSpace ?? technique.textReserveSpace;
-        const iconColorRaw = getPropertyValue(technique.iconColor, env);
+        const iconColorRaw = (getPropertyValue(technique.iconColor, env) as string | number | null);
         const iconColor =
             iconColorRaw !== null ? ColorCache.instance.getColor(iconColorRaw) : undefined;
 

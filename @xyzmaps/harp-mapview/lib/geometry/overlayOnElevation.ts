@@ -28,7 +28,7 @@ function overlayObject(object: TileObject, displacementMap: THREE.DataTexture): 
         return;
     }
     const setDisplacementMap = setDisplacementMapToMaterial.bind(null, displacementMap);
-    const material = (object as any).material as THREE.Mesh["material"];
+    const material = object.material as THREE.Mesh["material"];
 
     if (Array.isArray(material)) {
         material.forEach(setDisplacementMap);

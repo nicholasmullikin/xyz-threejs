@@ -17,7 +17,7 @@ const output = path.resolve(process.argv[2] || "/tmp/harp-continuity")
 async function main() {
   await fs.mkdir(output, { recursive: true })
   const token = await mapboxToken()
-  const server = http.createServer(async (req: any, res: any) => {
+  const server = http.createServer(async (req: { url: string | URL }, res: import("node:http").ServerResponse) => {
     const pathname = new URL(req.url, "http://localhost").pathname
     const file = path.resolve(root, "." + pathname)
     if (!file.startsWith(root + path.sep)) {
@@ -50,8 +50,8 @@ async function main() {
       viewport: { width: 800, height: 500 },
     })
     await installProbe(page)
-    const errors: any[] = []
-    page.on("pageerror", (e: any) => errors.push(e.message))
+    const errors: string[] = []
+    page.on("pageerror", (e: Error) => errors.push(e.message))
     await page.goto(
       `http://127.0.0.1:${server.address().port}/rendering_globe-atmosphere.html?mapbox_token=${token}`,
     )
@@ -88,7 +88,7 @@ async function main() {
     const results = []
     for (const view of cases) {
       await page.waitForFunction(() => window.probe?.map)
-      await page.evaluate((view: any) => window.probe.map.lookAt(view), view)
+      await page.evaluate((view: Partial<import("@xyzmaps/harp-mapview").LookAtParams>) => window.probe.map.lookAt(view), view)
       await page.waitForTimeout(10000)
       await page.waitForFunction(
         () =>
@@ -104,13 +104,13 @@ async function main() {
           N = 63
         const tiles = [
           ...map.visibleTileSet.dataSourceTileList
-            .find((e: any) => e.dataSource.name === "terrain")
+            .find((e: { dataSource: { name: string } }) => e.dataSource.name === "terrain")!
             .renderedTiles.values(),
         ]
-        const read = (t: any, i: any, field: string) => {
-          const o = t.objects.find((o: any) => o.isMesh),
+        const read = (t: import("@xyzmaps/harp-mapview").Tile, i: number, field: string) => {
+          const o = (t.objects as THREE.Mesh[]).find(o => o.isMesh)!,
             v = new THREE.Vector3().fromBufferAttribute(
-              o.geometry.attributes[field],
+              o.geometry.attributes[field] as THREE.BufferAttribute,
               i,
             )
           const m = t.boundingBox
@@ -137,7 +137,7 @@ async function main() {
               start = yy / s - y
             } else if (yy === (y + 1) * s && xx >= x * s && xx < (x + 1) * s) {
               ia = (i: number) => N * W + i
-              ib = (i: any) => i
+              ib = (i: number) => i
               start = xx / s - x
             } else if (
               zz > z &&
@@ -154,7 +154,7 @@ async function main() {
               xx >= x * s &&
               xx < (x + 1) * s
             ) {
-              ia = (i: any) => i
+              ia = (i: number) => i
               ib = (i: number) => N * W + i
               start = xx / s - x
             } else continue
@@ -197,7 +197,7 @@ async function main() {
       for (const e of map.visibleTileSet.dataSourceTileList)
         if (e.dataSource.name === "terrain")
           for (const t of e.renderedTiles.values())
-            for (const o of t.objects)
+            for (const o of t.objects as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[])
               if (o.isMesh) {
                 o.material.fragmentShader = o.material.fragmentShader.replace(
                   "gl_FragColor=vec4(displayColor(lit*transmission+haze),1.);",

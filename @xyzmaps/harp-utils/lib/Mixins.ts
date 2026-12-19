@@ -13,10 +13,10 @@
  * @param derivedCtor - Class to mix methods and properties into.
  * @param baseCtors - Class to take all methods and properties from.
  */
-export function applyMixins(derivedCtor: any, baseCtors: any[]) {
+export function applyMixins(derivedCtor: { prototype: object }, baseCtors: { prototype: object }[]) {
     baseCtors.forEach(baseCtor => {
         Object.getOwnPropertyNames(baseCtor.prototype).forEach(name => {
-            derivedCtor.prototype[name] = baseCtor.prototype[name];
+            (derivedCtor.prototype as Record<string, unknown>)[name] = (baseCtor.prototype as Record<string, unknown>)[name];
         });
     });
 }
@@ -29,7 +29,7 @@ export function applyMixins(derivedCtor: any, baseCtors: any[]) {
  * @param derivedCtor - Class to mix methods into.
  * @param baseCtors - Class to take all methods from.
  */
-export function applyMixinsWithoutProperties(derivedCtor: any, baseCtors: any[]) {
+export function applyMixinsWithoutProperties(derivedCtor: { prototype: object }, baseCtors: { prototype: object }[]) {
     baseCtors.forEach(baseCtor => {
         Object.getOwnPropertyNames(baseCtor.prototype).forEach(name => {
             const descriptor = Object.getOwnPropertyDescriptor(baseCtor.prototype, name);
@@ -38,7 +38,7 @@ export function applyMixinsWithoutProperties(derivedCtor: any, baseCtors: any[])
                 descriptor.get === undefined &&
                 name !== "constructor"
             ) {
-                derivedCtor.prototype[name] = baseCtor.prototype[name];
+                (derivedCtor.prototype as Record<string, unknown>)[name] = (baseCtor.prototype as Record<string, unknown>)[name];
             }
         });
     });

@@ -10,18 +10,18 @@ test("wind pacing responds to GPU cost, visibility and interaction, and disposes
     IntersectionObserver: globalThis.IntersectionObserver,
   }
   let now = 0,
-    tick: any,
+    tick: (() => void) | null = null,
     observe,
     disconnected = false,
     updates = 0,
     gpu = 1,
     active = true
-  const cleanup: any[] = []
+  const cleanup: Array<() => void> = []
   try {
-    ;(globalThis as Record<string, any>).performance = { now: () => now }
-    ;(globalThis as Record<string, any>).document = { hidden: false }
-    ;(globalThis as Record<string, any>).IntersectionObserver = class {
-      constructor(callback: any) {
+    ;(globalThis as Record<string, unknown>).performance = { now: () => now }
+    ;(globalThis as Record<string, unknown>).document = { hidden: false }
+    ;(globalThis as Record<string, unknown>).IntersectionObserver = class {
+      constructor(callback: (entries: Array<{ target: object; isIntersecting: boolean }>) => void) {
         observe = callback
       }
       observe() {}
@@ -40,8 +40,8 @@ test("wind pacing responds to GPU cost, visibility and interaction, and disposes
       },
     }
     const lifetime = {
-      own: (fn: any) => cleanup.push(fn),
-      interval(fn: any) {
+      own: (fn: () => void) => cleanup.push(fn),
+      interval(fn: () => void) {
         tick = fn
         cleanup.push(() => {
           tick = null
@@ -52,7 +52,7 @@ test("wind pacing responds to GPU cost, visibility and interaction, and disposes
     const run = (count: number) => {
       for (let i = 0; i < count; i++) {
         now += 50
-        tick()
+        tick!()
       }
     }
     run(10)

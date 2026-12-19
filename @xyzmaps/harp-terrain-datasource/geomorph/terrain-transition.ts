@@ -1,3 +1,7 @@
+import type { MapView, Tile } from "@xyzmaps/harp-mapview";
+import type { BufferAttribute, BufferGeometry, Material, Mesh, ShaderMaterial } from "three";
+import type { TerrainRecord, TerrainRetreat, TerrainSource, TerrainArray, TerrainAttribute } from "./terrain-record.ts";
+import type { TerrainSurface } from "./terrain-sample.ts";
 // The opaque child borrows the shape of the terrain that occupied its footprint.
 // The native positions and reconciled shared perimeter stay available for exact
 // final rendering. A signed vertex offset supplies the temporary interior shape.
@@ -5,23 +9,38 @@ import { samplePosition, terrainTopology } from "./terrain-sample.ts";
 import { nativeGeometry } from "./terrain-edge-faces.ts";
 import { gridWidth } from "./terrain-grid.ts";
 
+interface TransitionTask {
+    scale: number;
+    sourceGeometry?: BufferGeometry;
+    redirect?: {
+        from: Float32Array;
+        to: TerrainArray;
+        fromNormals?: Int8Array;
+        toNormals?: TerrainArray;
+        lastRemaining?: number;
+    };
+    phase: number;
+    time: number;
+    duration: number;
+    maxStep: number;
+}
 const tileId = (level: number, column: number, row: number) => 4 ** level + row * 2 ** level + column;
-const retreatTargets = new WeakMap();
+const retreatTargets = new WeakMap<Mesh, TerrainRetreat>();
 const probes = [0.15, 0.5, 0.85];
-function setTerrainRetreat(mesh: any, target?: any) {
+function setTerrainRetreat(mesh: Mesh<BufferGeometry, Material | Material[]>, target?: TerrainRetreat) {
     if (target) retreatTargets.set(mesh, target);
     else retreatTargets.delete(mesh);
 }
-function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview").MapView, vertexBudget: number, options: any) {
-    const active = new Map(),
+function createTerrainTransitions(THREE: Pick<typeof import("three"), "BufferGeometry" | "Box3" | "BufferAttribute" | "Matrix3" | "Matrix4" | "Sphere" | "Vector3">, map: MapView, vertexBudget: number, options?: { canStart?: () => boolean; onBudgetExceeded?: (mesh: Mesh) => void; }) {
+    const active = new Map<TerrainRecord, TransitionTask>(),
         point = { x: 0, y: 0, z: 0 },
         sourceNormal = new Float64Array(3);
-    let previous = new Map();
-    function surface(tile: any) {
-        const source = (tile.transitionSurface ??= {
+    let previous = new Map<number, TerrainRecord>();
+    function surface(tile: TerrainSource): TerrainSurface {
+        const source: TerrainSurface = (tile.transitionSurface ??= {
             positions: tile.position.array,
-            normals: tile.geometry.attributes.normal?.array,
-            normalScale: tile.geometry.attributes.normal?.array instanceof Int16Array ? 1 / 32767 : 1,
+            normals: (tile.geometry.attributes.normal as BufferAttribute | undefined)?.array,
+            normalScale: (tile.geometry.attributes.normal as BufferAttribute | undefined)?.array instanceof Int16Array ? 1 / 32767 : 1,
             topology: terrainTopology(tile.geometry),
             diagonal: tile.geometry.userData.attributeMetadata?.position?.terrainDiagonal,
             width: gridWidth(tile.geometry)
@@ -29,7 +48,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
         source.morph = tile.geometry.userData.terrainTransition;
         return source;
     }
-    function ancestorHeight(tile: any, ancestor: any) {
+    function ancestorHeight(tile: TerrainRecord, ancestor: TerrainSource) {
         const from = ancestor.matrix.elements,
             to = tile.matrix.elements;
         const x = to[8],
@@ -46,7 +65,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
         const rotation = new THREE.Matrix3()
             .setFromMatrix4(ancestor.matrix)
             .premultiply(tile.inverseRotation).elements;
-        return (u: number, v: number, normal?: number[]) => {
+        return (u: number, v: number, normal?: Float64Array | number[]) => {
             samplePosition(src, left + u * scale, top + v * scale, point, normal);
             if (normal) {
                 const nx = normal[0], ny = normal[1], nz = normal[2];
@@ -57,32 +76,32 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
             return a * point.x + b * point.y + c * point.z + offset;
         };
     }
-    const retreatSources = new WeakMap();
-    function retreatSurface(parent: any) {
-        const mesh = parent.objects[0];
+    const retreatSources = new WeakMap<BufferGeometry, TerrainSource>();
+    function retreatSurface(parent: Tile) {
+        const mesh = parent.objects[0] as Mesh | undefined;
         if (!mesh?.geometry?.attributes.position) return;
         let record = retreatSources.get(mesh.geometry);
         if (!record) {
             const key = parent.tileKey;
             record = {
                 z: key.level, x: key.column, y: key.row,
-                geometry: mesh.geometry, position: mesh.geometry.attributes.position,
+                geometry: mesh.geometry, position: mesh.geometry.attributes.position as TerrainAttribute,
                 matrix: parent.boundingBox.getRotationMatrix().setPosition(parent.center)
             };
             retreatSources.set(mesh.geometry, record);
         }
         return record;
     }
-    function candidate(tile: any, retreat: any, interrupted: any) {
+    function candidate(tile: TerrainRecord, retreat: Tile | undefined, interrupted: boolean | undefined) {
         if (
             options?.canStart?.() === false ||
             tile.z < 9 ||
             tile.surfaceCount > vertexBudget ||
-            !tile.mesh.material.uniforms?.terrainSourceScale
+            !(tile.mesh.material as ShaderMaterial).uniforms?.terrainSourceScale
         )
             return;
-        let { z, x, y } = tile,
-            ancestor;
+        let { z, x, y } = tile;
+        let ancestor: TerrainSource | undefined;
         if (retreat) ancestor = retreatSurface(retreat);
         while (!retreat && z >= 0) {
             ancestor = previous.get(tileId(z, x, y));
@@ -108,7 +127,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
         // Probe the actual high and low interior vertices as well. A narrow ridge
         // can pass between all nine regular samples yet move the skyline.
         if (!tile.reliefExtrema) {
-            const uv = tile.geometry.attributes.uv;
+            const uv = tile.geometry.attributes.uv as BufferAttribute;
             let low = Infinity, high = -Infinity, bottom = -1, top = -1;
             for (let i = 0; i < tile.surfaceCount; i++) {
                 const z = tile.position.getZ(i);
@@ -121,7 +140,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
             tile.reliefExtrema = bottom < 0 ? [] : [bottom, top];
         }
         for (const i of tile.reliefExtrema) {
-            const uv = tile.geometry.attributes.uv;
+            const uv = tile.geometry.attributes.uv as BufferAttribute;
             max = Math.max(max, Math.abs(height(uv.getX(i), 1 - uv.getY(i)) - tile.position.getZ(i)));
         }
         const pixels = (max * focal) / near;
@@ -134,21 +153,21 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
             priority: pixels * Math.max(0.05, Math.min(2, extent))
         };
     }
-    function start({ tile, height, pixels, retreat, hasNormals, sourceGeometry, interrupted }: any, now: number) {
+    function start({ tile, height, pixels, retreat, hasNormals, sourceGeometry, interrupted }: NonNullable<ReturnType<typeof candidate>>, now: number) {
         const g = tile.geometry,
-            uv = g.attributes.uv;
+            uv = g.attributes.uv as BufferAttribute;
         const values = tile.position.array,
             cells = gridWidth(g) - 1;
         const offsets = new Float32Array(tile.surfaceCount);
         const native = surface(tile);
-        const shade = hasNormals && native.normals && tile.mesh.material.uniforms.terrainNormalMix;
+        const shade = hasNormals && native.normals && (tile.mesh.material as ShaderMaterial).uniforms.terrainNormalMix;
         let normalAttribute = g.attributes.terrainSourceNormal;
         if (shade && (!normalAttribute || normalAttribute.count !== tile.position.count)) {
             normalAttribute = new THREE.BufferAttribute(new Int8Array(3 * tile.position.count), 3, true);
             g.setAttribute("terrainSourceNormal", normalAttribute);
             tile.tile.invalidateResourceInfo();
         }
-        const normalDelta = shade ? normalAttribute.array : undefined;
+        const normalDelta = shade ? (normalAttribute as TerrainAttribute).array : undefined;
         // Only a redirect to a different surface needs two displacement fields.
         const prior = interrupted && g.userData.terrainTransition;
         const from = prior && Float32Array.from(prior.delta as ArrayLike<number>, n => n * prior.factor);
@@ -168,7 +187,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
                 // Signed unit normals differ by at most two on each axis.
                 for (let axis = 0; axis < 3; axis++) {
                     const index = 3 * i + axis;
-                    const difference = sourceNormal[axis] - native.normals[index] * native.normalScale;
+                    const difference = sourceNormal[axis] - native.normals![index] * native.normalScale!;
                     normalDelta[index] = Math.max(-127, Math.min(127, Math.round(difference * edge * 63.5)));
                 }
             }
@@ -182,7 +201,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
             tile.tile.invalidateResourceInfo();
         }
         const scale = (amplitude || 1) / 32767;
-        const delta = attribute.array;
+        const delta = (attribute as TerrainAttribute).array;
         let min = 0,
             max = 0;
         for (let i = 0; i < offsets.length; i++) {
@@ -204,12 +223,12 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
             // move a near ridge through most of the blend in one presentation.
             maxStep: 1 / Math.min(45, Math.max(6, Math.ceil((map.canvas.height || map.canvas.clientHeight) / 100), Math.ceil(pixels / 2))) });
     }
-    return function transition(tiles: any, same: any, now = performance.now()) {
+    return function transition(tiles: TerrainRecord[], same: boolean, now = performance.now()) {
         // The draw cover may stay identical when a downgrade begins or reverses.
-        const changedDirection = tiles.some((t: any) => t.retreat !== retreatTargets.get(t.mesh));
+        const changedDirection = tiles.some((t) => t.retreat !== retreatTargets.get(t.mesh));
         if (same && !active.size && !changedDirection) return;
         if (!same || changedDirection) {
-            const next = new Map(),
+            const next = new Map<number, TerrainRecord>(),
                 candidates = [];
             // Outgoing surfaces still supply the starting shape, but only
             // transitions in the new draw list spend this frame's budget.
@@ -222,7 +241,8 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
                 t.retreat = retreat;
                 const task = active.get(t);
                 if (task) activeVertices += t.surfaceCount;
-                const redirected = task && changed && retreat && task.sourceGeometry !== nativeGeometry(retreat.parent.objects[0]?.geometry);
+                const parentGeometry = (retreat?.parent.objects[0] as Mesh | undefined)?.geometry;
+                const redirected = task && changed && retreat && task.sourceGeometry !== (parentGeometry && nativeGeometry(parentGeometry));
                 if (task && !redirected) {
                     if (changed && !retreat && task.redirect) {
                         // The live attributes already hold the displayed offsets; fade them to native.
@@ -234,7 +254,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
                     continue;
                 }
                 if (previous.get(id) === t && !(changed && retreat)) continue;
-                const pick = candidate(t, retreat?.parent, redirected);
+                const pick = candidate(t, retreat?.parent, !!redirected);
                 if (pick) candidates.push(pick);
             }
             candidates.sort((a, b) => b.priority - a.priority);
@@ -270,7 +290,7 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
                 if (blend.fromNormals) {
                     for (let i = 0; i < blend.fromNormals.length; i++) {
                         const a = blend.fromNormals[i];
-                        morph.normalDelta[i] = Math.round(a + remaining * (blend.toNormals[i] - a));
+                        morph.normalDelta[i] = Math.round(a + remaining * (blend.toNormals![i] - a));
                     }
                     t.geometry.attributes.terrainSourceNormal.needsUpdate = true;
                 }
@@ -278,10 +298,10 @@ function createTerrainTransitions(THREE: any, map: import("@xyzmaps/harp-mapview
             morph.retiring = !!retreat;
             morph.atParent = !!retreat && task.phase === 1;
             if (morph.normalDelta) {
-                t.mesh.material.uniforms.terrainNormalMix.value = 2 * weight;
+                (t.mesh.material as ShaderMaterial).uniforms.terrainNormalMix.value = 2 * weight;
                 morph.normalFactor = 2 * weight / 127;
             }
-            t.mesh.material.uniforms.terrainSourceScale.value = 32767 * factor;
+            (t.mesh.material as ShaderMaterial).uniforms.terrainSourceScale.value = 32767 * factor;
             t.geometry.userData.terrainTransition.factor = factor;
             if (task.phase === 0 && !retreat) {
                 t.retreat = undefined;

@@ -10,14 +10,14 @@ const classes: Record<string, number> = {
     forest: 4,
     wood: 4
 };
-export function regionalLanduse(layers: any) {
+export function regionalLanduse(layers: Record<string, import("@mapbox/vector-tile").VectorTileLayer>) {
     const grid = new Uint8Array(SIZE * SIZE);
     for (const layer of [layers.landcover, layers.landuse]) {
         for (let i = 0; layer && i < layer.length; i++) {
             const feature = layer.feature(i);
-            const value = classes[feature.properties.class];
+            const value = classes[String(feature.properties.class)];
             if (!value || feature.type !== 3) continue;
-            const rows: any[] = [];
+            const rows: number[][] = [];
             for (const ring of feature.loadGeometry()) {
                 for (let k = 1; k < ring.length; k++) {
                     const x = (ring[k - 1].x * SIZE) / feature.extent,

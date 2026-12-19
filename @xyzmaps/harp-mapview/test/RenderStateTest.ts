@@ -44,7 +44,7 @@ describe("RenderState", function () {
             renderState.value = 1.0;
             renderState.startTime = 2.0;
             renderState.opacity = 0.5;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             renderState.reset();
             expect(renderState.isUndefined()).to.be.true;
             expect(renderState.value).to.equal(0.0);
@@ -57,13 +57,13 @@ describe("RenderState", function () {
         it("returns true for undefined render states", function () {
             const renderState = new RenderState();
             expect(renderState.isUndefined()).to.be.true;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isUndefined()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isUndefined()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isUndefined()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isUndefined()).to.be.false;
         });
     });
@@ -72,13 +72,13 @@ describe("RenderState", function () {
         it("returns true for fading in and fading out render states", function () {
             const renderState = new RenderState();
             expect(renderState.isFading()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isFading()).to.be.true;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isFading()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isFading()).to.be.true;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isFading()).to.be.false;
         });
     });
@@ -87,13 +87,13 @@ describe("RenderState", function () {
         it("returns true for fading in out render states", function () {
             const renderState = new RenderState();
             expect(renderState.isFadingIn()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isFadingIn()).to.be.true;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isFadingIn()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isFadingIn()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isFadingIn()).to.be.false;
         });
     });
@@ -102,13 +102,13 @@ describe("RenderState", function () {
         it("returns true for fading out render states", function () {
             const renderState = new RenderState();
             expect(renderState.isFadingOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isFadingOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isFadingOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isFadingOut()).to.be.true;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isFadingOut()).to.be.false;
         });
     });
@@ -117,13 +117,13 @@ describe("RenderState", function () {
         it("returns true for faded in render states", function () {
             const renderState = new RenderState();
             expect(renderState.isFadedIn()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isFadedIn()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isFadedIn()).to.be.true;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isFadedIn()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isFadedIn()).to.be.false;
         });
     });
@@ -132,13 +132,13 @@ describe("RenderState", function () {
         it("returns true for faded out render states", function () {
             const renderState = new RenderState();
             expect(renderState.isFadedOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isFadedOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isFadedOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isFadedOut()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isFadedOut()).to.be.true;
         });
     });
@@ -148,26 +148,26 @@ describe("RenderState", function () {
             const renderState = new RenderState();
             renderState.opacity = 0.5;
             expect(renderState.isVisible()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isVisible()).to.be.true;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isVisible()).to.be.true;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isVisible()).to.be.true;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isVisible()).to.be.false;
         });
 
         it("returns false if render states are not undefined or faded out and opacity is 0", function () {
             const renderState = new RenderState();
             expect(renderState.isVisible()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
             expect(renderState.isVisible()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             expect(renderState.isVisible()).to.be.false;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             expect(renderState.isVisible()).to.be.false;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             expect(renderState.isVisible()).to.be.false;
         });
     });
@@ -209,7 +209,7 @@ describe("RenderState", function () {
             renderState.value = 1.0;
             renderState.startTime = 100;
             renderState.opacity = 1.0;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
             renderState.startFadeIn(200);
 
             expect(renderState.isFadedIn()).to.be.true;
@@ -223,7 +223,7 @@ describe("RenderState", function () {
             renderState.value = 0.6;
             renderState.startTime = 100;
             renderState.opacity = 0.6;
-            (renderState as any).m_state = FadingState.FadingOut;
+            renderState["m_state"] = FadingState.FadingOut;
             renderState.startFadeIn(200);
 
             expect(renderState.isFadingIn()).to.be.true;
@@ -238,7 +238,7 @@ describe("RenderState", function () {
             renderState.startTime = 100;
             renderState.opacity = 0.0;
 
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
             renderState.startFadeIn(200);
 
             expect(renderState.isFadingIn()).to.be.true;
@@ -276,7 +276,7 @@ describe("RenderState", function () {
             renderState.value = 1.0;
             renderState.startTime = 100;
             renderState.opacity = 0.0;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
 
             renderState.startFadeOut(200);
 
@@ -291,7 +291,7 @@ describe("RenderState", function () {
             renderState.value = 0.6;
             renderState.startTime = 100;
             renderState.opacity = 0.6;
-            (renderState as any).m_state = FadingState.FadingIn;
+            renderState["m_state"] = FadingState.FadingIn;
 
             renderState.startFadeOut(200);
 
@@ -306,7 +306,7 @@ describe("RenderState", function () {
             renderState.value = 1.0;
             renderState.startTime = 100;
             renderState.opacity = 1.0;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
 
             renderState.startFadeOut(200);
 
@@ -333,7 +333,7 @@ describe("RenderState", function () {
             renderState.value = 1.0;
             renderState.startTime = 0;
             renderState.opacity = 1.0;
-            (renderState as any).m_state = FadingState.FadedIn;
+            renderState["m_state"] = FadingState.FadedIn;
 
             renderState.updateFading(100, false);
 
@@ -348,7 +348,7 @@ describe("RenderState", function () {
             renderState.value = 1.0;
             renderState.startTime = 0;
             renderState.opacity = 0.0;
-            (renderState as any).m_state = FadingState.FadedOut;
+            renderState["m_state"] = FadingState.FadedOut;
 
             renderState.updateFading(100, false);
 

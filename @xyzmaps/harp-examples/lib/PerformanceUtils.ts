@@ -348,7 +348,7 @@ export namespace PerformanceUtils {
     function recordRendering(mapViewApp: MapViewApp): Promise<SimpleFrameStatistics | undefined> {
         return new Promise<SimpleFrameStatistics | undefined>((resolve, reject) => {
             ensureRenderFinished(mapViewApp).then(() => {
-                const decodingStatistics: any = {};
+                const decodingStatistics: Record<string, number> = {};
 
                 const statistics = PerformanceStatistics.instance.getAsSimpleFrameStatistics();
                 for (const decoderValue of DECODER_VALUES) {

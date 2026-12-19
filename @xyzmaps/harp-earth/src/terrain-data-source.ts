@@ -731,8 +731,8 @@ export class EarthTerrainDataSource extends TileDataSource<TangentTile> {
         }
         if (!plan.complete) {
             plan.rendered = plan.rendered.flatMap(
-                (entry: TileKeyEntry & { cropFrom?: TileKey }) => {
-                    if (entry.cropFrom) return this.cropTile(entry.tileKey, entry.cropFrom) ?? [];
+                (entry: Tile | (TileKeyEntry & { cropFrom?: TileKey })) => {
+                    if ("cropFrom" in entry && entry.cropFrom) return this.cropTile(entry.tileKey, entry.cropFrom) ?? [];
                     if (entry instanceof Tile)
                         entry.frameNumLastRequested = this.mapView.frameNumber;
                     return entry;

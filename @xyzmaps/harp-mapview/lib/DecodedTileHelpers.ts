@@ -165,18 +165,18 @@ function createTexture(
     options: MaterialOptions
 ): Promise<THREE.Texture> | undefined {
     const technique = options.technique;
-    let textureProperty = (technique as any)[texturePropertyName];
+    let textureProperty = (technique as unknown as Record<string, unknown>)[texturePropertyName];
     if (textureProperty === undefined) {
         return undefined;
     }
 
     const texturePromise = new Promise<THREE.Texture>((resolve, reject) => {
         const onLoad = (texture: THREE.Texture) => {
-            const properties: TextureProperties | undefined = (technique as any)[
+            const properties: TextureProperties | undefined = (technique as unknown as Record<string, TextureProperties | undefined>)[
                 texturePropertyName + "Properties"
             ];
             initTextureProperties(texture, properties);
-            (material as any)[texturePropertyName] = texture;
+            (material as unknown as Record<string, unknown>)[texturePropertyName] = texture;
             material.needsUpdate = true;
             resolve(texture);
         };
@@ -207,10 +207,11 @@ function createTexture(
                 createTextureFromURL(URL.createObjectURL(textureBlob), onLoad, onError, true);
             }
         } else if (
-            typeof textureProperty === "object" &&
+            typeof textureProperty === "object" && textureProperty !== null &&
+            "nodeName" in textureProperty &&
             (textureProperty.nodeName === "IMG" || textureProperty.nodeName === "CANVAS")
         ) {
-            onLoad(new THREE.CanvasTexture(textureProperty));
+            onLoad(new THREE.CanvasTexture(textureProperty as HTMLImageElement | HTMLCanvasElement));
         }
     });
     return texturePromise;
@@ -236,7 +237,7 @@ export function createMaterial(
     const technique = options.technique;
     const Constructor = getMaterialConstructor(technique, options.shadowsEnabled === true);
 
-    const settings: { [key: string]: any } = {};
+    const settings = {} as MaterialSettings;
 
     if (Constructor === undefined) {
         return undefined;
@@ -442,7 +443,12 @@ export const BASE_TECHNIQUE_NON_MATERIAL_PROPS = ["name", "id", "renderOrder", "
  * Generic material type constructor.
  * @internal
  */
-export type MaterialConstructor = new (params: any) => THREE.Material;
+type MaterialSettings = THREE.MaterialParameters & {
+    rendererCapabilities: THREE.WebGLCapabilities;
+    fog?: boolean;
+    removeDiffuseLight?: boolean;
+};
+export type MaterialConstructor = new (params: MaterialSettings) => THREE.Material;
 
 /**
  * Returns a `MaterialConstructor` basing on provided technique object.
@@ -508,34 +514,34 @@ export function getMaterialConstructor(
  * [[MapObjectAdapter]].
  */
 function getMainMaterialStyledProps(technique: Technique): StyledProperties {
-    const automaticAttributes: any[] = getTechniqueAutomaticAttrs(technique);
+    const automaticAttributes = getTechniqueAutomaticAttrs(technique);
 
     switch (technique.name) {
         case "dashed-line":
         case "solid-line": {
-            const baseProps = pick(technique, automaticAttributes);
-            baseProps.lineWidth = buildMetricValueEvaluator(
+            const styledProps: StyledProperties = pick(technique, automaticAttributes as Array<keyof typeof technique>);
+            styledProps.lineWidth = buildMetricValueEvaluator(
                 technique.lineWidth ?? 0, // Compatibility: `undefined` lineWidth means hidden.
                 technique.metricUnit
             );
-            baseProps.outlineWidth = buildMetricValueEvaluator(
+            styledProps.outlineWidth = buildMetricValueEvaluator(
                 technique.outlineWidth,
                 technique.metricUnit
             );
-            baseProps.dashSize = buildMetricValueEvaluator(
+            styledProps.dashSize = buildMetricValueEvaluator(
                 technique.dashSize,
                 technique.metricUnit
             );
-            baseProps.gapSize = buildMetricValueEvaluator(technique.gapSize, technique.metricUnit);
-            baseProps.offset = buildMetricValueEvaluator(technique.offset, technique.metricUnit);
-            return baseProps;
+            styledProps.gapSize = buildMetricValueEvaluator(technique.gapSize, technique.metricUnit);
+            styledProps.offset = buildMetricValueEvaluator(technique.offset, technique.metricUnit);
+            return styledProps;
         }
         case "fill":
-            return pick(technique, automaticAttributes);
+            return pick(technique, automaticAttributes as Array<keyof typeof technique>);
         case "standard":
         case "terrain":
         case "extruded-polygon": {
-            const baseProps = pick(technique, automaticAttributes);
+            const baseProps = pick(technique, automaticAttributes as Array<keyof typeof technique>);
             if (technique.vertexColors !== true) {
                 baseProps.color = technique.color;
             }
@@ -543,7 +549,7 @@ function getMainMaterialStyledProps(technique: Technique): StyledProperties {
         }
         case "circles":
         case "squares":
-            return pick(technique, automaticAttributes);
+            return pick(technique, automaticAttributes as Array<keyof typeof technique>);
         case "extruded-line":
             return pick(technique, [
                 "color",
@@ -553,11 +559,11 @@ function getMainMaterialStyledProps(technique: Technique): StyledProperties {
                 "polygonOffset",
                 "polygonOffsetFactor",
                 "polygonOffsetUnits",
-                ...automaticAttributes
+                ...automaticAttributes as Array<keyof typeof technique>
             ]);
         case "line":
         case "segments":
-            return pick(technique, automaticAttributes);
+            return pick(technique, automaticAttributes as Array<keyof typeof technique>);
         default:
             return {};
     }
@@ -587,7 +593,7 @@ export function buildMetricValueEvaluator(
         return (context: MapAdapterUpdateEnv) => {
             const pixelToWorld = (context.env.lookup("$pixelToMeters") as number) ?? 1;
             const evaluated = getPropertyValue(value, context.env);
-            return pixelToWorld * evaluated;
+            return pixelToWorld * (evaluated as number);
         };
     } else {
         return value;
@@ -634,7 +640,7 @@ function applyShaderTechniqueToMaterial(technique: ShaderTechnique, material: TH
     }
 
     // The shader technique takes the argument from its `params' member.
-    const params = technique.params as { [key: string]: any };
+    const params = technique.params as Record<string, Value>;
     // Remove base color and transparency properties from the processed set.
     const baseColorPropName = getBaseColorPropName(technique);
     const hasBaseColor = baseColorPropName && baseColorPropName in technique.params;
@@ -664,7 +670,7 @@ function applyShaderTechniqueToMaterial(technique: ShaderTechnique, material: TH
     if (hasBaseColor) {
         const propColor = baseColorPropName as keyof THREE.Material;
         // Finally apply base color and related properties to material (opacity, transparent)
-        applyBaseColorToMaterial(material, material[propColor], technique, params[propColor]);
+        applyBaseColorToMaterial(material, material[propColor] as unknown as THREE.Color, technique, params[propColor]);
     }
 }
 
@@ -687,10 +693,10 @@ function applyTechniquePropertyToMaterial(
     techniqueAttrValue: Value,
     env?: Env
 ) {
-    const m = material as any;
+    const m = material as unknown as Record<string, unknown>;
     if (m[propertyName] instanceof THREE.Color) {
         applySecondaryColorToMaterial(
-            material[propertyName as keyof THREE.Material],
+            material[propertyName as keyof THREE.Material] as unknown as THREE.Color,
             techniqueAttrValue,
             env
         );
@@ -775,10 +781,10 @@ export function applyBaseColorToMaterial(
     const { r, g, b, a } = ColorUtils.getRgbaFromHex(colorValue);
     // Override material opacity and blending by mixing technique defined opacity
     // with main color transparency
-    const tech = technique as any;
+    const tech = technique as Technique & { opacity?: number | Expr };
     let opacity = a;
     if (tech.opacity !== undefined) {
-        opacity *= evaluateProperty(tech.opacity, env);
+        opacity *= evaluateProperty(tech.opacity, env) as number;
     }
 
     opacity = THREE.MathUtils.clamp(opacity, 0, 1);
@@ -809,7 +815,7 @@ export function applyBaseColorToMaterial(
  * @param env - {@link @xyzmaps/harp-datasource-protocol#Env} instance used to evaluate
  *              {@link @xyzmaps/harp-datasource-protocol#Expr} based properties of [[Technique]]
  */
-function evaluateProperty(value: any, env?: Env): any {
+function evaluateProperty(value: Value, env?: Env): Value {
     if (env !== undefined && Expr.isExpr(value)) {
         value = getPropertyValue(value, env);
     }
@@ -860,14 +866,14 @@ export function evaluateColorProperty(value: Value, env?: Env): number | undefin
  * @param technique - The techniqe where we seach for base color property.
  * @returns The value of technique color used to apply transparency.
  */
-function getBaseColorProp(technique: Technique): any {
+function getBaseColorProp(technique: Technique): Value | undefined {
     const baseColorPropName = getBaseColorPropName(technique);
     if (baseColorPropName !== undefined) {
         if (!isShaderTechnique(technique)) {
             const propColor = baseColorPropName as keyof typeof technique;
-            return technique[propColor];
+            return technique[propColor] as Value;
         } else {
-            const params = technique.params as { [key: string]: any };
+            const params = technique.params as Record<string, Value>;
             const propColor = baseColorPropName as keyof typeof params;
             return params[propColor];
         }

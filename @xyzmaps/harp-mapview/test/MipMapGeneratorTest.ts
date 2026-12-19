@@ -56,7 +56,7 @@ describe("MipMapGenerator", function () {
         if (isNode) {
             it("throws an error in node context", function () {
                 const mipMapGenerator = new MipMapGenerator();
-                expect(() => mipMapGenerator.generateTextureAtlasMipMap({} as any)).to.throw;
+                expect(() => mipMapGenerator.generateTextureAtlasMipMap({} as ImageItem)).to.throw;
             });
         } else {
             it("creates mipmaps from ImageData", function () {

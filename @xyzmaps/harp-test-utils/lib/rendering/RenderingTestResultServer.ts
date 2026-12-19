@@ -22,7 +22,7 @@ import { getOutputImagePath, loadSavedResults } from "./RenderingTestResultCommo
 
 const logger = LoggerManager.instance.create("RenderingTestResultServer");
 const writeFile = util.promisify(fs.writeFile);
-const promisedMkpath = util.promisify(mkpath) as any;
+const promisedMkpath = util.promisify(mkpath) as (path: string) => Promise<void>;
 
 let outputBasePath = "./rendering-test-results";
 
@@ -130,9 +130,9 @@ export async function getIbctReport(req: express.Request, res: express.Response)
         const [failed, report] = await genHtmlReport(currentResults, {}, outputBasePath);
         logger.log("Tests failed: ", failed);
         res.status(200).contentType("text/html").send(report);
-    } catch (error: any) {
+    } catch (error: unknown) {
         logger.error("error", error);
-        res.status(500).send(`error: ${error}\n${error.stack}`);
+        res.status(500).send(`error: ${error}\n${(error as Error).stack}`);
     }
 }
 

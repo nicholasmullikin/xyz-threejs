@@ -48,7 +48,7 @@ function assertLogsError(testCode: () => void, errorMessagePattern: string | Reg
 
 describe("DecodedTileHelpers", function () {
     const env = new MapEnv({ $zoom: 10, $pixelToMeters: 2 });
-    const rendererCapabilities = { isWebGL2: false } as any;
+    const rendererCapabilities = { isWebGL2: false } as THREE.WebGLCapabilities;
     const sandbox = sinon.createSandbox();
     const wait = (ms: number = 0) => new Promise(res => setTimeout(res, ms));
 
@@ -187,7 +187,7 @@ describe("DecodedTileHelpers", function () {
         });
 
         it("creates texture from url", async function () {
-            const fakeImageElement: HTMLImageElement = {} as any;
+            const fakeImageElement: HTMLImageElement = {} as HTMLImageElement;
             const technique: StandardTechnique = {
                 name: "standard",
                 renderOrder: 0,
@@ -328,7 +328,7 @@ describe("DecodedTileHelpers", function () {
         });
 
         itBrowserOnly("creates texture from png texture buffer", function () {
-            const fakeImageElement: HTMLImageElement = {} as any;
+            const fakeImageElement: HTMLImageElement = {} as HTMLImageElement;
             const callbackSpy = sinon.spy();
             const technique: StandardTechnique = {
                 name: "standard",
@@ -494,7 +494,7 @@ describe("DecodedTileHelpers", function () {
     });
 
     describe("buildObject", function () {
-        const tests: Array<{ technique: Technique; object: any; elevation: boolean }> = [
+        const tests: Array<{ technique: Technique; object: typeof THREE.Mesh | typeof THREE.Points | typeof THREE.Line | typeof THREE.LineSegments | typeof SolidLineMaterial | typeof DisplacedMesh | undefined; elevation: boolean }> = [
             {
                 technique: {
                     name: "extruded-line",

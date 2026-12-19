@@ -60,14 +60,14 @@ export interface ILineAccessor {
  * @param arg - `true` if `arg` is `ILineAccessor`.
  * @internal
  */
-export function isLineAccessor(arg: any): arg is ILineAccessor {
+export function isLineAccessor(arg: unknown): arg is ILineAccessor {
     /**
      * Get vertices from the object.
      *
      * @param mode - Specifies which part of the vertices should be returned.
      */
 
-    return typeof arg.isLineAccessor === "function" && arg.isLineAccessor() === true;
+    return typeof arg === "object" && arg !== null && "isLineAccessor" in arg && typeof arg.isLineAccessor === "function" && arg.isLineAccessor() === true;
 }
 
 /**
@@ -110,8 +110,8 @@ export interface IObject3dAccessor {
  * @param arg - `true` if `arg` is `IObject3dAccessor`.
  * @internal
  */
-export function isObject3dAccessor(arg: any): arg is IObject3dAccessor {
-    return typeof arg.isObject3dAccessor === "function" && arg.isObject3dAccessor() === true;
+export function isObject3dAccessor(arg: unknown): arg is IObject3dAccessor {
+    return typeof arg === "object" && arg !== null && "isObject3dAccessor" in arg && typeof arg.isObject3dAccessor === "function" && arg.isObject3dAccessor() === true;
 }
 
 /**
@@ -395,7 +395,7 @@ export abstract class IndexedBufferedGeometryAccessor extends BufferedGeometryAc
         this.indices =
             this.bufferGeometry.index !== null
                 ? (this.bufferGeometry.index.array as number[])
-                : ((undefined as any) as number[]);
+                : ((undefined as unknown) as number[]);
 
         if (!this.indices) {
             logger.warn(

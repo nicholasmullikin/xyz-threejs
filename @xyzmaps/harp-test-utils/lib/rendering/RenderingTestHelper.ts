@@ -76,12 +76,12 @@ export function getPlatform(): string {
             }
         }
     }
-    const windowOverride: string = (global as any).IBCT_PLATFORM_OVERRIDE;
+    const windowOverride: string = (global as unknown as { IBCT_PLATFORM_OVERRIDE: string; IBCT_PLATATFORM_EXTRA: string }).IBCT_PLATFORM_OVERRIDE;
     if (windowOverride !== undefined) {
         return windowOverride;
     }
-    if ((global as any).IBCT_PLATATFORM_EXTRA) {
-        platformExtra = (global as any).IBCT_PLATATFORM_EXTRA;
+    if ((global as unknown as { IBCT_PLATFORM_OVERRIDE: string; IBCT_PLATATFORM_EXTRA: string }).IBCT_PLATATFORM_EXTRA) {
+        platformExtra = (global as unknown as { IBCT_PLATFORM_OVERRIDE: string; IBCT_PLATATFORM_EXTRA: string }).IBCT_PLATATFORM_EXTRA;
     }
 
     if (typeof navigator === "undefined") {
@@ -106,10 +106,10 @@ const feedbackServerReporter = new RenderingTestResultReporter("");
 let ibctReporter: Reporter = {
     reportImageComparisonResult() {
         const argsArray = Array.prototype.slice.call(arguments);
-        domReporter.reportImageComparisonResult.apply(domReporter, argsArray as any);
+        domReporter.reportImageComparisonResult.apply(domReporter, argsArray as Parameters<Reporter["reportImageComparisonResult"]>);
         feedbackServerReporter.reportImageComparisonResult.apply(
             feedbackServerReporter,
-            argsArray as any
+            argsArray as Parameters<Reporter["reportImageComparisonResult"]>
         );
     }
 };
@@ -223,7 +223,7 @@ interface WebGlInfo {
 
 export function getWebGlInfo() {
     //Enable backward compatibility with three.js <= 0.117
-    const renderer = new ((THREE as any).WebGL1Renderer ?? THREE.WebGLRenderer)();
+    const renderer = new ((THREE as typeof THREE & { WebGL1Renderer?: typeof THREE.WebGLRenderer }).WebGL1Renderer ?? THREE.WebGLRenderer)();
     const context = renderer.getContext();
     const result: WebGlInfo = {};
     const availableExtensions = context.getSupportedExtensions();

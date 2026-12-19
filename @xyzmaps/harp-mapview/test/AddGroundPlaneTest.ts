@@ -50,12 +50,12 @@ describe("addGroundPlaneTest", function () {
             clearColor: 0,
             shadowsEnabled: false,
             enableMixedLod: false
-        } as any) as MapView;
+        } as unknown) as MapView;
 
         sinon.stub(mockDataSource, "mapView").get(() => {
             return mapView;
         });
-        tile = new Tile((mockDataSource as any) as DataSource, new TileKey(0, 0, 2));
+        tile = new Tile((mockDataSource as unknown) as DataSource, new TileKey(0, 0, 2));
     });
 
     function getPlaneMesh(tile: Tile): THREE.Mesh {
@@ -93,7 +93,7 @@ describe("addGroundPlaneTest", function () {
 
             const mesh = getPlaneMesh(tile);
             expect(mesh.material).exist.and.has.property("color");
-            expect(((mesh.material as any).color as THREE.Color).getHex()).equals(color);
+            expect(((mesh.material as THREE.MeshBasicMaterial).color as THREE.Color).getHex()).equals(color);
         });
 
         it("creates uv coordinates if requested", () => {

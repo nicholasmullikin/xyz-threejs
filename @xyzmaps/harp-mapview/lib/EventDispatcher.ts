@@ -65,7 +65,7 @@ export class EventDispatcher {
      * @param listener - The function that gets called when the event is fired. If the value is
      * `undefined`, all listeners will be removed.
      */
-    removeEventListener(type: string, listener?: any): void {
+    removeEventListener(type: string, listener?: (event: THREE.Event) => void): void {
         const listeners = this.m_listeners.get(type);
         if (listeners === undefined) {
             return;

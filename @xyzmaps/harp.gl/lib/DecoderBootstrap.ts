@@ -60,7 +60,7 @@ function asyncWorkerBootstrap(dependencies: string[]): Promise<void> {
     });
 }
 
-if ((self as any).THREE) {
+if ((self as unknown as { THREE?: unknown }).THREE) {
     import("./DecoderBundleMain");
 } else {
     asyncWorkerBootstrap(["three"])

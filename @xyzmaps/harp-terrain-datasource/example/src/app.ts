@@ -37,7 +37,7 @@ function fetchWorldTerrainToken () {
     .catch(err => console.log(err))
 }
 
-function initializeMapView (canvas: any) {
+function initializeMapView (canvas: HTMLCanvasElement) {
   const mapView = new MapView({
     minZoomLevel: 8,
     maxZoomLevel: 14,
@@ -59,7 +59,7 @@ function initializeMapView (canvas: any) {
   return mapView
 }
 
-function createCesiumWorldTerrainDataSource (worldTerrainToken: any, options: any) {
+function createCesiumWorldTerrainDataSource (worldTerrainToken: string, options: { dataset: string; style: string; }) {
   return new TerrainDataSource({
     concurrentDecoderServiceName: QUANTIZED_MESH_TILE_DECODER_ID,
     concurrentDecoderScriptUrl: QUANTIZED_MESH_DECODER_URL,
@@ -70,7 +70,7 @@ function createCesiumWorldTerrainDataSource (worldTerrainToken: any, options: an
   })
 }
 
-function createSampleTilesDataSource (options: any) {
+function createSampleTilesDataSource (options: { dataset: string; style: string; }) {
   return new TerrainDataSource({
     concurrentDecoderServiceName: QUANTIZED_MESH_TILE_DECODER_ID,
     concurrentDecoderScriptUrl: QUANTIZED_MESH_DECODER_URL,
@@ -89,7 +89,7 @@ fetchWorldTerrainToken().then(worldTerrainToken => {
     dataset: datasetList[0],
     style: stylesList[0]
   }
-  const mapView = initializeMapView(document.getElementById('map'))
+  const mapView = initializeMapView(document.querySelector<HTMLCanvasElement>('#map')!)
 
   const cesiumWorldTerrainDataSource = createCesiumWorldTerrainDataSource(worldTerrainToken, uiOptions)
   const sampleDataSource = createSampleTilesDataSource(uiOptions)

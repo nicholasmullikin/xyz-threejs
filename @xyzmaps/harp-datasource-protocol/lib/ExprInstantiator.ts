@@ -111,7 +111,7 @@ export class ExprInstantiator implements ExprVisitor<Expr, InstantiationContext>
         if (value instanceof LiteralExpr) {
             const r = value.value;
             for (const [label, body] of match.branches) {
-                if (Array.isArray(label) && (label as any[]).includes(r)) {
+                if (Array.isArray(label) && (label as unknown[]).includes(r)) {
                     return body.accept(this, context);
                 } else if (label === r) {
                     return body.accept(this, context);

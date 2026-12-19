@@ -12,7 +12,7 @@ const {
 const { openingPose } = require(example + "/opening-pose")
 const { direction, ephemeris, referenceLongitude, solarUtc } = load("ephemeris")
 
-function path(aspect: number, fov: any) {
+function path(aspect: number, fov: number) {
   const date = Date.UTC(2026, 11, 16)
   const latitude = 38.5,
     longitude = -98.5
@@ -24,7 +24,7 @@ function path(aspect: number, fov: any) {
   for (let i = 0; i <= 75; i++) {
     const { distance, tilt, eased } = openingPose((i * 1000) / 15, aspect, fov)
     const sky = ephemeris(solarUtc(date, sunrise + (noon - sunrise) * eased))
-    const sun = direction({ set: (...v: any[]) => v }, sky.sun, sky.sidereal)
+    const sun = direction({ set: (...v: number[]) => v }, sky.sun, sky.sidereal)
     poses.push({
       latitude,
       longitude,
@@ -39,12 +39,12 @@ function path(aspect: number, fov: any) {
   return poses
 }
 
-async function compare(browser: any, width: number, height: number) {
+async function compare(browser: import("playwright").Browser, width: number, height: number) {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" })
   const errors = browserErrors(page)
   await installProbe(page)
   await page.clock.setFixedTime(new Date("2026-12-16T12:00:00Z"))
-  await page.route("**/orbit-test", (r: any) =>
+  await page.route("**/orbit-test", (r) =>
     r.fulfill({
       contentType: "text/html",
       body: `
@@ -58,7 +58,7 @@ async function compare(browser: any, width: number, height: number) {
   const frame = page.frames()[1]
   await frame.waitForFunction(() =>
     window.probe?.map.scene.children.some(
-      (mesh: any) => mesh.material?.uniforms?.fallbackSurface?.value?.image?.width >= 1024
+      (mesh: ProbeNode) => mesh.material?.uniforms?.fallbackSurface?.value?.image?.width >= 1024
     )
   )
   await page.evaluate(() =>
@@ -70,12 +70,12 @@ async function compare(browser: any, width: number, height: number) {
       )
   )
   const poses = path(width / height, await frame.evaluate(() => window.probe.map.camera.fov))
-  const result = await frame.evaluate((poses: any) => {
+  const result = await frame.evaluate((poses) => {
     const m = window.probe.map,
       r = m.renderer,
       gl = r.getContext()
-    const mesh = m.scene.children.find((o: any) => o.material?.uniforms?.fallbackSurface)
-    const current = mesh.material
+    const mesh = m.scene.children.find((o: ProbeNode) => o.material?.uniforms?.fallbackSurface)
+    const current = (mesh as ProbeMesh).material
     if (!current.defines.EARTH_ORBIT_GROUND_STEPS)
       throw Error("Missing orbital integration variant")
     function control(steps: number) {
@@ -89,8 +89,8 @@ async function compare(browser: any, width: number, height: number) {
       reference = control(64)
     const { width: w, height: h } = m.canvas
     const [a, b, c] = [0, 1, 2].map(() => new Uint8Array(w * h * 4))
-    function draw(material: any, pixels: any) {
-      mesh.material = material
+    function draw(material: import("three").ShaderMaterial, pixels: Uint8Array<ArrayBuffer>) {
+      (mesh as ProbeMesh).material = material
       r.clear()
       r.render(m.scene, m.camera)
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)

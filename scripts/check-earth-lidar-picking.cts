@@ -84,14 +84,14 @@ async function check() {
             hits.push({
               geo,
               elevation: provider.getHeight(geo),
-              error: Math.abs(geo.altitude - measured),
+              error: Math.abs(geo.altitude! - measured),
             })
           }
         const central = provider.getCameraTarget(map.camera),
           screen = provider.rayCast(rect.width / 2, rect.height / 2)
         const pivot = central && screen ? central.distanceTo(screen) : null
         const cam = map.projection.unprojectPoint(map.camera.position),
-          clearance = cam.altitude - provider.getHeight(cam)
+          clearance = cam.altitude! - provider.getHeight(cam)
         survey.setLidarEnabled(false)
         const deltas = hits
           .map(hit => Math.abs(hit.elevation - provider.getHeight(hit.geo)))

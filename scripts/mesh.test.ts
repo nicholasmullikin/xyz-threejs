@@ -10,7 +10,7 @@ const fixture = Uint8Array.from(readFileSync(
 test("quantized mesh rejects an impossible vertex count before allocating vertices", () => {
     const tile = fixture.slice(0), view = new DataView(tile);
     view.setUint32(88, 0xffffffff, true);
-    const Native = globalThis.Uint16Array, allocations: any[] = [];
+    const Native = globalThis.Uint16Array, allocations: number[] = [];
     globalThis.Uint16Array = new Proxy(Native, {
         construct(target, args) {
             if (typeof args[0] === "number") allocations.push(args[0]);
@@ -31,7 +31,7 @@ test("quantized mesh validates encoded triangle indices before allocating output
     const triangleCountOffset = 88 + 4 + vertexCount * 6;
     const triangleIndicesOffset = triangleCountOffset + 4;
     view.setUint16(triangleIndicesOffset, 1, true);
-    const Native = globalThis.Uint16Array, allocations: any[] = [];
+    const Native = globalThis.Uint16Array, allocations: number[] = [];
     globalThis.Uint16Array = new Proxy(Native, {
         construct(target, args) {
             if (typeof args[0] === "number") allocations.push(args[0]);

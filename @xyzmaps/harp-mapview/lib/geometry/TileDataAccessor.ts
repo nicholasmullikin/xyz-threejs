@@ -412,7 +412,7 @@ export class TileDataAccessor {
                 case GeometryType.ExtrudedLine:
                 case GeometryType.TextPath:
                     assert(isLineAccessor(geometryAccessor));
-                    this.visitor.visitLine(featureId, (geometryAccessor as any) as ILineAccessor);
+                    this.visitor.visitLine(featureId, (geometryAccessor as unknown) as ILineAccessor);
                     break;
                 case GeometryType.Polygon:
                 case GeometryType.ExtrudedPolygon:
@@ -422,7 +422,7 @@ export class TileDataAccessor {
                     assert(isObject3dAccessor(geometryAccessor));
                     this.visitor.visitObject3D(
                         featureId,
-                        (geometryAccessor as any) as IObject3dAccessor
+                        (geometryAccessor as unknown) as IObject3dAccessor
                     );
                     break;
                 default:

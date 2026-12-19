@@ -56,5 +56,5 @@ export function evaluateTechniqueAttr<T = Value>(
         ? getPropertyValue(attrValue, context)
         : getPropertyValue(attrValue, context.env, context.cachedExprResults);
 
-    return result ?? defaultValue;
+    return (result as T | undefined) ?? defaultValue;
 }

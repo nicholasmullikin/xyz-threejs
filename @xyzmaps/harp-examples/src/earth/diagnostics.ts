@@ -1,4 +1,8 @@
-import type { MapViewEventNames } from "@xyzmaps/harp-mapview";
+import type { MapViewEventNames, Tile, MapView } from "@xyzmaps/harp-mapview";
+import type { Mesh, BufferGeometry } from "three";
+import type { EarthRuntime } from "@xyzmaps/harp-earth/src/runtime";
+import type { EarthTerrainDataSource } from "@xyzmaps/harp-earth";
+import type { Coordinates, CoordinateLike } from "./diagnostic-surface.ts";
 import { getTerrainMorph } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
 const { providers, providerOf } = require("@xyzmaps/harp-earth");
 import {
@@ -15,23 +19,35 @@ import {
 import { diagnosticRender } from "./diagnostic-render.ts";
 const { imageLevel } = require("@xyzmaps/harp-earth");
 
-function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapView, earth: any, source: any) {
-    let selectionStop: any,
+type DiagnosticsOptions = NonNullable<EarthTerrainDataSource["diagnostic"]> & {
+    hold: boolean; holdImagery: boolean; traceFrame?: number; counts?: Record<string, number>;
+};
+interface SelectionStop { reason: string; key: string; area?: number; threshold?: number }
+interface CaptureFrame {
+    time: number; cam: Partial<import("@xyzmaps/harp-mapview").LookAtParams>;
+    terrainSource: string | undefined; pin?: Coordinates; owner: string; candidate: string;
+    desired: string; requested: string; elevation?: number; imagery: string[]; why: string[];
+    step: number | null; span: number | null; bestSpan: number | null;
+    selectionStop?: SelectionStop; cullCounts?: Record<string, number>; buffer: number[];
+    ratio: number; frameMs: number | null;
+}
+function setupDiagnostics(THREE: typeof import("@xyzmaps/harp-earth/three"), map: MapView, earth: EarthRuntime, source: EarthTerrainDataSource) {
+    let selectionStop: SelectionStop | undefined,
         largestStep = 0;
     let open = false,
-        pin: any,
+        pin: { mx: number; my: number; key: { z: number; x: number; y: number; }; latitude: number; longitude: number; altitude: number | undefined; },
         armed = false,
-        history: any[] = [],
-        recording: any[] = [],
-        replay: any,
-        previous: any,
+        history: CaptureFrame[] = [],
+        recording: CaptureFrame[] = [],
+        replay: { start: number; frames: CaptureFrame[]; i: number } | undefined,
+        previous: Float64Array<ArrayBuffer> | undefined,
         lastOwner: string | undefined,
         lastSwap: string | undefined,
         lastInfo = 0,
         lastTime: number | undefined;
-    const options: Record<string, any> = { hold: false, holdTerrain: false, holdImagery: false, prefetchOff: false };
-    let gpu: any;
-    function el<K extends keyof HTMLElementTagNameMap>(tag: K, parent: any, txt?: string | undefined) {
+    const options: DiagnosticsOptions = { hold: false, holdTerrain: false, holdImagery: false, prefetchOff: false };
+    let gpu: ReturnType<typeof diagnosticRender> | undefined;
+    function el<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement | HTMLDivElement | HTMLLabelElement | HTMLSelectElement, txt?: string | undefined) {
         const node = document.createElement(tag);
         if (txt) node.textContent = txt;
         parent.appendChild(node);
@@ -50,7 +66,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
     const row = el("div", panel);
     row.style.cssText = "display:flex;align-items:center;justify-content:space-between";
     el("strong", row, "Terrain diagnostics");
-    function button(parent: any, name: string, fn: any) {
+    function button(parent: HTMLDivElement | HTMLElement, name: string, fn: () => void) {
         const b = el("button", parent, name);
         b.type = "button";
         b.onclick = fn;
@@ -153,7 +169,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         const entry = map.getDataSourceTiles(source);
         return Array.from(entry?.renderedTiles.values() || []);
     }
-    function click(e: any) {
+    function click(e: PointerEvent) {
         if (!open || !armed) return;
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -170,8 +186,8 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
     button(actions, "Pin center", () =>
         pickAt(map.canvas.clientWidth / 2, map.canvas.clientHeight / 2)
     );
-    const switches: any[] = [];
-    function check(name: string, field: string) {
+    const switches: HTMLInputElement[] = [];
+    function check(name: string, field: "holdTerrain" | "holdImagery" | "prefetchOff") {
         const l = el("label", panel);
         l.style.display = "block";
         const input = el("input", l);
@@ -238,7 +254,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         queued: "#b09aff",
         loading: "#ff806c"
     };
-    function paintPages(data: any, level: number) {
+    function paintPages(data: Record<string, CoordinateLike[]>, level: number) {
         const w = mini.width,
             h = mini.height;
         mctx.fillStyle = "#111820";
@@ -280,13 +296,13 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         source.diagnostic = value ? options : undefined;
         source.stationaryTileSelectionRevision++;
         source.traceTileSelection = value
-            ? (key: any, reason: any, area: any, threshold: any) => {
+            ? (key, reason, area, threshold) => {
                   if (options.traceFrame !== map.frameNumber) {
                       options.traceFrame = map.frameNumber;
                       options.counts = {};
                       selectionStop = undefined;
                   }
-                  options.counts[reason] = (options.counts[reason] || 0) + 1;
+                  options.counts![reason] = (options.counts![reason] || 0) + 1;
                   if (pin && contains(key, pin.mx, pin.my))
                       selectionStop = { reason, key: path(key), area, threshold };
               }
@@ -308,8 +324,8 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         lastInfo = 0;
         map.update();
     }
-    function keys(e: any) {
-        if (e.target?.matches("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey)
+    function keys(e: KeyboardEvent) {
+        if ((e.target as HTMLElement | null)?.matches("input,select,textarea") || e.ctrlKey || e.metaKey || e.altKey)
             return;
         if (e.key.toLowerCase() === "d") {
             e.preventDefault();
@@ -323,7 +339,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         lastInfo = 0;
         map.update();
     };
-    function path(e: any) {
+    function path(e: CoordinateLike | undefined) {
         return e ? Object.values(coordinates(e)).join("/") : "—";
     }
     function frame() {
@@ -333,20 +349,20 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
             mode = view.value;
         if (!pin && tiles.length) pickAt(map.canvas.clientWidth / 2, map.canvas.clientHeight / 2);
         const owner = pin && tiles.find(t => contains(t, pin.mx, pin.my));
-        const atPin = (items: any) =>
+        const atPin = (items: CoordinateLike[]) =>
             pin &&
             items
-                ?.filter((e: any) => contains(e, pin.mx, pin.my))
-                .sort((a: any, b: any) => coordinates(b).z - coordinates(a).z)[0];
+                ?.filter((e) => contains(e, pin.mx, pin.my))
+                .sort((a, b) => coordinates(b).z - coordinates(a).z)[0];
         const candidates = options.candidates || [],
             desired = options.desired || [],
             req = options.requests || [];
         const wanted = atPin(desired),
             candidate = atPin(candidates),
             request = atPin(req);
-        const morph = getTerrainMorph(owner?.objects[0]?.geometry);
-        const cached: any[] = [];
-        if (pin) map.forEachCachedTile((t: any) => cached.push(t), source);
+        const morph = getTerrainMorph((owner?.objects[0] as Mesh<BufferGeometry> | undefined)?.geometry);
+        const cached: Tile[] = [];
+        if (pin) map.forEachCachedTile((t) => cached.push(t), source);
         const residents = indexTiles(cached, true);
         const state = owner && earth.diagnosticImagery.state(coordinates(owner));
         const img = [];
@@ -381,7 +397,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
             step = null,
             bestSpan = null;
         if (pin && (owner || closest)) {
-            const intersects = (t: any) => {
+            const intersects = (t: Tile) => {
                 const k = coordinates(t),
                     p = pin.key,
                     z = Math.min(k.z, p.z);
@@ -391,7 +407,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
             };
             const current = samplePatch(THREE, pin.key, tiles.filter(intersects));
             const selected = projectPatch(THREE, map, current);
-            const contour = (s: any) => outline(s, w, h);
+            const contour = (s: (number[] | null)[]) => outline(s, w, h);
             const selectedLine = contour(selected);
             const parent =
                 closest && projectPatch(THREE, map, samplePatch(THREE, pin.key, [closest], true));
@@ -412,7 +428,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         overlay.hidden = mode !== "Hierarchy";
         if (pin && owner) {
             map.projection.projectPoint(
-                { ...pin, altitude: earth.elevationProvider.getHeight(pin) ?? pin.altitude },
+                { ...pin, altitude: earth.elevationProvider.getHeight(pin as unknown as import("@xyzmaps/harp-geoutils").GeoCoordinates) ?? pin.altitude },
                 markerPoint
             );
             markerPoint.project(map.camera);
@@ -546,7 +562,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
         while (history.length && (time - history[0].time > 5000 || history.length > 900))
             history.shift();
         if (time - lastInfo > 110 || !lastInfo) {
-            const fmt = (n: any) => (n == null ? "—" : n.toFixed(2) + " px");
+            const fmt = (n: number | null) => (n == null ? "—" : n.toFixed(2) + " px");
             const formatElevation = (mode: string) => {
                 const sample = earth.elevationProvider.queryElevation(pin ?? map.target, mode);
                 return sample ? `${sample.height.toFixed(2)} m · ${sample.sourceId} z${sample.sourceLevel} #${sample.sourceRevision}` : "—";
@@ -605,7 +621,7 @@ function setupDiagnostics(THREE: any, map: import("@xyzmaps/harp-mapview").MapVi
                         resident: residents,
                         drawn: tiles,
                         desired,
-                        queued: req.filter((e: any) => !cached.some(t => path(e) === path(t))),
+                        queued: req.filter((e) => !cached.some(t => path(e) === path(t))),
                         loading: cached.filter(t => !t.hasGeometry && !t.disposed)
                     };
                 else {

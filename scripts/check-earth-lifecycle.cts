@@ -24,15 +24,15 @@ async function main() {
     await installProbe(page)
     await page.addInitScript(() => {
       window.liveIntervals = new Set()
-      const set: Function = window.setInterval,
+      const set = (window as Window).setInterval,
         clear = window.clearInterval
-      ;(window as Window).setInterval = function (...args: any[]) {
+      ;(window as Window).setInterval = function (...args: Parameters<Window["setInterval"]>) {
         const id = set(...args)
         window.liveIntervals.add(id)
         return id
       }
       window.clearInterval = function (id) {
-        window.liveIntervals.delete(id)
+        window.liveIntervals.delete(id as number)
         return clear(id)
       }
     })
@@ -45,11 +45,11 @@ async function main() {
         const result = await page.evaluate(async () => {
           const { map } = window.probe
           if (!map.renderer.capabilities.isWebGL2) return
-          const gl = map.renderer.getContext()
+          const gl = map.renderer.getContext() as WebGL2RenderingContext
           const wait = gl.clientWaitSync
           let polls = 0
           try {
-            gl.clientWaitSync = function (sync: any, flags: any, timeout: number) {
+            gl.clientWaitSync = function (sync: WebGLSync, flags: number, timeout: number) {
               if (timeout !== 0) throw Error("Blocking GPU wait")
               polls++
               return gl.TIMEOUT_EXPIRED
@@ -81,7 +81,7 @@ async function main() {
           for (const e of window.probe.map.visibleTileSet.dataSourceTileList)
             if (e.dataSource.name === "terrain")
               for (const t of e.renderedTiles.values())
-                for (const o of t.objects)
+                for (const o of t.objects as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[])
                   if (o.isMesh && o.material.uniforms?.overlayMode.value === 1)
                     count++
           return count > 0

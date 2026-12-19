@@ -23,7 +23,7 @@ function lookupMember(context: ExprEvaluatorContext, args: Expr[], lookupMode: L
         throw new Error(`expected the name of an attribute`);
     }
 
-    const object = context.evaluate(args[1]) as any;
+    const object = context.evaluate(args[1]) as unknown;
 
     if (object && typeof object === "object") {
         if (Env.isEnv(object)) {
@@ -31,7 +31,7 @@ function lookupMember(context: ExprEvaluatorContext, args: Expr[], lookupMode: L
             return lookupMode === LookupMode.get ? value : value !== null;
         }
         if (hasOwnProperty.call(object, memberName)) {
-            return lookupMode === LookupMode.get ? object[memberName] : true;
+            return lookupMode === LookupMode.get ? (object as Record<string, import("../Env").Value>)[memberName] : true;
         }
     }
 

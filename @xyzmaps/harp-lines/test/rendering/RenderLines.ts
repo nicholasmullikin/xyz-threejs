@@ -47,7 +47,10 @@ describe("Rendering lines: ", function () {
     beforeEach(() => {
         canvas = document.createElement("canvas");
         // Enable backward compatibility with three.js <= 0.117
-        webglRenderer = new ((THREE as any).WebGL1Renderer ?? THREE.WebGLRenderer)({ canvas });
+        webglRenderer = new (
+            (THREE as typeof THREE & { WebGL1Renderer?: typeof THREE.WebGLRenderer })
+                .WebGL1Renderer ?? THREE.WebGLRenderer
+        )({ canvas });
     });
 
     afterEach(() => {
@@ -254,7 +257,7 @@ describe("Rendering lines: ", function () {
                     uvs.push(test.points[i] / cellSize + 0.5, test.points[i + 1] / cellSize + 0.5);
                 }
             }
-            lineParams.rendererCapabilities = { isWebGL2: false } as any;
+            lineParams.rendererCapabilities = { isWebGL2: false } as THREE.WebGLCapabilities;
             const material = new SolidLineMaterial(lineParams);
             const lineGeometry = createLineGeometry(
                 new THREE.Vector3(),

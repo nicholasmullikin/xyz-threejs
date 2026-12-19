@@ -2,17 +2,17 @@
 // One archive directory and a bounded set of records serve nearby camera moves.
 import { PMTiles, SharedPromiseCache } from "pmtiles";
 import { withDeadline } from "./network.ts";
-function createRoofCatalog(repair: any) {
+function createRoofCatalog(repair: (codes: Set<number>) => void | undefined) {
     const controller = new AbortController(),
         records = new Map();
     const root = new URL("resources/earth/earth-data/mapped-buildings/", location.href);
     const directoryCache = new SharedPromiseCache(24),
         archives = new Map();
     let index, activeReads = 0;
-    const readQueue: any[] = [];
+    const readQueue: (() => void)[] = [];
     async function read(x: number, y: number) {
         if (activeReads < 4) activeReads++;
-        else await new Promise(resolve => readQueue.push(resolve));
+        else await new Promise<void>(resolve => readQueue.push(resolve));
         try {
             if (disposed) return;
             const archive = await archiveFor(x, y);
@@ -51,7 +51,7 @@ function createRoofCatalog(repair: any) {
     }
     let retryAfter = 0,
         disposed = false;
-    function get(key: any) {
+    function get(key: import("@xyzmaps/harp-geoutils").TileKey) {
         if (disposed || performance.now() < retryAfter) return;
         const x = key.column >> 2,
             y = key.row >> 2,

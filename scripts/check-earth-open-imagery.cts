@@ -12,9 +12,9 @@ async function main() {
       for (const open of [false, true]) {
         const page = await browser.newPage({ viewport: { width: 640, height: 480 } })
         try {
-          const requests: any[] = [], errors: any[] = []
-          page.on("pageerror", (error: any) => errors.push(error.message))
-          page.on("console", (message: any) => { if (message.type() === "error" && /Shader Error|WebGLProgram/.test(message.text())) errors.push(message.text()) })
+          const requests: string[] = [], errors: string[] = []
+          page.on("pageerror", (error: Error) => errors.push(error.message))
+          page.on("console", (message: { type: () => string; text: () => string }) => { if (message.type() === "error" && /Shader Error|WebGLProgram/.test(message.text())) errors.push(message.text()) })
           await page.route("https://wmts.terrascope.be/**", (route: import("playwright").Route) => {
             requests.push(route.request().url())
             return route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: transparent })

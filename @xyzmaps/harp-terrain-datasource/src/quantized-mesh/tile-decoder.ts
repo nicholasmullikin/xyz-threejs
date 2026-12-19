@@ -32,7 +32,7 @@ export class QuantizedMeshTileDecoder {
    * @param {Uint16Array} vertexData
    * @returns {Float32Array}
    */
-  constructPositionArray (vertexData: any) {
+  constructPositionArray (vertexData: Uint16Array<ArrayBufferLike>) {
     const elementsPerVertex = 3
     const vertexCount = vertexData.length / 3
     const positionAttributeArray = new Float32Array(vertexData.length)
@@ -54,12 +54,12 @@ export class QuantizedMeshTileDecoder {
    * @param {Float32Array} positionArray
    * @returns {Float32Array}
    */
-  constructUvArray (positionArray: any) {
-    return positionArray.filter((item: any, index: number) => index % 3 < 2)
+  constructUvArray (positionArray: Float32Array) {
+    return positionArray.filter((_item: number, index: number) => index % 3 < 2)
   }
 
-  async decodeTile (data: any): Promise<import("@xyzmaps/harp-datasource-protocol").DecodedTile> {
-    const decodedTile = decode(data)
+  async decodeTile (data: {} | ArrayBufferLike | ArrayBuffer): Promise<import("@xyzmaps/harp-datasource-protocol").DecodedTile> {
+    const decodedTile = decode(data as ArrayBuffer)
     const positionArray = this.constructPositionArray(decodedTile.vertexData)
     const uvArray = this.constructUvArray(positionArray)
     const vertexAttributes: import("@xyzmaps/harp-datasource-protocol").BufferAttribute[] = []

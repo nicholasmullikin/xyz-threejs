@@ -1,14 +1,14 @@
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import * as earthThree from "@xyzmaps/harp-earth/three";
-import { GeoCoordinates, sphereProjection, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
+import { GeoCoordinates, isGeoCoordinatesLike, sphereProjection, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
 import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
-import { ConcurrentDecoderFacade, MapView, MapViewEventNames, MapViewUtils, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
+import { ConcurrentDecoderFacade, DataSource, MapView, MapViewEventNames, MapViewUtils, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
 import { PNGTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/png/tile-decoder.ts";
 import { TileGeometryCreator } from "@xyzmaps/harp-mapview/lib/geometry/TileGeometryCreator";
-import { TileLoader, TileInfoLoader } from "@xyzmaps/harp-mapview-decoder";
+import { DataProvider, TileLoader, TileInfoLoader } from "@xyzmaps/harp-mapview-decoder";
 import { MapControls } from "@xyzmaps/harp-map-controls";
 import { BuildingsDataSource } from "@xyzmaps/harp-earth/src/building-data-source";
 import { EarthTerrainDataSource } from "@xyzmaps/harp-earth/src/terrain-data-source";
@@ -24,6 +24,13 @@ function testTiles(tileCacheSize: number, tasks: unknown[] = []) {
 }
 
 // Verify the injected namespace also covers dynamically accessed Three.js members.
+test("geographic coordinates accept missing or undefined altitude", () => {
+    const point = { latitude: 34, longitude: -119 };
+    assert.ok(isGeoCoordinatesLike(point));
+    assert.ok(isGeoCoordinatesLike({ ...point, altitude: undefined }));
+    assert.ok(!isGeoCoordinatesLike({ ...point, altitude: "0" }));
+});
+
 test("Earth exports every Three.js member used by its rendering modules", () => {
     const names = new Set(["RGBA_BPTC_Format", "RGB_ETC2_Format"]);
     for (const dir of ["harp-earth/src", "harp-examples/src/earth", "harp-terrain-datasource/geomorph"]) {
@@ -67,7 +74,7 @@ const fixture = (name: string) => Uint8Array.from(readFileSync(
     `@xyzmaps/quantized-mesh-decoder/src/assets/tile-${name}.terrain`
 )).buffer;
 
-function stubWorker(t: any) {
+function stubWorker(t: TestContext) {
     t.mock.method(ConcurrentDecoderFacade, "getTileDecoder", () => ({
         async connect() {}, configure() {}, dispose() {}
     }));
@@ -119,10 +126,12 @@ test("unrelated AbortErrors fail loaders while explicit cancellation stays cance
     t.mock.method(console, "error", () => {});
     const abort = async () => { throw new DOMException("provider timeout", "AbortError"); };
     for (const phase of ["getTile", "decodeTile", "getTileInfo", "cancel"]) {
-        const Loader: new (...args: any[]) => TileLoader | TileInfoLoader = phase === "getTileInfo" ? TileInfoLoader : TileLoader;
-        const loader = new Loader({ name: "fixture" }, key, {
+        const source = { name: "fixture" } as DataSource;
+        const provider = { getTile: async () => new ArrayBuffer(8) } as unknown as DataProvider;
+        const decoder = { decodeTile: abort, getTileInfo: abort } as unknown as ConstructorParameters<typeof TileLoader>[3];
+        const loader = phase === "getTileInfo" ? new TileInfoLoader(source, key, provider, decoder) : new TileLoader(source, key, {
             getTile: phase === "getTile" ? abort : async () => new ArrayBuffer(8)
-        }, { decodeTile: abort, getTileInfo: abort });
+        } as unknown as DataProvider, decoder);
         const done = loader.loadAndDecode();
         if (phase === "cancel") loader.cancel();
         const expected = phase === "cancel" ? TileLoaderState.Canceled : TileLoaderState.Failed;
@@ -135,7 +144,7 @@ test("building approach warms four native tiles and respects the Mercator limits
     stubWorker(t);
     const source = new BuildingsDataSource({} as ConstructorParameters<typeof BuildingsDataSource>[0]);
     t.after(() => source["buildingProvider"]["dispose"]());
-    const calls: any[] = [];
+    const calls: [number, number][] = [];
     const loaders = [{ priority: 0 }, { priority: 2 }];
     source.attach({
         frameNumber: 42,
@@ -181,10 +190,10 @@ test("queued and active buildings cancel independently of shared metadata", asyn
         return new Promise(resolve => { finish = resolve; });
     });
     const source = new BuildingsDataSource({} as ConstructorParameters<typeof BuildingsDataSource>[0]);
-    const provider: any = source.dataProvider();
+    const provider = source.dataProvider() as ReturnType<BuildingsDataSource["dataProvider"]> & { dispose(): void; waiters: unknown[]; byteLength: number; getTile(key: TileKey, signal?: AbortSignal): Promise<ArrayBuffer> };
     t.after(() => provider.dispose());
     const controllers = Array.from({ length: 50 }, () => new AbortController());
-    const jobs = controllers.map(c => provider.getTile(key, c.signal));
+    const jobs: Promise<ArrayBufferLike>[] = controllers.map(c => provider.getTile(key, c.signal) as Promise<ArrayBufferLike>);
     await Promise.resolve();
     assert.equal(source.stats.pending, 4);
     controllers.slice(1).forEach(c => c.abort());
@@ -226,10 +235,11 @@ test("orbit keeps the picked mountain or fallback globe point under the pointer"
     for (const [x, y, altitude] of [[0, 0, 4300], [0.3, -0.2, 4300], [0.3, -0.2, 0]]) {
         const camera = new THREE.PerspectiveCamera(40, 1.5, 1, 50000);
         camera.position.z = 6378137 + 18000;
-        const map: any = { camera, projection: sphereProjection, canvas: { clientWidth: 900, clientHeight: 600 } };
+        const map = { camera, projection: sphereProjection, canvas: { clientWidth: 900, clientHeight: 600 } } as unknown as MapView;
+        const mapWithElevation = map as unknown as { elevationProvider: { getCameraTarget(camera: THREE.Camera): THREE.Vector3 | null | undefined; rayCast(x: number, y: number): THREE.Vector3 | null | undefined } };
         const pick = (u: number, v: number) => MapViewUtils.rayCastWorldCoordinates(map, u, v, altitude);
         const anchor = pick(x, y);
-        map.elevationProvider = {
+        mapWithElevation.elevationProvider = {
             getCameraTarget: () => altitude ? pick(0, 0) : undefined,
             rayCast: (px: number, py: number) => altitude ? pick(px / 450 - 1, 1 - py / 300) : undefined
         };
@@ -326,10 +336,10 @@ test("a departing ridge supplies its current height without spending the replace
                 objects: [mesh], invalidateResourceInfo() {},
                 boundingBox: { distanceToPoint: () => 100, extents: new THREE.Vector3(1, 1, 1) }
             }
-        };
+        } as unknown as import("@xyzmaps/harp-terrain-datasource/geomorph/terrain-record").TerrainRecord & { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> };
     }
-    function height(t: any) {
-        const offset = t.geometry.attributes.terrainSourceOffset?.getX(4) ?? 0;
+    function height(t: import("@xyzmaps/harp-terrain-datasource/geomorph/terrain-record").TerrainRecord & { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }) {
+        const offset = (t.geometry.attributes.terrainSourceOffset as THREE.BufferAttribute | undefined)?.getX(4) ?? 0;
         return t.position.getZ(4) + offset * t.mesh.material.uniforms.terrainSourceScale.value;
     }
     const first = patch(32), next = patch(42);
@@ -344,23 +354,23 @@ test("a departing ridge supplies its current height without spending the replace
 
 test("a timed-out building metadata request retries and disposal settles the queue", async t => {
     stubWorker(t);
-    const timers: any[] = [];
-    t.mock.method(globalThis, "setTimeout", (fn: any, ms: any) => timers.push({ fn, ms }));
-    const requests: any[] = [];
-    t.mock.method(globalThis, "fetch", (_: any, { signal }: any) => new Promise((resolve, reject) => {
+    const timers: { fn: () => void; ms: number }[] = [];
+    t.mock.method(globalThis, "setTimeout", (fn: TimerHandler, ms = 0) => timers.push({ fn: fn as () => void, ms }));
+    const requests: (AbortSignal | null | undefined)[] = [];
+    t.mock.method(globalThis, "fetch", (_: RequestInfo | URL, { signal }: RequestInit) => new Promise((resolve, reject) => {
         requests.push(signal);
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
     }));
     const source = new BuildingsDataSource({} as ConstructorParameters<typeof BuildingsDataSource>[0]);
     await source.connect();
-    const provider: any = source.dataProvider();
+    const provider = source.dataProvider() as ReturnType<BuildingsDataSource["dataProvider"]> & { dispose(): void };
     const jobs = Array.from({ length: 6 }, () => provider.getTile(key));
     const flush = () => new Promise(resolve => setImmediate(resolve));
     await flush();
     assert.equal(requests.length, 1);
     const timeout = timers.shift();
-    assert.equal(timeout.ms, 15000);
-    timeout.fn();
+    assert.equal(timeout!.ms, 15000);
+    timeout!.fn();
     await flush();
     assert.equal(timers.length, 4);
     for (const timer of timers.splice(0)) timer.fn();
@@ -370,7 +380,7 @@ test("a timed-out building metadata request retries and disposal settles the que
     source.dispose();
     for (const result of await Promise.allSettled(jobs)) { assert.equal(result.status, "rejected"); assert.equal(result.reason.name, "AbortError"); }
     assert.equal(source.stats.pending, 0);
-    assert.ok(requests.every(signal => signal.aborted));
+    assert.ok(requests.every(signal => signal?.aborted));
 });
 
 test("a late material is released once when its terrain tile is gone", async t => {
@@ -416,7 +426,7 @@ test("a visible failed tile retries through the queue, backing off until it succ
             return new ArrayBuffer(0);
         }
     });
-    const jobs: any[] = [];
+    const jobs: unknown[] = [];
     const tiles = testTiles(4, jobs);
     const map = { projection: webMercatorTilingScheme.projection, taskQueue: {}, frameNumber: 10, visibleTileSet: tiles };
     source.attach(map as unknown as MapView);
@@ -425,7 +435,7 @@ test("a visible failed tile retries through the queue, backing off until it succ
     const draw = () => tiles.getTile(source, key, 0, ++map.frameNumber);
     const tile = draw()!;
     for (const delay of [1000, 2000]) {
-        await jobs.shift().execute();
+        await (jobs.shift() as { execute(): Promise<unknown> }).execute();
         t.mock.timers.tick(delay - 1);
         assert.equal(draw(), tile);
         assert.equal(jobs.length, 0);
@@ -434,7 +444,7 @@ test("a visible failed tile retries through the queue, backing off until it succ
         draw();
         assert.equal(jobs.length, 1);
     }
-    await jobs.shift().execute();
+    await (jobs.shift() as { execute(): Promise<unknown> }).execute();
     assert.equal(requests, 3);
     assert.equal(tile.hasGeometry, true);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
@@ -527,7 +537,7 @@ test("corrupt regional relief can recover while the ancestor mesh is still loadi
     let corruptCoarse = false;
     t.mock.method(ConcurrentDecoderFacade, "getTileDecoder", () => ({
         dispose() {},
-        async decodeTile(data: any) {
+        async decodeTile(data: ArrayBuffer | { kind: string; level: number }) {
             if (data === regional || (data === coarse && corruptCoarse))
                 throw new Error("TerrainRasterError: corrupt fixture");
             return data;
@@ -535,10 +545,17 @@ test("corrupt regional relief can recover while the ancestor mesh is still loadi
     }));
     const source = new EarthTerrainDataSource("");
     t.after(() => source.dispose());
-    const provider: any = source.dataProvider();
-    const rejected: any[] = [];
-    provider.baseline.rejectPage = async (page: any) => rejected.push(page);
-    provider.baseline.read = async (tile: any, signal: AbortSignal, repair: any, level: any) => {
+    const provider = source.dataProvider() as ReturnType<EarthTerrainDataSource["dataProvider"]> & {
+        baseline: {
+            rejectPage(page: unknown): Promise<unknown>;
+            read(tile: TileKey, signal: AbortSignal | undefined, repair: boolean, level: number): Promise<unknown>;
+        };
+        createDecoder(): { decodeTile(data: unknown, tile: TileKey, projection: typeof sphereProjection): Promise<{ kind?: string }> };
+        fallback?: () => unknown;
+    };
+    const rejected: unknown[] = [];
+    provider.baseline.rejectPage = async (page) => { rejected.push(page); };
+    provider.baseline.read = async (tile, signal: AbortSignal | undefined, repair: boolean, level: number) => {
         assert.equal(tile, key);
         assert.equal(level, 3);
         return coarse;

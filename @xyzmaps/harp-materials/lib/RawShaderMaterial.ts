@@ -50,7 +50,7 @@ export class RawShaderMaterial extends THREE.RawShaderMaterial {
         // Remove properties that are not in THREE.ShaderMaterialParameters, otherwise THREE.js
         // will log warnings.
         if (shaderParams) {
-            delete (shaderParams as any).rendererCapabilities;
+            delete (shaderParams as { rendererCapabilities?: unknown }).rendererCapabilities;
         }
         super(shaderParams);
         this.invalidateFog();

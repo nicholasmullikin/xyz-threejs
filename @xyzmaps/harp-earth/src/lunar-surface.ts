@@ -28,12 +28,12 @@ vec3 lunarRadiance(vec3 normal,vec3 ray){
 }`;
 }
 
-function createLunarSurface(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, uniforms: any) {
+function createLunarSurface(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>) {
     const loader = texturesModule.createTextureLoader(THREE);
     const inFlight = new Set(), retryAfter = new Map();
     const projected = new THREE.Vector3();
-    let level = 0, viewer: any;
-    function request(size: any) {
+    let level = 0, viewer: { refresh: () => void; open: () => void; dispose: () => void; };
+    function request(size: number) {
         if (size <= level || inFlight.has(size) || Date.now() < (retryAfter.get(size) || 0)) return;
         inFlight.add(size);
         const file = size === 2 ? "lunar-surface.webp" : "lunar-sky.webp";
@@ -64,7 +64,7 @@ function createLunarSurface(THREE: typeof import("../three"), map: import("@xyzm
             projected.copy(cam.position).addScaledVector(dir, 1e7).project(cam);
             if (Math.abs(projected.x) < 1.04 && Math.abs(projected.y) < 1.04) request(1);
         },
-        open(createViewer: any) {
+        open(createViewer: () => { open(): void; refresh: () => void; dispose(): void; }) {
             viewer ||= createViewer();
             viewer.open();
             request(2);

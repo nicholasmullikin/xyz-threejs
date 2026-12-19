@@ -316,8 +316,8 @@ function computePointTextOffset(
         if (hAlign !== placement.h || vAlign !== placement.v) {
             // Read icon offset used.
             const technique = textElement.poiInfo.technique;
-            let iconXOffset = getPropertyValue(technique.iconXOffset, env);
-            let iconYOffset = getPropertyValue(technique.iconYOffset, env);
+            let iconXOffset = (getPropertyValue(technique.iconXOffset, env) as number);
+            let iconYOffset = (getPropertyValue(technique.iconYOffset, env) as number);
             iconXOffset = typeof iconXOffset === "number" ? iconXOffset : 0;
             iconYOffset = typeof iconYOffset === "number" ? iconYOffset : 0;
 
@@ -904,10 +904,10 @@ export function getWorldPosition(
     env: Env,
     outWorldPosition: THREE.Vector3
 ): THREE.Vector3 {
-    const worldOffsetShiftValue = getPropertyValue(
+    const worldOffsetShiftValue = (getPropertyValue(
         (poiLabel.poiInfo?.technique as PoiTechnique)?.worldOffset,
         env
-    );
+    ) as number);
     outWorldPosition?.copy(poiLabel.position);
     if (
         worldOffsetShiftValue !== null &&

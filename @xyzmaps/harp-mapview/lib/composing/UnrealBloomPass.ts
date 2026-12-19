@@ -24,11 +24,11 @@ export class BloomPass extends Pass {
     private readonly m_renderTargetsHorizontal: THREE.WebGLRenderTarget[] = [];
     private readonly m_renderTargetsVertical: THREE.WebGLRenderTarget[] = [];
     private readonly m_nMips: number = 5;
-    private readonly m_highPassUniforms: any;
+    private readonly m_highPassUniforms: Record<string, THREE.IUniform>;
     private readonly m_materialHighPassFilter: THREE.ShaderMaterial;
     private readonly m_separableBlurMaterials: THREE.ShaderMaterial[] = [];
     private readonly m_materialCopy: THREE.ShaderMaterial;
-    private readonly m_copyUniforms: any;
+    private readonly m_copyUniforms: Record<string, THREE.IUniform>;
     private readonly m_compositeMaterial: THREE.ShaderMaterial;
 
     private readonly m_camera: THREE.OrthographicCamera = new THREE.OrthographicCamera(

@@ -1,3 +1,6 @@
+import type { TileKey } from "@xyzmaps/harp-geoutils";
+import type { TerrainParentPayload } from "@xyzmaps/harp-terrain-datasource/raster/terrain-parent.ts";
+import type { PNGImage } from "@xyzmaps/harp-terrain-datasource/raster/png_decoder.ts";
 import { samplePosition } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
 
 // Keep the crossover monotone in surveyed height. A small local vertical
@@ -13,16 +16,15 @@ function surveyWeight(distance: number, delta: number, maximum: number) {
 
 // Pack alpha records distance to surveyed coverage. Resolve nodata against the exact same
 // worldwide surface across every child, including overlaps between UTM projects.
-function blendParentHeights(heights: Float32Array, img: any, child: any, parent: any, radius: number, edgeDistancePixels = 0) {
+function blendParentHeights(heights: Float32Array, img: PNGImage, child: Pick<TileKey, "level" | "column" | "row">, parent: TerrainParentPayload, radius: number, edgeDistancePixels = 0) {
     const surface = parent?.kind === "parent-terrain-surface" ? parent : undefined;
-    const scale = surface ? 2 ** (child.level - parent.level) : 1;
-    const dx = surface ? child.column - parent.column * scale : 0;
-    const dy = surface ? child.row - parent.row * scale : 0;
+    const scale = surface ? 2 ** (child.level - surface.level) : 1;
+    const dx = surface ? child.column - surface.column * scale : 0;
+    const dy = surface ? child.row - surface.row * scale : 0;
     const mercator = Math.PI * (1 - (2 * (child.row + 0.5)) / 2 ** child.level);
     const maximum =
         (edgeDistancePixels * 2 * Math.PI * radius) / (256 * 2 ** 17 * Math.cosh(mercator));
-    const p: Record<string, any> = {},
-        m = surface?.matrix;
+    const p = { x: 0, y: 0, z: 0 };
     let minHeight = Infinity,
         maxHeight = -Infinity;
     for (let y = 0; y < img.height; y++) {
@@ -33,6 +35,7 @@ function blendParentHeights(heights: Float32Array, img: any, child: any, parent:
             if (alpha < 255) {
                 let base = 0;
                 if (surface) {
+                    const m = surface.matrix;
                     const u = (dx + (x + 0.5) / img.width) / scale;
                     samplePosition(surface, u, v, p);
                     const wx = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12];

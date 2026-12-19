@@ -76,7 +76,7 @@ test("profiler reads only available queries, rejects disjoint data and releases 
     createQueryEXT: () => ({ id: ++created }),
     beginQueryEXT() {},
     endQueryEXT() {},
-    getQueryObjectEXT(_q: any, type: number) {
+    getQueryObjectEXT(_q: unknown, type: number) {
       if (type === 2) return available
       reads++
       return duration
@@ -99,8 +99,8 @@ test("profiler reads only available queries, rejects disjoint data and releases 
   const map = {
     renderer,
     canvas,
-    addEventListener: (k: any, v: number) => listeners.set(k, v),
-    removeEventListener: (k: any) => listeners.delete(k),
+    addEventListener: (k: string, v: () => void) => listeners.set(k, v),
+    removeEventListener: (k: string) => listeners.delete(k),
   }
   const p = createProfiler(map)
   const frame = () => {
@@ -173,11 +173,11 @@ test("navigation resolution follows distinct GPU samples and restores native on 
     "performance",
   )
   const oldDocument = global.document
-  ;(global as Record<string, any>).document = { hidden: false }
+  ;(global as Record<string, unknown>).document = { hidden: false }
   try {
     let ms = 30
-    const p: Record<string, any> = { gpuSample: 0, gpuFrameMs: () => ms },
-      m: Record<string, any> = { pixelRatio: 2, cameraIsMoving: true }
+    const p: {gpuSample: number; gpuFrameMs(): number; gpuOverloaded?: boolean} = { gpuSample: 0, gpuFrameMs: () => ms },
+      m: {pixelRatio: number; cameraIsMoving: boolean; dynamicPixelRatio?: number} = { pixelRatio: 2, cameraIsMoving: true }
     const q = createNavigationQuality(m, p)
     for (let i = 0; i < 25; i++) q.observe(1000 + i)
     assert.equal(
@@ -210,7 +210,7 @@ test("navigation resolution follows distinct GPU samples and restores native on 
     q.observe(11000)
     assert.equal(m.dynamicPixelRatio, 1.3, "severe recent GPU history skips a step")
   } finally {
-    if (oldDocument === undefined) delete (global as Record<string, any>).document
+    if (oldDocument === undefined) delete (global as Record<string, unknown>).document
     else global.document = oldDocument
   }
 })
@@ -291,14 +291,14 @@ test("one expensive GPU query cannot reduce background quality", () => {
 test("navigation uses cadence when supported GPU timers stall, then releases it", () => {
   const { createNavigationQuality } = load("performance")
   const saved = ["document", "requestAnimationFrame", "cancelAnimationFrame"].map(
-    key => [key, (global as Record<string, any>)[key]],
+    key => [key, (global as Record<string, unknown>)[key]] as const,
   )
   let callback
-  ;(global as Record<string, any>).document = { hidden: false }
+  ;(global as Record<string, unknown>).document = { hidden: false }
   global.requestAnimationFrame = fn => { callback = fn; return 1 }
   global.cancelAnimationFrame = () => { callback = undefined }
   try {
-    const map: Record<string, any> = { pixelRatio: 1, cameraIsMoving: true, frameNumber: 0 }
+    const map: {pixelRatio: number; cameraIsMoving: boolean; frameNumber: number; dynamicPixelRatio?: number} = { pixelRatio: 1, cameraIsMoving: true, frameNumber: 0 }
     const profiler = { gpuSupported: true, gpuSample: 1, gpuFrameMs: (): number | undefined => 30 }
     const nav = createNavigationQuality(map, profiler)
     nav.observe(0)
@@ -322,8 +322,8 @@ test("navigation uses cadence when supported GPU timers stall, then releases it"
     assert.equal(callback, undefined)
   } finally {
     for (const [key, value] of saved) {
-      if (value === undefined) delete (global as Record<string, any>)[key]
-      else (global as Record<string, any>)[key] = value
+      if (value === undefined) delete (global as Record<string, unknown>)[key]
+      else (global as Record<string, unknown>)[key] = value
     }
   }
 })

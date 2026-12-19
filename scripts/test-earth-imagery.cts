@@ -37,13 +37,13 @@ test("feedback uses nearest surface and matches projected texels per pixel", () 
   ]) {
     const visible = sample(map, order)
     assert.equal(visible.length, 24 * 24)
-    assert.ok(visible.every((s: any) => s.tile === front && s.z === 17))
-    assert.ok(visible.every((s: any) => s.u > 0 && s.u < 1 && s.v > 0 && s.v < 1))
+    assert.ok(visible.every((s: {tile: ReturnType<typeof plane>; z: number}) => s.tile === front && s.z === 17))
+    assert.ok(visible.every((s: { u: number; v: number }) => s.u > 0 && s.u < 1 && s.v > 0 && s.v < 1))
   }
   assert.equal(sample(map, [plane(15, 20)]).length, 0)
   const clipped = sample(map, [plane(15, 0, 1)])
   assert.ok(clipped.length > 0)
-  assert.ok(clipped.every((s: any) => Number.isFinite(s.z) && s.z <= 20))
+  assert.ok(clipped.every((s: { z: number }) => Number.isFinite(s.z) && s.z <= 20))
 })
 
 test("redirected height offsets change which terrain occludes imagery", () => {
@@ -54,11 +54,11 @@ test("redirected height offsets change which terrain occludes imagery", () => {
   const map = { canvas: { width: 480, height: 480 }, camera }
   const ridge = plane(15, 0),
     plain = plane(14, -1)
-  const g: Record<string, any> = ridge.objects[0].geometry
+  const g = ridge.objects[0].geometry as {attributes: {position: import("three").BufferAttribute; terrainSourceOffset?: import("three").BufferAttribute}; userData?: unknown}
   const offsets = new THREE.BufferAttribute(new Int16Array(9), 1, true)
   g.attributes.terrainSourceOffset = offsets
   g.userData = { terrainTransition: { factor: 1, delta: offsets.array } }
-  const nearest = () => new Set(sample(map, [ridge, plain]).map((s: any) => s.tile))
+  const nearest = () => new Set(sample(map, [ridge, plain]).map((s: {tile: ReturnType<typeof plane>; z: number}) => s.tile))
   assert.deepEqual(nearest(), new Set([ridge]))
   offsets.array.fill(-2)
   offsets.needsUpdate = true
@@ -236,7 +236,7 @@ test("earlier roof detail cannot evict the visible terrain image under slot pres
   }))
   const cache = new Map(entries.map(e => [e.key, e]))
   const active = [{ mix: 1, to: { entry: entries[0] } }]
-  const get = (n: number) => lookup.get(tile, active, [{ mx: 0, my: 0 }], cache, n, 300).details.map((p: any) => p.z)
+  const get = (n: number) => lookup.get(tile, active, [{ mx: 0, my: 0 }], cache, n, 300).details.map((p: {z: number}) => p.z)
   assert.deepEqual(get(1), [15])
   assert.deepEqual(get(2), [15, 17])
   assert.deepEqual(get(3), [15, 16, 17])
@@ -272,7 +272,7 @@ test("camera reprojection measures visible motion in viewport heights per second
 
 test("rapid descent requests a shared page under the center of the visible terrain", () => {
   const { approachPage } = load("imagery-motion")
-  const source: Record<string, any> = { isOpenOcean: () => false }
+  const source: { isOpenOcean(): boolean; terrainHealth?: {constrained: boolean}; mapView?: { target: {latitude: number; longitude: number} }; getTilingScheme?: () => { getTileKey(point: unknown, z: number): {column: number; row: number} | null } } = { isOpenOcean: () => false }
   const samples = [
     { ndcX: 0.6, ndcY: 0, mx: 0.1, my: 0.2 },
     { ndcX: 0, ndcY: -0.05, mx: 0.75, my: 0.25, tile: { tileKey: {} } },
@@ -284,7 +284,7 @@ test("rapid descent requests a shared page under the center of the visible terra
   source.terrainHealth = { constrained: true }
   source.mapView = { target }
   source.getTilingScheme = () => ({
-    getTileKey(point: any, z: number) {
+    getTileKey(point: unknown, z: number) {
       assert.equal(point, target)
       return z === 12 ? { column: 1206, row: 1539 } : null
     },
@@ -355,17 +355,17 @@ test("the first-frame earth texture has correctly oriented land, ocean and polar
   const ocean = color(0, -150)
   assert.ok(desert[0] > desert[2] + 25)
   assert.ok(ocean[2] > ocean[0] + 8)
-  assert.ok(color(76, -39).every((channel: any) => channel > 140))
-  assert.ok(color(-86, 60).every((channel: any) => channel > 140))
+  assert.ok(color(76, -39).every((channel) => channel > 140))
+  assert.ok(color(-86, 60).every((channel) => channel > 140))
   texture.dispose()
 })
 
 test("global surface keeps the medium panorama through fast altitude reversals", (t: import("node:test").TestContext) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const { createGlobalSurface } = load("global-surface")
-  const requests: any[] = []
+  const requests: Array<{ url: string; success(texture: import("three").Texture): void; error(): void; options?: {bitmap: boolean} }> = []
   const loader = {
-    load(url: string, success: any, _progress: any, error: any) {
+    load(url: string, success: (texture: import("three").Texture) => void, _progress: unknown, error: () => void) {
       requests.push({ url, success, error })
     },
   }
@@ -657,14 +657,15 @@ test("byte-progress watchdog frees stalled raster and decode slots", async (t: i
     t.mock.timers.tick(ms)
   }
   const microtask = () => new Promise(resolve => setImmediate(resolve))
-  const requests: any[] = [],
-    failures: any[] = []
+  const requests: Array<{ onprogress(event: {loaded: number}): void; complete(): void; abort(): void }> = [],
+    failures: boolean[] = []
   const oldXHR = globalThis.XMLHttpRequest,
     oldBitmap = globalThis.createImageBitmap
-  ;(globalThis as Record<string, any>).XMLHttpRequest = class {
+  ;(globalThis as Record<string, unknown>).XMLHttpRequest = class {
     declare onabort?: () => void
     declare onloadend?: () => void
     declare onload: () => void
+    declare onprogress: (event: {loaded: number}) => void
     declare response: Blob
     constructor() {
       requests.push(this)
@@ -697,20 +698,20 @@ test("byte-progress watchdog frees stalled raster and decode slots", async (t: i
   }
   t.after(() => {
     if (oldXHR) globalThis.XMLHttpRequest = oldXHR
-    else delete (globalThis as Record<string, any>).XMLHttpRequest
+    else delete (globalThis as Record<string, unknown>).XMLHttpRequest
     if (oldBitmap) globalThis.createImageBitmap = oldBitmap
-    else delete (globalThis as Record<string, any>).createImageBitmap
+    else delete (globalThis as Record<string, unknown>).createImageBitmap
   })
   const loader = createTextureLoader(THREE)
   t.after(() => loader.dispose())
   const loadTile = () =>
     loader.load(
       "https://example.invalid/tile",
-      (t: any) => {
+      (t: import("three").Texture | null | undefined) => {
         loaded = t
       },
       undefined,
-      (e: any) => failures.push(e.stalled),
+      (e: unknown) => failures.push((e as {stalled: boolean}).stalled),
       { bitmap: true, stallMs: 100 },
     )
   loadTile()
@@ -723,13 +724,13 @@ test("byte-progress watchdog frees stalled raster and decode slots", async (t: i
   await microtask()
   assert.deepEqual(failures, [])
   assert.ok(loaded && !loaded.flipY)
-  const commands: any[] = []
+  const commands: unknown[][] = []
   const ctx = new Proxy(
     {},
     {
       get:
         (_, k) =>
-        (...args: any[]) =>
+        (...args: unknown[]) =>
           commands.push([k, ...args]),
     },
   )
@@ -772,9 +773,9 @@ test("byte-progress watchdog frees stalled raster and decode slots", async (t: i
 test("local panorama recovers after both resolutions initially fail", (t: import("node:test").TestContext) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const { createGlobalSurface } = load("global-surface"),
-    requests: any[] = []
+    requests: Array<{ url: string; success(texture: import("three").Texture): void; error(): void; options?: {bitmap: boolean} }> = []
   const loader = {
-    load(url: string, success: any, _: any, error: any, options: any) {
+    load(url: string, success: (texture: import("three").Texture) => void, _: unknown, error: () => void, options: {bitmap: boolean}) {
       requests.push({ url, success, error, options })
     },
   }
@@ -787,7 +788,7 @@ test("local panorama recovers after both resolutions initially fail", (t: import
   t.mock.timers.tick(30000)
   assert.equal(requests.length, 3)
   assert.ok(requests[2].url.endsWith("surface-medium.webp"))
-  assert.ok(requests[2].options.bitmap)
+  assert.ok(requests[2].options!.bitmap)
   const medium = new THREE.Texture()
   requests[2].success(medium)
   assert.equal(surface.base.texture, medium)
@@ -874,10 +875,10 @@ test("offline panorama swaps tiers both ways without unloading the displayed glo
     canvas: { width: 1280, height: 800 },
     renderer: { capabilities: { getMaxAnisotropy: () => 4 } },
   }
-  const requests: any[] = []
+  const requests: Array<{ url: string; success(texture: import("three").Texture): void; error(): void; options?: {bitmap: boolean} }> = []
   const loader = {
-    load(url: string, success: any) {
-      requests.push({ url, success })
+    load(url: string, success: (texture: import("three").Texture) => void, error: () => void) {
+      requests.push({ url, success, error })
     },
   }
   const surface = createGlobalSurface(THREE, loader, map, "", {}, () => {})
@@ -919,15 +920,15 @@ test("local page encoding bounds canceling jobs and releases every caller on fai
   const { createCompressedPages } = load("compressed-pages")
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const original = globalThis.Worker,
-    sent: any[] = []
+    sent: Array<{ id: number; blob?: Blob; cancel?: boolean }> = []
   let worker,
     stopped = 0,
     returnedBitmaps = 0
-  ;(globalThis as Record<string, any>).Worker = class {
+  ;(globalThis as Record<string, unknown>).Worker = class {
     constructor() {
       worker = this
     }
-    postMessage(message: any) {
+    postMessage(message: { id: number; blob?: Blob; cancel?: boolean }) {
       sent.push(message)
     }
     terminate() {
@@ -992,7 +993,7 @@ test("local page encoding bounds canceling jobs and releases every caller on fai
     assert.equal(await abandoned, undefined)
     assert.equal(stopped, 3)
   } finally {
-    if (original === undefined) delete (globalThis as Record<string, any>).Worker
+    if (original === undefined) delete (globalThis as Record<string, unknown>).Worker
     else globalThis.Worker = original
   }
 })
@@ -1182,7 +1183,7 @@ test("zooming back out can draw cached children without requesting more detail",
   camera.position.z = 10
   camera.updateMatrixWorld()
   const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 1 }
-  const map: Record<string, any> = { camera, canvas: { width: 1024, height: 1024 }, renderer: { capabilities }, zoomLevel: 15 }
+  const map = { camera, canvas: { width: 1024, height: 1024 }, renderer: { capabilities }, zoomLevel: 15, cameraIsMoving: undefined as boolean | undefined }
   const refinement = createRefinement(THREE, map, {}, {}, {}, { baseLimit: 38, pageLimit: 1 }, true)
   const mesh = plane(15, 0)
   refinement.update([mesh], "a", 0, 1)
@@ -1205,15 +1206,15 @@ test("starting a drag keeps the same close oblique imagery demand", () => {
   camera.position.z = 10
   camera.updateMatrixWorld()
   const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 4 }
-  const map: Record<string, any> = { camera, canvas: { width: 650, height: 650 }, renderer: { capabilities }, zoomLevel: 13 }
+  const map = { camera, canvas: { width: 650, height: 650 }, renderer: { capabilities }, zoomLevel: 13, cameraIsMoving: undefined as boolean | undefined }
   const refinement = createRefinement(THREE, map, {}, {}, {}, { baseLimit: 38, pageLimit: 12 }, true)
   const mesh = plane(13, 0, 0.7)
   refinement.update([mesh], "a", 0, 1)
-  const levels = refinement.plan.samples.map((s: any) => s.z)
+  const levels = refinement.plan.samples.map((s: {z: number}) => s.z)
   assert.ok(new Set(levels).size > 1)
   map.cameraIsMoving = true
   refinement.update([mesh], "a", 200, 2)
-  assert.deepEqual(refinement.plan.samples.map((s: any) => s.z), levels)
+  assert.deepEqual(refinement.plan.samples.map((s: {z: number}) => s.z), levels)
 })
 
 test("a tight local cache can spend idle detail capacity on visible base images", () => {
@@ -1222,7 +1223,7 @@ test("a tight local cache can spend idle detail capacity on visible base images"
   camera.position.z = 10
   camera.updateMatrixWorld()
   const capabilities = { maxTextures: 16, getMaxAnisotropy: () => 1 }
-  const map = { camera, canvas: { width: 200, height: 200 }, renderer: { capabilities }, zoomLevel: 15 }
+  const map = { camera, canvas: { width: 200, height: 200 }, renderer: { capabilities }, zoomLevel: 15, cameraIsMoving: undefined as boolean | undefined }
   const budget = { baseLimit: 2, pageLimit: 1 }
   const refinement = createRefinement(THREE, map, { localCompression: true }, {}, {}, budget, true)
   const left = plane(15, 0)

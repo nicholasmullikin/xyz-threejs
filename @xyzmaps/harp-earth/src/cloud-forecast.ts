@@ -1,13 +1,14 @@
+import type { DataTexture } from "three";
 import * as workerUrlModule from "./worker-url.ts";
 // Own the forecast texture separately from the historical coverage texture.
 // Worker termination cancels downloads and bounds state across rapid changes.
-function createForecast(THREE: typeof import("../three"), map: any, uniforms: any, status: any, cloudSystem: any, historical: any, placeholder: any) {
-    let worker: Worker | undefined, cached: any, requested = false, valid = 0;
+function createForecast(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>, status: import("./environment").EnvironmentStatus, cloudSystem: { setPreset: (arg0: string | number) => void; }, historical: () => import("three").Texture | undefined, placeholder: DataTexture) {
+    let worker: Worker | undefined, cached: DataTexture, requested = false, valid = 0;
     function stop() {
         worker?.terminate();
         worker = undefined;
     }
-    function setPreset(id: string) {
+    function setPreset(id: string | number) {
         requested = id === "forecast";
         stop();
         uniforms.cloudMap.value = historical() || placeholder;

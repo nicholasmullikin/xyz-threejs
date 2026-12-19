@@ -100,7 +100,7 @@ describe("DataSource", function () {
             mapView = {
                 theme: {},
                 projection: {}
-            } as any;
+            } as MapView;
             dataSource = new TestDataSource();
         });
 
@@ -194,13 +194,13 @@ describe("DataSource", function () {
 
             it("throws if different mapview is passed", function () {
                 dataSource.attach(mapView);
-                expect(() => dataSource.detach({} as any)).to.throw;
+                expect(() => dataSource.detach({} as MapView)).to.throw;
             });
         });
 
         describe("setTheme", function () {
             it("has an empty default implementation", function () {
-                expect(() => dataSource.setTheme({} as any)).to.not.throw;
+                expect(() => dataSource.setTheme({} as import("@xyzmaps/harp-datasource-protocol").Theme)).to.not.throw;
             });
         });
 
@@ -212,7 +212,7 @@ describe("DataSource", function () {
 
         describe("updateTile", function () {
             it("has an empty default implementation", function () {
-                expect(() => dataSource.updateTile({} as any)).to.not.throw;
+                expect(() => dataSource.updateTile({} as Tile)).to.not.throw;
             });
         });
 
@@ -284,18 +284,18 @@ describe("DataSource", function () {
 
         describe("canGetTile", function () {
             it("has a default implementation", function () {
-                expect(dataSource.canGetTile(5, { level: 5 } as any)).to.be.true;
-                expect(dataSource.canGetTile(5, { level: 4 } as any)).to.be.true;
-                expect(dataSource.canGetTile(4, { level: 4 } as any)).to.be.true;
-                expect(dataSource.canGetTile(5, { level: 6 } as any)).to.be.false;
+                expect(dataSource.canGetTile(5, { level: 5 } as TileKey)).to.be.true;
+                expect(dataSource.canGetTile(5, { level: 4 } as TileKey)).to.be.true;
+                expect(dataSource.canGetTile(4, { level: 4 } as TileKey)).to.be.true;
+                expect(dataSource.canGetTile(5, { level: 6 } as TileKey)).to.be.false;
             });
         });
 
         describe("shouldSubdivide", function () {
             it("subdivides if tilekey is smaller than zoom level", function () {
-                expect(dataSource.shouldSubdivide(5, { level: 1 } as any)).to.be.true;
-                expect(dataSource.shouldSubdivide(5, { level: 5 } as any)).to.be.true;
-                expect(dataSource.shouldSubdivide(5, { level: 6 } as any)).to.be.false;
+                expect(dataSource.shouldSubdivide(5, { level: 1 } as TileKey)).to.be.true;
+                expect(dataSource.shouldSubdivide(5, { level: 5 } as TileKey)).to.be.true;
+                expect(dataSource.shouldSubdivide(5, { level: 6 } as TileKey)).to.be.false;
             });
         });
 
@@ -306,14 +306,14 @@ describe("DataSource", function () {
                     zoomLevel <= dataSource.maxDataLevel;
                     zoomLevel++
                 ) {
-                    expect(dataSource.shouldRenderText(zoomLevel, {} as any)).to.be.true;
+                    expect(dataSource.shouldRenderText(zoomLevel, {} as TileKey)).to.be.true;
                 }
             });
         });
 
         describe("requestUpdate", function () {
             it("dispatches an update event", function () {
-                const spy = sinon.spy((e: any) => {
+                const spy = sinon.spy((e: THREE.Event) => {
                     // This behavior changed with r127
                     expect(e.target).to.equal(dataSource);
                 });

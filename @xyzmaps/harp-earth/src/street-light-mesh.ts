@@ -1,3 +1,4 @@
+import type { GeoCoordinatesLike } from "@xyzmaps/harp-geoutils";
 // Two quads per fixture draw a soft ground pool and the visible luminaire.
 // Depth testing lets intervening buildings, terrain and trees hide the light.
 const vertex = `
@@ -40,7 +41,7 @@ void main(){
     vec3 lamp=mix(vec3(1.,.58,.28),vec3(.96,.83,.64),seed);
     gl_FragColor=vec4(lamp*intensity*weight,1.);
 }`;
-function streetLightMesh(THREE: typeof import("../three"), map: any, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"], capacity: number, uniforms: any) {
+function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"], capacity: number, uniforms: Record<string, import("three").IUniform>) {
     const anchor = new THREE.Vector3(),
         up = new THREE.Vector3(),
         east = new THREE.Vector3(),
@@ -65,7 +66,7 @@ function streetLightMesh(THREE: typeof import("../three"), map: any, height: Ret
     g.setAttribute("slopeSeed", slopes);
     const sampled = new WeakMap(),
         target = new THREE.Vector3();
-    function update(points: any, center: any, versions: any) {
+    function update(points: { mx: number; my: number; index: number; id: number; record: Uint16Array }[], center: GeoCoordinatesLike, versions: ReadonlyMap<number, number | string>) {
         map.projection.projectPoint(center, anchor);
         up.copy(anchor).normalize();
         east.set(-up.y, up.x, 0).normalize();

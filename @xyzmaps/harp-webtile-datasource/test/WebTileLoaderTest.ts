@@ -23,15 +23,17 @@ const { expect } = chai;
 
 describe("WebTileLoader", function () {
     const tileKey: TileKey = TileKey.fromRowColumnLevel(0, 0, 0);
-    const mapView = ({
+    const mapView = {
         projection: webMercatorProjection
-    } as any) as MapView;
+    } as unknown as MapView;
     const texture = new THREE.Texture();
     const copyRightInfo: CopyrightInfo[] = [];
     const renderOrder: number = 42;
     const opacity: number = 1;
     const getTextureStub = sinon.stub();
-    const dataProvider: WebTileDataProvider = { getTexture: getTextureStub } as any;
+    const dataProvider: WebTileDataProvider = {
+        getTexture: getTextureStub
+    } as unknown as WebTileDataProvider;
     let dataSource: WebTileDataSource;
     let tile: Tile;
     let loggerWasEnabled = true;

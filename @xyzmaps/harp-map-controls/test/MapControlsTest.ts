@@ -21,22 +21,37 @@ const { expect } = chai;
 
 import { MapControls } from "../lib/MapControls";
 
-declare const global: any;
+declare const global: {
+    window?: Pick<Window, "addEventListener" | "removeEventListener">;
+    requestAnimationFrame?: (callback: FrameRequestCallback) => void;
+    performance?: Pick<Performance, "now">;
+};
+
+type ControlInternals = {
+    getPointerPosition(): { x: number; y: number };
+    mouseMove(event: Partial<MouseEvent>): void;
+    touchMove(event: { touches: unknown[]; preventDefault(): void; stopPropagation(): void }): void;
+    updateTouches(): void;
+    m_touchState: { touches: { length: number } };
+};
 
 describe("MapControls", function () {
     const DEFAULT_CANVAS_WIDTH = 800;
     const DEFAULT_CANVAS_HEIGHT = 600;
     let sandbox: sinon.SinonSandbox;
-    let domElement: any;
+    let domElement: HTMLElement;
     const inNodeContext = typeof window === "undefined";
     let canvas: HTMLCanvasElement;
     let mapViewOptions: MapViewOptions;
     let mapView: MapView;
     let mapControls: MapControls;
     let camera: THREE.Camera;
-    let updateStub: sinon.SinonStub<any>;
-    let lookAtStub: sinon.SinonStub<any>;
-    let orbitAroundScreenPointSpy: sinon.SinonSpy<any>;
+    let updateStub: sinon.SinonStub;
+    let lookAtStub: sinon.SinonStub;
+    let orbitAroundScreenPointSpy: sinon.SinonSpy<
+        Parameters<typeof MapViewUtils.orbitAroundScreenPoint>,
+        void
+    >;
 
     const eventMap: Map<string, EventListener> = new Map();
 
@@ -52,12 +67,12 @@ describe("MapControls", function () {
             stopPropagation: () => {
                 /*noop*/
             }
-        } as any);
+        } as unknown as Event);
     }
 
     function dblClick() {
         const mouseDblClickHandler = eventMap.get("dblclick")!;
-        mouseDblClickHandler({ clientX: 0, clientY: 0 } as any);
+        mouseDblClickHandler({ clientX: 0, clientY: 0 } as unknown as Event);
     }
 
     function dblTap() {
@@ -71,9 +86,12 @@ describe("MapControls", function () {
             stopPropagation: () => {
                 /*noop*/
             }
-        } as any;
+        } as unknown as TouchEvent;
         for (let i = 0; i < 2; i++) {
-            touchStartHandler({ ...fakeTouchEvent, touches: [{ clientX: 400, clientY: 300 }] } as any);
+            touchStartHandler({
+                ...fakeTouchEvent,
+                touches: [{ clientX: 400, clientY: 300 }]
+            } as unknown as Event);
             touchEndHandler(fakeTouchEvent);
         }
     }
@@ -89,7 +107,7 @@ describe("MapControls", function () {
             stopPropagation: () => {
                 /*noop*/
             }
-        } as any);
+        } as unknown as Event);
 
         if (inNodeContext) {
             const moveHandler = eventMap.get("mousemove");
@@ -107,7 +125,7 @@ describe("MapControls", function () {
                 stopPropagation: () => {
                     /*noop*/
                 }
-            } as any);
+            } as unknown as Event);
 
             eventMap.get("mouseup")!({
                 clientX: x,
@@ -119,7 +137,7 @@ describe("MapControls", function () {
                 stopPropagation: () => {
                     /*noop*/
                 }
-            } as any);
+            } as unknown as Event);
         } else {
             window.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y }));
             window.dispatchEvent(new MouseEvent("mouseup", { clientX: x, clientY: y, button }));
@@ -143,7 +161,7 @@ describe("MapControls", function () {
             stopPropagation: () => {
                 /*noop*/
             }
-        } as any);
+        } as unknown as Event);
         eventMap.get("touchmove")!({
             touches: endTouches,
             preventDefault: () => {
@@ -152,7 +170,7 @@ describe("MapControls", function () {
             stopPropagation: () => {
                 /*noop*/
             }
-        } as any);
+        } as unknown as Event);
         eventMap.get("touchend")!({
             touches: endTouches,
             preventDefault: () => {
@@ -161,12 +179,12 @@ describe("MapControls", function () {
             stopPropagation: () => {
                 /*noop*/
             }
-        } as any);
+        } as unknown as Event);
     }
 
     before(function () {
         if (inNodeContext) {
-            const theGlobal: any = global;
+            const theGlobal = global;
             theGlobal.requestAnimationFrame = (callback: (time: DOMHighResTimeStamp) => void) => {
                 setTimeout(callback, 0, 1);
             };
@@ -177,7 +195,7 @@ describe("MapControls", function () {
                     return (time += 20);
                 }
             };
-            (global as any).window = {
+            global.window = {
                 addEventListener: (eventName: string, func: EventListener) => {
                     eventMap.set(eventName, func);
                 },
@@ -208,11 +226,11 @@ describe("MapControls", function () {
             style: { width: `${DEFAULT_CANVAS_WIDTH}`, height: `${DEFAULT_CANVAS_HEIGHT}` },
             clientWidth: DEFAULT_CANVAS_WIDTH,
             clientHeight: DEFAULT_CANVAS_HEIGHT
-        } as any;
-        mapView = sandbox.createStubInstance(MapView) as any;
+        } as unknown as HTMLElement;
+        mapView = sandbox.createStubInstance(MapView) as unknown as MapView;
         sandbox.stub(mapView, "renderer").get(() => ({ domElement }));
-        updateStub = mapView.update as any;
-        lookAtStub = mapView.lookAt as any;
+        updateStub = mapView.update as sinon.SinonStub;
+        lookAtStub = mapView.lookAt as sinon.SinonStub;
 
         orbitAroundScreenPointSpy = sandbox.spy(MapViewUtils, "orbitAroundScreenPoint");
 
@@ -286,10 +304,12 @@ describe("MapControls", function () {
     it("correctly updates mapView on mouse move", function () {
         const controls = new MapControls(mapView);
         sandbox.stub(controls, "dispatchEvent");
-        sandbox.stub(controls as any, "getPointerPosition").returns({ x: 0, y: 0 });
+        sandbox
+            .stub(controls as unknown as ControlInternals, "getPointerPosition")
+            .returns({ x: 0, y: 0 });
 
         expect(updateStub.callCount).to.be.equal(0);
-        (controls as any).mouseMove({
+        (controls as unknown as ControlInternals).mouseMove({
             preventDefault: sandbox.stub(),
             stopPropagation: sandbox.stub()
         });
@@ -298,13 +318,15 @@ describe("MapControls", function () {
 
     it("correctly updates mapView on touch move", function () {
         const controls = new MapControls(mapView);
-        (controls as any).m_touchState.touches = { length: 5 };
-        sandbox.stub(controls as any, "updateTouches");
+        (controls as unknown as ControlInternals).m_touchState.touches = { length: 5 };
+        sandbox.stub(controls as unknown as ControlInternals, "updateTouches");
         sandbox.stub(controls, "dispatchEvent");
-        sandbox.stub(controls as any, "getPointerPosition").returns({ x: 0, y: 0 });
+        sandbox
+            .stub(controls as unknown as ControlInternals, "getPointerPosition")
+            .returns({ x: 0, y: 0 });
 
         expect(updateStub.callCount).to.be.equal(0);
-        (controls as any).touchMove({
+        (controls as unknown as ControlInternals).touchMove({
             touches: [],
             preventDefault: sandbox.stub(),
             stopPropagation: sandbox.stub()
@@ -393,16 +415,20 @@ describe("MapControls", function () {
                         mapControls.maxTiltAngle = 90;
 
                         mapControls.zoomOnTargetPosition(0, 0.1, 6);
-                        const oldTarget = MapViewUtils.getTargetAndDistance(projection, camera)
-                            .target;
+                        const oldTarget = MapViewUtils.getTargetAndDistance(
+                            projection,
+                            camera
+                        ).target;
                         const expAzimuth = MapViewUtils.extractSphericalCoordinatesFromLocation(
                             mapView,
                             camera,
                             projection.unprojectPoint(oldTarget)
                         ).azimuth;
                         mapControls.zoomOnTargetPosition(0, 0.2, 7);
-                        const newTarget = MapViewUtils.getTargetAndDistance(projection, camera)
-                            .target;
+                        const newTarget = MapViewUtils.getTargetAndDistance(
+                            projection,
+                            camera
+                        ).target;
                         const actualAzimuth = MapViewUtils.extractSphericalCoordinatesFromLocation(
                             mapView,
                             camera,
@@ -559,12 +585,12 @@ describe("MapControls", function () {
             sandbox
                 .stub(THREE, "WebGL1Renderer")
                 .returns(TestUtils.getWebGLRendererStub(sandbox, clearColorStub));
-            canvas = ({
+            canvas = {
                 clientWidth: 1,
                 clientHeight: 1,
                 addEventListener: sinon.stub(),
                 removeEventListener: sinon.stub()
-            } as unknown) as HTMLCanvasElement;
+            } as unknown as HTMLCanvasElement;
             mapViewOptions = {
                 canvas,
                 // Both options cause the `addDataSource` method to be called, which we can't

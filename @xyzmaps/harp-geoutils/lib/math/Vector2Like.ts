@@ -20,6 +20,6 @@ export interface Vector2Like {
     y: number;
 }
 
-export function isVector2Like(v: any): v is Vector2Like {
-    return v && typeof v.x === "number" && typeof v.y === "number";
+export function isVector2Like(v: unknown): v is Vector2Like {
+    return typeof v === "object" && v !== null && "x" in v && typeof v.x === "number" && "y" in v && typeof v.y === "number";
 }

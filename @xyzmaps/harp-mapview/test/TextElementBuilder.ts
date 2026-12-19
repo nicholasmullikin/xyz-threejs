@@ -57,7 +57,7 @@ export class TextElementBuilder {
     private m_yOffset: number | undefined;
     private m_featureId: number | undefined;
     private m_pathLengthSqr: number | undefined;
-    private m_userData: any;
+    private m_userData: unknown;
     private m_mayOverlap: boolean = DEF_MAY_OVERLAP;
 
     withPoiInfo(poiInfoBuilder: PoiInfoBuilder): TextElementBuilder {
@@ -109,7 +109,7 @@ export class TextElementBuilder {
         return this;
     }
 
-    withUserData(data: any): TextElementBuilder {
+    withUserData(data: unknown): TextElementBuilder {
         this.m_userData = data;
         return this;
     }

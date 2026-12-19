@@ -9,7 +9,7 @@ req("webpack")(["main", "worker"].map(name => ({
     target: name === "main" ? "web" : "webworker",
     entry: path.join(example, "terrain-only", name + ".ts"),
     output: { path: out, filename: name + ".js" }
-})), (error: any, stats: any) => {
+})), (error: Error | null, stats: import("webpack").MultiStats) => {
     if (error || stats.hasErrors()) throw error || Error(stats.toString())
     for (const build of stats.stats)
         for (const file of build.compilation.fileDependencies)

@@ -46,7 +46,7 @@ const configs = [
             // The interactive entry is addressed by its content so returning
             // visitors can reuse it without a revalidation round trip. Both
             // entry points and their lazy chunks use content-addressed URLs.
-            filename: (pathData: any) =>
+            filename: (pathData: { chunk: { name: string; }; }) =>
                 ["rendering_globe-atmosphere_bundle", "earth-background.bundle"].includes(pathData.chunk.name)
                     ? "[name].[contenthash:12].js"
                     : "[name].js",
@@ -126,7 +126,7 @@ const configs = [
 ];
 const sha = (b: string | Buffer) => crypto.createHash("sha256").update(b).digest("hex");
 require("./build-atmosphere-lut.cts").build();
-webpack(configs, (error: any, stats: any) => {
+webpack(configs, (error: Error | null, stats: import("webpack").MultiStats) => {
     if (error || stats.hasErrors()) {
         console.error(error || stats.toString());
         process.exitCode = 1;
@@ -160,9 +160,9 @@ webpack(configs, (error: any, stats: any) => {
     );
     const html =
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Interactive Earth</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:black}#mapCanvas{width:100%;height:100%;position:absolute;inset:0}#copyrightNotice{display:none}</style><script defer src="rendering_globe-atmosphere_bundle.js"></script></head><body><canvas id="mapCanvas"></canvas><div id="app"></div><div id="copyrightNotice"></div></body></html>\n';
-    const browser = stats.stats.find((s: any) => s.compilation.name === "browser").compilation;
+    const browser = stats.stats.find(s => s.compilation.name === "browser")!.compilation;
     const interactive = browser.entrypoints
-        .get("rendering_globe-atmosphere_bundle")
+        .get("rendering_globe-atmosphere_bundle")!
         .getFiles()
         .find((name: string) => /^rendering_globe-atmosphere_bundle\.[a-f0-9]{12}\.js$/.test(name));
     if (!interactive) throw Error("Missing hashed interactive entry");
@@ -173,7 +173,7 @@ webpack(configs, (error: any, stats: any) => {
         path.join(destination, "rendering_globe-atmosphere_bundle.js")
     );
     const background = browser.entrypoints
-        .get("earth-background.bundle")
+        .get("earth-background.bundle")!
         .getFiles()
         .find((name: string) => /^earth-background\.bundle\.[a-f0-9]{12}\.js$/.test(name));
     if (!background) throw Error("Missing hashed background entry");
@@ -192,8 +192,8 @@ webpack(configs, (error: any, stats: any) => {
         ["earth-weather", "earth-weather"],
         ["earth-road-worker", "earth-road-worker"]
     ].map(([compilationName, workerName]) => {
-        const compilation = stats.stats.find((s: any) => s.compilation.name === compilationName)?.compilation;
-        const name = compilation?.getAssets().map((asset: any) => asset.name).find((file: string) =>
+        const compilation = stats.stats.find(s => s.compilation.name === compilationName)?.compilation;
+        const name = compilation?.getAssets().map(asset => asset.name).find((file: string) =>
             new RegExp(`^${workerName}\\.[a-f0-9]{12}\\.js$`).test(file)
         );
         if (!name) throw Error(`Missing hashed worker ${workerName}`);
@@ -204,12 +204,11 @@ webpack(configs, (error: any, stats: any) => {
         `<meta name="earth-worker-${workerName}" content="${name}">`
     ).join("");
     // Retain prior lazy chunks when a page crosses a deployment boundary.
-    const versionedMeta = browser.getAssets().concat(workers)
-        .map((asset: any) => asset.name)
+    const versionedMeta = browser.getAssets().map(asset => asset.name).concat(workers.map(worker => worker.name))
         .filter((name: string) => /^(?:[0-9]+|earth-[a-z0-9-]+|earth-background\.bundle|rendering_globe-atmosphere_bundle)\.[a-f0-9]{12}\.js$/.test(name))
-        .map((name: any) => `<meta name="earth-versioned-asset" content="${name}">`)
+        .map((name: string) => `<meta name="earth-versioned-asset" content="${name}">`)
         .join("");
-    const sharedFiles = new Set(stats.stats.flatMap((s: any) => s.compilation.getAssets().map((asset: any) => asset.name)));
+    const sharedFiles = new Set(stats.stats.flatMap(s => s.compilation.getAssets().map(asset => asset.name)));
     for (const name of fs.readdirSync(destination)) {
         if (
             /^(?:[0-9]+|earth-[a-z0-9-]+|earth-background\.bundle|rendering_globe-atmosphere_bundle)\.[a-f0-9]{12}\.js(?:\.map|\.LICENSE\.txt)?$/.test(name) &&
@@ -226,17 +225,17 @@ webpack(configs, (error: any, stats: any) => {
         ["earth-background.bundle", "earth-background.html", "Earth background"]
     ]) {
         const entries = browser.entrypoints
-            .get(entry)
+            .get(entry)!
             .getFiles()
             .filter((name: string) => name.endsWith(".js"));
         const scripts = entries
-            .map((name: any) => `<script defer src="${name}"></script>`)
+            .map((name) => `<script defer src="${name}"></script>`)
             .join("");
         let page = html.replace("<title>", workerMeta + versionedMeta + "<title>")
             .replace("Interactive Earth", title);
         const scriptTag = '<script defer src="rendering_globe-atmosphere_bundle.js"></script>';
         if (entry === "rendering_globe-atmosphere_bundle") {
-            const engine = browser.getAssets().find((asset: any) => /^earth-map\.[a-f0-9]{12}\.js$/.test(asset.name));
+            const engine = browser.getAssets().find((asset: { name: string; }) => /^earth-map\.[a-f0-9]{12}\.js$/.test(asset.name));
             if (!engine) throw Error("Missing lazy Earth map engine");
             const surface = require(path.join(source, "resources/opening-surface.json")).background;
             const { drawOpeningSphere } = require(path.join(source, "opening-sphere.ts"));
@@ -248,7 +247,7 @@ webpack(configs, (error: any, stats: any) => {
                 `window.drawEarthOpening = surface => ${draw};\n`);
             // Start the downloads before the first canvas upload can block the main thread.
             // Keep execution behind the first paint and leave Explore chunks lazy.
-            const preload = entries.map((name: any) => `<link rel="preload" as="script" href="${name}">`).join("");
+            const preload = entries.map((name) => `<link rel="preload" as="script" href="${name}">`).join("");
             page = page.replace(scriptTag, preload)
                 .replace("</body>", `<div id="earth-start" aria-hidden="true" style="position:absolute;inset:0;pointer-events:none;background:${surface}"></div>
 <template id="earth-entries">${scripts}</template>
@@ -296,7 +295,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         .join("\n\n");
     fs.writeFileSync(path.join(destination, "earth-buildings-worker.LICENSE.txt"), licenses);
     fs.writeFileSync(path.join(destination, "earth-road-worker.LICENSE.txt"), licenses);
-    const inputs: Record<string, any> = {};
+    const inputs: Record<string, string> = {};
     for (const compilation of stats.stats)
         for (const file of compilation.compilation.fileDependencies) {
             if (
@@ -337,10 +336,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         "@xyzmaps/harp-examples/src/earth/earth-theme.json"
     ])
         inputs[file] = sha(fs.readFileSync(path.join(root, file)));
-    const walk = (dir: any) =>
+    const walk = (dir: string): string[] =>
         fs
             .readdirSync(dir, { withFileTypes: true })
-            .flatMap((e: any) =>
+            .flatMap((e: import("node:fs").Dirent) =>
                 e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
             );
     for (const file of walk(path.join(source, "resources")))
@@ -349,7 +348,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         walk(destination)
             .filter((f: string) => !f.endsWith("earth-build.json"))
             .sort()
-            .map((f: any) => [path.relative(destination, f), sha(fs.readFileSync(f))])
+            .map((f) => [path.relative(destination, f), sha(fs.readFileSync(f))])
     );
     const sortedInputs = Object.fromEntries(
         Object.entries(inputs).sort(([a], [b]) => a.localeCompare(b))

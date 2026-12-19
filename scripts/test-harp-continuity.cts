@@ -6,7 +6,7 @@ const { create } = terrainRequire("./continuity.ts")
 const { createTerrainGeomorph, setTerrainRetreat, sampleNativeTerrain } = packageRequire("@xyzmaps/harp-terrain-datasource/geomorph/index.ts")
 const W = 64,
   N = W - 1
-function tile(z: number, x: number | undefined, y: number | undefined, W = 64) {
+function tile(z: number, x: number, y: number, W = 64) {
   const N = W - 1
   const center = new THREE.Vector3(x! * 10, y! * 10, 17)
   const rotation = new THREE.Matrix4().makeRotationX(0.37)
@@ -44,7 +44,7 @@ function tile(z: number, x: number | undefined, y: number | undefined, W = 64) {
     frame,
   }
 }
-const read = (t: any, i: number, field = "position") => {
+const read = (t: ReturnType<typeof tile>, i: number, field = "position") => {
   const v = new THREE.Vector3().fromBufferAttribute(
     t.objects[0].geometry.attributes[field],
     i,
@@ -54,7 +54,7 @@ const read = (t: any, i: number, field = "position") => {
     : v.applyMatrix3(new THREE.Matrix3().setFromMatrix4(t.frame))
 }
 // Independently compare every pair of adjoining borders, including endpoints.
-function assertContinuous(tiles: any) {
+function assertContinuous(tiles: ReturnType<typeof tile>[]) {
   let pairs = 0
   for (const a of tiles)
     for (const b of tiles) {
@@ -69,7 +69,7 @@ function assertContinuous(tiles: any) {
         start = yy / s - y
       } else if (yy === (y + 1) * s && xx >= x * s && xx < (x + 1) * s) {
         ia = (i: number) => N * W + i
-        ib = (i: any) => i
+        ib = (i: number) => i
         start = xx / s - x
       } else if (
         zz > z &&
@@ -86,7 +86,7 @@ function assertContinuous(tiles: any) {
         xx >= x * s &&
         xx < (x + 1) * s
       ) {
-        ia = (i: any) => i
+        ia = (i: number) => i
         ib = (i: number) => N * W + i
         start = xx / s - x
       } else continue
@@ -280,7 +280,7 @@ test("every desired terrain leaf has exactly one selected ancestor at every posi
         if (k.level === 0) break
       }
       assert.equal(
-        selected.filter((e: any) => ancestors.has(e.tileKey.mortonCode())).length,
+        selected.filter((e: { tileKey: { mortonCode: () => unknown } }) => ancestors.has(e.tileKey.mortonCode())).length,
         1,
       )
     }
@@ -300,11 +300,11 @@ test("streamed tile exchanges match a fresh stitch and leave distant meshes resi
   ]
   const meshes = coordinates.map(args => tile(...args))
   const source = {}
-  const update = (fn: any, tiles: any) =>
+  const update = (fn: (entries: Array<{dataSource: object; renderedTiles: Map<number, ReturnType<typeof tile>>}>) => void, tiles: ReturnType<typeof tile>[]) =>
     fn([
       {
         dataSource: source,
-        renderedTiles: new Map(tiles.map((t: any, i: any) => [i, t])),
+        renderedTiles: new Map(tiles.map((t, i) => [i, t])),
       },
     ])
   const reconcile = create(THREE, source)
@@ -359,16 +359,16 @@ test("cold terrain requests establish broad coverage before detail and retain a 
     distance: i,
   }))
   const cache = new Map(),
-    state = (k: any) => cache.get(k.mortonCode())
+    state = (k: {mortonCode(): number}) => cache.get(k.mortonCode())
   const plan = () => planTerrainTiles(desired, state, [])
   const cold = plan()
   assert.equal(cold.rendered.length, 0)
   assert.equal(cold.requests.length, 2)
-  assert.ok(cold.requests.every((e: any) => e.tileKey.level === 12))
+  assert.ok(cold.requests.every((e: { tileKey: { level: number } }) => e.tileKey.level === 12))
   cache.set(cold.requests[0].tileKey.mortonCode(), "ready")
   const next = planTerrainTiles(
     desired, state, [], 1, undefined, undefined,
-    (k: any) => (k.mortonCode() < start + 64 ? 1 : 0),
+    (k: { mortonCode: () => number }) => (k.mortonCode() < start + 64 ? 1 : 0),
   )
   assert.equal(
     next.requests[0].tileKey.mortonCode(),
@@ -378,7 +378,7 @@ test("cold terrain requests establish broad coverage before detail and retain a 
   for (const e of cold.requests) cache.set(e.tileKey.mortonCode(), "ready")
   for (let step = 0; step < 20; step++) {
     const current = plan(),
-      drawing = new Set(current.rendered.map((e: any) => e.tileKey.mortonCode()))
+      drawing = new Set(current.rendered.map((e: {tileKey: {mortonCode(): number}}) => e.tileKey.mortonCode()))
     for (const leaf of desired) {
       let k = leaf.tileKey,
         count = 0
@@ -397,7 +397,7 @@ test("cold terrain requests establish broad coverage before detail and retain a 
       assert.equal(current.rendered.length, desired.length)
       return
     }
-    const pending = current.requests.filter((e: any) => state(e.tileKey) !== "ready")
+    const pending = current.requests.filter((e: {tileKey: {mortonCode(): number}}) => state(e.tileKey) !== "ready")
     assert.ok(pending.length > 0 && pending.length <= 12)
     for (const e of pending) cache.set(e.tileKey.mortonCode(), "ready")
   }
@@ -557,7 +557,7 @@ test("terrain fetch cancellation interrupts retry backoff and HTTP 404 needs no 
     controller = new AbortController()
   let requests = 0
   try {
-    ;(global as Record<string, any>).fetch = async () => {
+    ;(global as Record<string, unknown>).fetch = async () => {
       requests++
       return { ok: false, status: 503 }
     }
@@ -566,7 +566,7 @@ test("terrain fetch cancellation interrupts retry backoff and HTTP 404 needs no 
     controller.abort()
     await assert.rejects(response, { name: "AbortError" })
     assert.equal(requests, 1)
-    ;(global as Record<string, any>).fetch = async () => ({ ok: false, status: 404 })
+    ;(global as Record<string, unknown>).fetch = async () => ({ ok: false, status: 404 })
     assert.deepEqual(await fetchTerrain(key, "test"), {
       kind: "empty-ocean-dem",
     })
@@ -609,15 +609,15 @@ test("camera motion defers new DEM work without reducing resident detail, then r
     start + 3,
     Math.floor((start + 256) / 64),
   ])
-  const state = (k: any) => (ready.has(k.mortonCode()) ? "ready" : undefined)
+  const state = (k: { mortonCode: () => number }) => (ready.has(k.mortonCode()) ? "ready" : undefined)
   try {
     const before = stream.update(map, desired, state, [], 0)
     camera.position.x = 200
     const moving = stream.update(map, desired, state, [], 16)
     const settled = stream.update(map, desired, state, [], 230)
-    const keys = (v: any) => v.rendered.map((e: any) => e.tileKey.mortonCode()).sort()
+    const keys = (v: {rendered: Array<{tileKey: {mortonCode(): number}}>}) => v.rendered.map((e: {tileKey: {mortonCode(): number}}) => e.tileKey.mortonCode()).sort()
     assert.deepEqual(keys(moving), keys(before))
-    assert.ok(moving.rendered.some((t: any) => t.tileKey.level === 15))
+    assert.ok(moving.rendered.some((t: { tileKey: { level: number } }) => t.tileKey.level === 15))
     assert.ok(moving.requests.length < before.requests.length)
     assert.deepEqual(keys(settled), keys(before))
     assert.equal(settled.requests.length, before.requests.length)
@@ -645,19 +645,19 @@ test("a newly visible sibling cannot replace resident fine terrain on a turn", (
   const loaded = new Set([ancestor, child, child + 1])
   const cut = planTerrainTiles(
     desired,
-    (k: any) => (loaded.has(k.mortonCode()) ? "ready" : undefined),
+    (k: { mortonCode: () => number }) => (loaded.has(k.mortonCode()) ? "ready" : undefined),
     [],
   )
   assert.equal(cut.rendered.length, 3)
   assert.deepEqual(
-    cut.rendered.filter((e: any) => !e.cropFrom).map((e: any) => e.tileKey.mortonCode()),
+    cut.rendered.filter((e: {cropFrom?: {mortonCode(): number}}) => !e.cropFrom).map((e: {tileKey: {mortonCode(): number}}) => e.tileKey.mortonCode()),
     [child, child + 1],
   )
-  const crop = cut.rendered.find((e: any) => e.cropFrom)
+  const crop = cut.rendered.find((e: {cropFrom?: {mortonCode(): number}}) => e.cropFrom)
   assert.equal(crop.cropFrom.mortonCode(), ancestor)
   assert.equal(crop.tileKey.mortonCode(), Math.floor((child + 7) / 4))
   assert.equal(
-    cut.rendered.some((e: any) => e.tileKey.mortonCode() === ancestor),
+    cut.rendered.some((e: { tileKey: { mortonCode: () => number } }) => e.tileKey.mortonCode() === ancestor),
     false,
   )
 })
@@ -728,15 +728,15 @@ test("compact elevation and terrain picking use the same triangles, including ed
   for (let face = 0; face < triCount; face++) {
     const ids = packed.index.subarray(3 * face, 3 * face + 3)
     const weights = [0.22, 0.63, 0.15]
-    const u = ids.reduce((a: number, k: number, j: any) => a + packed.uv[2 * k] * weights[j], 0)
+    const u = ids.reduce((a: number, k: number, j: number) => a + packed.uv[2 * k] * weights[j], 0)
     const v = ids.reduce(
-      (a: number, k: number, j: any) => a + (1 - packed.uv[2 * k + 1]) * weights[j],
+      (a: number, k: number, j: number) => a + (1 - packed.uv[2 * k + 1]) * weights[j],
       0,
     )
     const point = samplePosition(surface, u, v, {})
     for (const [coordinate, name] of ["x", "y", "z"].entries()) {
       const expected = ids.reduce(
-        (a: number, k: number, j: any) => a + packed.positions[3 * k + coordinate] * weights[j],
+        (a: number, k: number, j: number) => a + packed.positions[3 * k + coordinate] * weights[j],
         0,
       )
       assert.ok(Math.abs(expected - point[name]) < 1e-6)
@@ -836,7 +836,7 @@ test("seam-only normal repair matches full area-weighted normals, including inte
   compare()
   const plan = boundaryFaces(index, position.count, index.length, edge)
   assert.ok(plan.faces.length < index.length / 6)
-  const again = (indices: any, perimeter = edge) =>
+  const again = (indices: typeof index, perimeter = edge) =>
     boundaryFaces(indices, position.count, indices.length, perimeter)
   assert.equal(again(index.slice()), plan)
   const flipped = index.slice()
@@ -871,7 +871,7 @@ test("survey detail waits for its native base and retains it while masked childr
   const plan = () =>
     planTerrainTiles(
       desired,
-      (k: any) => cache.get(k.mortonCode()),
+      (k: { mortonCode: () => number }) => cache.get(k.mortonCode()),
       [],
       12,
       undefined,
@@ -988,10 +988,10 @@ test("source cooldown preserves resident close branches alongside regional image
     tileKey: key(n),
     offset: 0,
   }))
-  const ready = (k: any) => (k.mortonCode() === first ? "ready" : undefined)
+  const ready = (k: { mortonCode: () => number }) => (k.mortonCode() === first ? "ready" : undefined)
   const cut = regionalFallbackCut(desired, ready, 13)
   assert.deepEqual(
-    cut.map((e: any) => e.tileKey.mortonCode()),
+    cut.map((e: {tileKey: {mortonCode(): number}}) => e.tileKey.mortonCode()),
     [first, first + 1, first / 16 + 1],
   )
 })
@@ -1022,7 +1022,7 @@ test("retreat can prepare a missing native parent without replacing the resident
   const desired = [{ tileKey: leaf, offset: 0, distance: 0, area: 1 }]
   const previous = [{ tileKey: leaf, hasGeometry: true }]
   const stream = createTerrainStream()
-  const state = (tile: any) => (tile.level === 15 ? "ready" : undefined)
+  const state = (tile: { level: number }) => (tile.level === 15 ? "ready" : undefined)
   const first = stream.update(map, desired, state, previous, 0)
   assert.equal(first.complete, true)
   camera.position.y += 25
@@ -1127,7 +1127,7 @@ test("regional sunlight follows distant relief, Earth curvature and the date lin
 test("repeated terrain samples recover a smooth slope without rounding isolated cliffs", () => {
   const { removeRasterSteps } = terrainRequire("../raster/terrain-steps.ts")
   const size = 256
-  const grid = (f: any) => Float32Array.from({ length: size * size }, (_, i) =>
+  const grid = (f: (x: number, y: number) => number) => Float32Array.from({ length: size * size }, (_, i) =>
     f(i % size, Math.floor(i / size)))
   const repeated = grid((x: number, y: number) => 4 * (Math.floor(x / 4) + Math.floor(y / 4)))
   removeRasterSteps(repeated, size)
@@ -1257,14 +1257,14 @@ test("same-key terrain replacement retreats from the displayed ridge to the zoom
     new THREE.Vector3(0, 0, 100),
     new THREE.Vector3(0, 0, -1),
   )
-  function drawn(t: any, i: number) {
+  function drawn(t: ReturnType<typeof patch>, i: number) {
     const offset = t.geometry.attributes.terrainSourceOffset?.getX(i) ?? 0
     return (
       t.position.getZ(i) +
       offset * t.mesh.material.uniforms.terrainSourceScale.value
     )
   }
-  function frame(t: any, same: boolean, now: number) {
+  function frame(t: ReturnType<typeof patch>, same: boolean, now: number) {
     transition([t, neighbor], same, now)
     const height = drawn(t, 4)
     assert.ok(Math.abs(pick(ray, [t]).z - height) < 0.001)
@@ -1317,18 +1317,18 @@ test("live sweep measures a 30 m jump on a second vertex, excluding skipped fram
     min: -30000,
     max: 0,
   }
-  const mesh: Record<string, any> = {
+  const mesh = {
     geometry: {
       id: 1,
       attributes: { position: { count: 2, getZ: () => 0 } },
-      userData: { terrainTransition: morph },
+      userData: { terrainTransition: morph, terrainEdgePatch: undefined as { baseGeometry: number; baseCount: number; vertices: string[] } | undefined },
     },
   }
   const map = {
     tilt: 0,
     frameNumber: 0,
     earth: { environment: { setClouds() {} } },
-    lookAt(pose: any) {
+    lookAt(pose: { tilt: number }) {
       this.tilt = pose.tilt
     },
     update() {},
@@ -1348,8 +1348,8 @@ test("live sweep measures a 30 m jump on a second vertex, excluding skipped fram
     "(" + sweep.toString() + ")({distance:3500})",
     {
       window: { probe: { map } },
-      setTimeout: (cb: any) => cb(),
-      requestAnimationFrame(cb: any) {
+      setTimeout: (cb: () => void) => cb(),
+      requestAnimationFrame(cb: () => void) {
         tick++
         map.frameNumber += tick === 2 ? 2 : 1
         const tiles = map.visibleTileSet.dataSourceTileList[0].renderedTiles
@@ -1416,7 +1416,7 @@ test("Garibaldi z13 ridge retains its shared profile through the z12 to z10 hand
     new THREE.Vector3(0, (-1000 * 22) / 64, 2000),
     new THREE.Vector3(0, 0, -1),
   )
-  function picked(tile: any) {
+  function picked(tile: ReturnType<typeof patch>) {
     const mesh = tile.objects[0]
     return picker(ray, [
       {
@@ -1429,7 +1429,7 @@ test("Garibaldi z13 ridge retains its shared profile through the z12 to z10 hand
   }
   const ds = {},
     reconcile = createTerrainGeomorph(THREE, { projection: { type: 1 }, update() {} }, ds, 80000)
-  const draw = (neighbour: any) =>
+  const draw = (neighbour: ReturnType<typeof patch>) =>
     reconcile([
       {
         dataSource: ds,
@@ -1439,7 +1439,7 @@ test("Garibaldi z13 ridge retains its shared profile through the z12 to z10 hand
         ]),
       },
     ])
-  function height(tile: any, v: number) {
+  function height(tile: ReturnType<typeof patch>, v: number) {
     const g = tile.objects[0].geometry,
       k = tile.tileKey
     const x = 1296 * 2 ** (k.level - 13) - k.column
@@ -1455,7 +1455,7 @@ test("Garibaldi z13 ridge retains its shared profile through the z12 to z10 hand
       {},
     ).z
   }
-  function check(neighbour: any) {
+  function check(neighbour: ReturnType<typeof patch>) {
     for (let r = 16; r <= 24; r += 0.5) {
       const gap = Math.abs(height(fine, r / 64) - height(neighbour, r / 64))
       assert.ok(gap < 0.001, `edge gap at row ${r}: ${gap} m`)
@@ -1524,7 +1524,7 @@ test("the public hook only edits indexed terrain and restores packed and regular
   const reconcile = createTerrainGeomorph(
     THREE, { projection: { type: 1 }, update() {} }, source, 80000,
   )
-  const cover = (...tiles: any[]) =>
+  const cover = (...tiles: ReturnType<typeof tile>[]) =>
     [{ dataSource: source, renderedTiles: new Map(tiles.map((t, i) => [i, t])) }]
   reconcile(cover(a, b))
   assert.notDeepEqual(bg.attributes.position.array, snapshots[1].position)

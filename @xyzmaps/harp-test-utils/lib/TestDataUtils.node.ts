@@ -89,14 +89,14 @@ export function loadTestResourceNode(
 ): Promise<string>;
 
 /** @hidden */
-export function loadTestResourceNode(module: string, fileName: string, type: "json"): Promise<any>;
+export function loadTestResourceNode(module: string, fileName: string, type: "json"): Promise<unknown>;
 
 /** @hidden */
 export function loadTestResourceNode(
     module: string,
     fileName: string,
     type: "arraybuffer" | "text" | "json"
-): Promise<any> {
+): Promise<unknown> {
     const modulePath = path.dirname(require.resolve(module + "/package.json"));
     const filePath = path.join(modulePath, fileName);
 

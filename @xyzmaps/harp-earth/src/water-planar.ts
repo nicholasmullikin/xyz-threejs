@@ -1,13 +1,15 @@
+import type { ShaderMaterial } from "three";
+import type { Sky, Environment } from "./render-types";
 import * as waterHorizonModule from "./water-horizon.ts";
 import * as environmentModule from "./environment.ts";
 import * as atmosphereModule from "./atmosphere.ts";
 // Low-resolution local tangent plane. Use already resident terrain and building
 // geometry, never request imagery or terrain solely for a reflection.
 import { renderTo } from "./water-reflections.ts";
-function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: any, water: any, elevation: any, environment: any) {
-    const uniform = (value: any) => ({ value });
+function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, water: ReturnType<typeof import("./mapped-water").mappedWater>, elevation: import("./render-types").TerrainHeight, environment: Environment) {
+    const uniform = <T>(value: T) => ({ value });
     const uniforms = {
-        waterScene: uniform(null),
+        waterScene: uniform<import("three").Texture | null>(null),
         waterSceneReady: uniform(0),
         waterDiskVisibility: uniform(new THREE.Vector2(1, 1)),
         waterProjection: uniform(new THREE.Matrix4()),
@@ -21,7 +23,7 @@ function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/har
     scene.userData.earthPass = "waterShore";
     const captures = new Map(),
         reflectedEye = uniform(new THREE.Vector3());
-    function facadeCapture(source: any) {
+    function facadeCapture(source: ShaderMaterial) {
         let result = captures.get(source);
         if (!result) {
             result = new THREE.ShaderMaterial({
@@ -44,7 +46,7 @@ function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/har
         }
         return result;
     }
-    function release(event: any) {
+    function release(event: {target: ShaderMaterial}) {
         const source = event.target;
         source.removeEventListener("dispose", release);
         captures.get(source)?.dispose();
@@ -64,8 +66,8 @@ function planarProbe(THREE: typeof import("../three"), map: import("@xyzmaps/har
             planeUp: uniforms.waterPlaneUp,
             scale: uniform(0),
             fallbackDepth: uniform(1),
-            photo: uniform(null),
-            waterMask: uniform(null),
+            photo: uniform<import("three").Texture | null>(null),
+            waterMask: uniform<import("three").Texture | null>(null),
             maskTransform: uniform(new THREE.Vector4()),
             hasWaterMask: uniform(0),
             photoUv: uniform(new THREE.Vector4()),
@@ -120,12 +122,12 @@ void main(){
     const lastSun = new THREE.Vector3(),
         lastEye = new THREE.Vector3(),
         lastCenter = new THREE.Vector3();
-    let target: any,
+    let target: import("three").WebGLRenderTarget | undefined,
         inspectAfter = -Infinity,
         lastHash: number,
-        lastProjection: any,
-        lastAspect: any;
-    function update(entries: any, on: any, now: number) {
+        lastProjection: number,
+        lastAspect: number;
+    function update(entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[], on: boolean, now: number) {
         const main = map.camera,
             focus = map.worldTarget;
         if (!on || map.targetDistance > 6500 || document.hidden) {
@@ -145,7 +147,7 @@ void main(){
             if (!urban) {
                 // The mirrored camera sees hills outside the normal view. Retain
                 // resident coarse parents behind the visible cut to cover them.
-                map.forEachCachedTile((tile: any) => {
+                map.forEachCachedTile((tile) => {
                     if (
                         tile.tileKey.level >= 7 &&
                         tile.tileKey.level <= 11 &&

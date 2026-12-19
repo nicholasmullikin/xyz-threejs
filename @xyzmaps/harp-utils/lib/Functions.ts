@@ -8,14 +8,14 @@
 /**
  * Chains two functions for further assigning as one wrapped callback function
  */
-export function chainCallbacks<T extends (this: unknown, ...args: any[]) => any>(
+export function chainCallbacks<T extends (this: never, ...args: never[]) => unknown>(
     f1: T | null | undefined,
     f2: T
 ): T {
-    return function (this: any, ...args: any[]): ReturnType<T> {
+    return function (this: ThisParameterType<T>, ...args: Parameters<T>): ReturnType<T> {
         if (f1) {
-            f1.apply(this, args);
+            (f1 as unknown as (this: ThisParameterType<T>, ...args: Parameters<T>) => unknown).apply(this, args);
         }
-        return f2.apply(this, args);
-    } as T;
+        return (f2 as unknown as (this: ThisParameterType<T>, ...args: Parameters<T>) => ReturnType<T>).apply(this, args);
+    } as unknown as T;
 }

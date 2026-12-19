@@ -1,3 +1,5 @@
+import type { Object3D, WebGLMultipleRenderTargets, WebGLRenderTarget } from "three";
+import type { Sky, Environment } from "./render-types";
 import * as cloudLightingModule from "./cloud-lighting.ts";
 import * as cloudModelModule from "./cloud-model.ts";
 import * as environmentModule from "./environment.ts";
@@ -78,7 +80,7 @@ vec3 reflectedShore(vec3 sky,vec3 world,vec3 outgoing,float roughness){
  return mix(sky,reflected,confidence);
 }
 #endif`;
-function renderTo(renderer: any, target: any, scene: any, camera: any, THREE: typeof import("../three")) {
+function renderTo(renderer: import("three").WebGLRenderer, target: WebGLRenderTarget | WebGLMultipleRenderTargets | null, scene: Object3D, camera: import("three").Camera, THREE: typeof import("../three")) {
     const viewport = renderer.getViewport(new THREE.Vector4()),
         scissor = renderer.getScissor(new THREE.Vector4());
     const clear = renderer.getClearColor(new THREE.Color()),
@@ -101,13 +103,13 @@ function renderTo(renderer: any, target: any, scene: any, camera: any, THREE: ty
         renderer.autoClear = auto;
     }
 }
-function cloudProbe(THREE: typeof import("../three"), map: any, sky: any, env: any) {
-    const uniform = (value: any) => ({ value });
+function cloudProbe(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, env: Environment) {
+    const uniform = <T>(value: T) => ({ value });
     const uniforms = {
         waterEast: uniform(new THREE.Vector3()),
         waterNorth: uniform(new THREE.Vector3()),
         waterUp: uniform(new THREE.Vector3()),
-        waterCloudMap: uniform(null),
+        waterCloudMap: uniform<import("three").Texture | null>(null),
         waterCloudReady: uniform(0)
     };
     const stats = { draws: 0, bytes: 0 };
@@ -156,17 +158,17 @@ void main(){
         geometry = new THREE.PlaneGeometry(2, 2);
     scene.userData.earthPass = "waterClouds";
     scene.add(new THREE.Mesh(geometry, material));
-    let target: any,
+    let target: WebGLRenderTarget | undefined,
         last = -Infinity,
         lastTime = -Infinity,
-        preset: any,
-        weather: any,
-        previousLights: any,
+        preset: number | undefined,
+        weather: import("three").Texture | undefined,
+        previousLights: import("three").Texture | undefined,
         previousLightStep: number,
-        noise: any;
+        noise: import("three").Texture | undefined;
     const sun = new THREE.Vector3(),
         scratch = new THREE.Vector3();
-    function update(on: any, now: number) {
+    function update(on: boolean, now: number) {
         if (!on || !env.uniforms.cloudsEnabled.value || !env.status.noiseReady) {
             uniforms.waterCloudReady.value = 0;
             return;
@@ -207,7 +209,7 @@ void main(){
         east.normalize();
         uniforms.waterNorth.value.crossVectors(up, east);
         origin.value.copy(p).multiplyScalar(0.001);
-        const deck = env.cloudPresets.find((row: any) => row.id === kind);
+        const deck = env.cloudPresets.find((row) => row.id === kind);
         bounds.value.set(deck?.base ?? 0.35, deck?.top ?? 18);
         renderTo(map.renderer, target, scene, camera, THREE);
         stats.draws++;

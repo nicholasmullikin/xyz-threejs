@@ -142,19 +142,19 @@ export class TextElementBuilder {
         this.m_technique = technique;
 
         // Make sorting stable.
-        this.m_priority = getPropertyValue(technique.priority, this.m_env) ?? 0;
+        this.m_priority = (getPropertyValue(technique.priority, this.m_env) as number) ?? 0;
 
-        this.m_fadeNear = getPropertyValue(technique.fadeNear, this.m_env) ?? undefined;
-        this.m_fadeFar = getPropertyValue(technique.fadeFar, this.m_env) ?? undefined;
-        this.m_minZoomLevel = getPropertyValue(technique.minZoomLevel, this.m_env) ?? undefined;
-        this.m_maxZoomLevel = getPropertyValue(technique.maxZoomLevel, this.m_env) ?? undefined;
+        this.m_fadeNear = (getPropertyValue(technique.fadeNear, this.m_env) as number) ?? undefined;
+        this.m_fadeFar = (getPropertyValue(technique.fadeFar, this.m_env) as number) ?? undefined;
+        this.m_minZoomLevel = (getPropertyValue(technique.minZoomLevel, this.m_env) as number) ?? undefined;
+        this.m_maxZoomLevel = (getPropertyValue(technique.maxZoomLevel, this.m_env) as number) ?? undefined;
         this.m_distanceScale = technique.distanceScale ?? DEFAULT_TEXT_DISTANCE_SCALE;
         this.m_renderStyle = this.m_styleCache.getRenderStyle(technique);
         this.m_layoutStype = this.m_styleCache.getLayoutStyle(technique);
-        this.m_xOffset = getPropertyValue(technique.xOffset, this.m_env);
-        this.m_yOffset = getPropertyValue(technique.yOffset, this.m_env);
+        this.m_xOffset = (getPropertyValue(technique.xOffset, this.m_env) as number);
+        this.m_yOffset = (getPropertyValue(technique.yOffset, this.m_env) as number);
 
-        const techniqueRenderOrder = getPropertyValue(technique.renderOrder, this.m_env) ?? 0;
+        const techniqueRenderOrder = (getPropertyValue(technique.renderOrder, this.m_env) as number) ?? 0;
 
         if (!this.isValidRenderOrder(techniqueRenderOrder)) {
             const msg = `Unsupported large render order (${techniqueRenderOrder})`;

@@ -9,7 +9,7 @@ function hash(x: number, y: number, salt: number) {
     h = Math.imul(h ^ (h >>> 13), 3812015801);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-function bounds({ x, y, z }: any) {
+function bounds({ x, y, z }: import("./math").PageAddress) {
     const n = 2 ** z;
     return {
         left: Math.floor(((x * 360) / n) * pixelsPerDegree),
@@ -21,14 +21,14 @@ function bounds({ x, y, z }: any) {
         )
     };
 }
-function sourceTiles(box: any) {
+function sourceTiles(box: { left: number; right: number; top: number; bottom: number; }) {
     const out = [];
     for (let y = Math.floor(box.top / sourceSize); y * sourceSize < box.bottom; y++)
         for (let x = Math.floor(box.left / sourceSize); x * sourceSize < box.right; x++)
             out.push({ x, y });
     return out;
 }
-function patchInstances(tile: any, box: any, rasters: any, limit: number, needleleaf: number) {
+function patchInstances(tile: import("./math").PageAddress, box: { left: number; right: number; top: number; bottom: number; }, rasters: ReadonlyMap<string, {heights: ArrayLike<number>; mask?: ArrayLike<number>}>, limit: number, needleleaf: number) {
     const n = 2 ** tile.z,
         trees = [];
     for (let y = box.top; y < box.bottom; y++) {

@@ -124,7 +124,7 @@ export class MapMaterialAdapter {
             }
             const propDefinition = styledProperties![propName];
             if (Expr.isExpr(propDefinition) || typeof propDefinition === "function") {
-                this.m_dynamicProperties.push([propName, propDefinition as any]);
+                this.m_dynamicProperties.push([propName, propDefinition as Expr | StylePropertyEvaluator]);
             } else {
                 this.currentStyledProperties[propName] = propDefinition;
             }
@@ -227,13 +227,13 @@ export class MapMaterialAdapter {
     }
 
     private applyMaterialTextureProp(propName: string, value: Value) {
-        const m = this.material as any;
+        const m = this.material as unknown as Record<string, unknown>;
         // Wait until the texture is loaded for the first time on tile creation, that way,
         // the old texture properties can be copied to the new texture.
         if (!m[propName] || value === null) {
             return;
         }
-        const oldTexture = m[propName];
+        const oldTexture = m[propName] as THREE.Texture;
         let newTexture: THREE.Texture | undefined;
 
         if (typeof value === "string") {
@@ -241,7 +241,7 @@ export class MapMaterialAdapter {
                 m[propName] = texture;
             });
         } else if (typeof value === "object") {
-            const element = value as any;
+            const element = value as HTMLImageElement;
             const isImage = element.nodeName === "IMG";
             const isCanvas = element.nodeName === "CANVAS";
             if (isImage || isCanvas) {
@@ -270,7 +270,7 @@ export class MapMaterialAdapter {
     }
 
     private applyMaterialGenericProp(propName: string, value: Value) {
-        const m = this.material as any;
+        const m = this.material as unknown as Record<string, unknown>;
         if (m[propName] instanceof THREE.Color) {
             let colorValue = value;
             if (typeof colorValue !== "number") {
@@ -307,7 +307,7 @@ export class MapMaterialAdapter {
             this.material.opacity = actualOpacity;
         }
 
-        (this.material as any).color.setRGB(r, g, b);
+        (this.material as THREE.Material & { color: THREE.Color }).color.setRGB(r, g, b);
 
         const opaque = actualOpacity >= 1.0;
         if (!opaque) {

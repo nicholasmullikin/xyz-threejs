@@ -15,7 +15,7 @@ import * as sinon from "sinon";
  * https://stackoverflow.com/questions/17575790/environment-detection-node-js-or-browser
  */
 export function inBrowserContext() {
-    return function (this: any) {
+    return function (this: unknown) {
         return typeof window !== "undefined" && this === window;
     }.call(undefined);
 }
@@ -24,19 +24,19 @@ export function inBrowserContext() {
  * Check if we're executing in Web Worker environment.
  */
 export function inWebWorkerContext() {
-    return typeof self !== "undefined" && typeof (self as any).importScripts === "function";
+    return typeof self !== "undefined" && typeof (self as unknown as { importScripts?: unknown }).importScripts === "function";
 }
 
 /**
  * Define a suite that is executed only in Node.JS environment.
  */
 export function inNodeContext() {
-    return function (this: any) {
+    return function (this: unknown) {
         return typeof global !== "undefined" && this === global;
     }.call(undefined);
 }
 
-declare const global: any;
+declare const global: unknown;
 
 /**
  * Create stub of global constructor managed by sandbox.
@@ -50,14 +50,14 @@ declare const global: any;
  * @param name - name of global symbol to be constructor
  */
 export function stubGlobalConstructor(sandbox: sinon.SinonSandbox, name: string) {
-    const theGlobal: any = typeof window !== "undefined" ? window : global;
+    const theGlobal = (typeof window !== "undefined" ? window : global) as Record<string, { prototype: Record<string, unknown> }>;
     let prototype = theGlobal[name].prototype;
     const stub = sandbox.stub(theGlobal, name);
     while (prototype && prototype !== Object.prototype) {
         Object.getOwnPropertyNames(prototype).forEach(key => {
             stub.prototype[key] = sandbox.stub();
         });
-        prototype = prototype.__proto__;
+        prototype = Object.getPrototypeOf(prototype);
     }
     return stub;
 }
@@ -81,7 +81,7 @@ let afterHandlerInstalled: boolean = false;
  *
  * @hidden
  */
-let mochaCurrentTest: any; // any is used to skip import of whole 'Mocha' for one small typedef
+let mochaCurrentTest: Mocha.Test | undefined;
 
 /**
  * Repeats block of code until it passes without `AssertionError`.
@@ -130,9 +130,9 @@ export function willEventually<T = void>(test: () => T): Promise<T> {
                 const r = test();
                 lastWaitedError = undefined;
                 resolve(r);
-            } catch (error: any) {
-                if (error.constructor.name === "AssertionError") {
-                    lastWaitedError = error;
+            } catch (error: unknown) {
+                if ((error as Error).constructor.name === "AssertionError") {
+                    lastWaitedError = error as Error;
                     setTimeout(iteration, 1);
                 } else {
                     lastWaitedError = undefined;
@@ -151,17 +151,17 @@ export function willEventually<T = void>(test: () => T): Promise<T> {
  * that matches `errorMessagePattern`.
  */
 export async function assertRejected(
-    v: Promise<any> | (() => Promise<any>),
+    v: Promise<unknown> | (() => Promise<unknown>),
     errorMessagePattern: string | RegExp
 ) {
-    let r: any;
+    let r: unknown;
     try {
         r = await Promise.resolve(typeof v === "function" ? v() : v);
-    } catch (error: any) {
+    } catch (error: unknown) {
         if (typeof errorMessagePattern === "string") {
             errorMessagePattern = new RegExp(errorMessagePattern);
         }
-        assert.match(error.message, errorMessagePattern);
+        assert.match((error as Error).message, errorMessagePattern);
         return;
     }
     assert.fail(`expected exception that matches ${errorMessagePattern}, but received '${r}'`);
@@ -205,12 +205,12 @@ export function assertLogsSync(
             : errorMessagePattern;
     const capturedMessages: string[] = [];
     const original = channel[type];
-    const stub = sinon.stub(channel, type).callsFake((...args: any[]) => {
+    const stub = sinon.stub(channel, type).callsFake((...args: unknown[]) => {
         const message = args.join(" ");
         if (errorMessageRe.test(message)) {
             capturedMessages.push(message);
         } else {
-            original.apply(channel, args as [any?, ...any[]]);
+            original.apply(channel, args as [unknown?, ...unknown[]]);
         }
     });
     const cleanup = () => {
@@ -253,7 +253,7 @@ export function waitForEvent<T>(source: EventSource<T>, eventType: string): Prom
     }
 
     return new Promise<T>(resolve => {
-        const listener = (event: any) => {
+        const listener = (event: unknown) => {
             if (
                 currentTest !== mochaCurrentTest ||
                 (currentTest !== undefined && currentTest.state !== undefined)
@@ -285,7 +285,7 @@ let waitEventWaitedEvent: string | undefined;
  *  Note: Must be called only as `Mocha` `afterEach` hook. It expects `this` to be
  * `IHookCallbackContext`.
  */
-function reportAsyncFailuresAfterTestEnd(this: any) {
+function reportAsyncFailuresAfterTestEnd(this: Mocha.Context) {
     mochaCurrentTest = undefined;
 
     if (waitEventCleanup && waitEventWaitedEvent !== undefined) {
@@ -294,7 +294,7 @@ function reportAsyncFailuresAfterTestEnd(this: any) {
 
         // Note, this is actually mocha.IHookCallbackContext but it's not imported to not include
         // whole mocha dependency only for this very declaration.
-        this.test.error(
+        (this.test as Mocha.Hook).error(
             new Error(`waitEvent didn't receive '${waitEventWaitedEvent}' before test timeouted`)
         );
     }
@@ -306,9 +306,9 @@ function reportAsyncFailuresAfterTestEnd(this: any) {
         lastWaitedError = undefined;
         // Note, this is actually IHookCallbackContext but it's not imported to not include whole
         // mocha dependency only for this very declaration.
-        this.test.error(tmp);
+        (this.test as Mocha.Hook).error(tmp);
     }
-    return {};
+    return;
 }
 
 if (typeof beforeEach !== "undefined") {

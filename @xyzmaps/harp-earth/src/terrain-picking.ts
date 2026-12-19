@@ -1,3 +1,11 @@
+export interface PickRecord {
+    tile: {disposed?: boolean};
+    mesh: import("three").Mesh;
+    matrix: import("three").Matrix4;
+    inverse?: import("three").Matrix4;
+    position?: import("three").BufferAttribute;
+}
+import type { Box3 } from "three";
 import { nativeGeometry } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-edge-faces.ts";
 import { getTerrainMorph, getNativeTerrainSurface, readNativeVertex } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
 // Terrain meshes are opaque, have fixed UVs and move only with their tangent
@@ -12,9 +20,9 @@ function createTerrainPicker(THREE: typeof import("../three"), native = false) {
         b = new THREE.Vector3(),
         c = new THREE.Vector3();
     const box = new THREE.Box3();
-    function indexFaces(geometry: any, end: number) {
-        const index = geometry.index.array,
-            uv = geometry.attributes.uv,
+    function indexFaces(geometry: import("three").BufferGeometry, end: number) {
+        const index = geometry.index!.array,
+            uv = geometry.attributes.uv as import("three").BufferAttribute,
             faces = end / 3;
         const side = Math.min(16, Math.max(2, Math.ceil(Math.sqrt(faces / 64))));
         const bins = side * side,
@@ -46,7 +54,7 @@ function createTerrainPicker(THREE: typeof import("../three"), native = false) {
         for (let face = 0; face < faces; face++) order[offsets[assignments[face]]++] = face;
         return { index, order, starts, bounds: new Float32Array(6 * bins), version: -1 };
     }
-    function refreshBounds(tree: any, position: any, surface: any) {
+    function refreshBounds(tree: ReturnType<typeof indexFaces> & {position?: import("three").BufferAttribute}, position: import("three").BufferAttribute, surface: ReturnType<typeof getNativeTerrainSurface> | undefined) {
         const { index, starts, order, bounds } = tree, p = position.array;
         for (let bin = 0; bin < starts.length - 1; bin++) {
             let x0 = Infinity,
@@ -76,11 +84,11 @@ function createTerrainPicker(THREE: typeof import("../three"), native = false) {
         tree.position = position;
         tree.version = position.version;
     }
-    function distanceToBox(bounds: any) {
+    function distanceToBox(bounds: Box3) {
         if (bounds.containsPoint(local.origin)) return 0;
         return local.intersectBox(bounds, near) ? near.distanceToSquared(local.origin) : Infinity;
     }
-    return function pick(ray: any, records: any, onHit?: any, finished = false) {
+    return function pick<T extends PickRecord>(ray: import("three").Ray, records: Iterable<T>, onHit?: (record: T) => void, finished = false) {
         const candidates = [];
         for (const record of records) {
             if (record.tile.disposed || !record.mesh.geometry.index) continue;
@@ -92,9 +100,9 @@ function createTerrainPicker(THREE: typeof import("../three"), native = false) {
             }
             const geometry = record.mesh.geometry;
             if (!geometry.boundingBox) geometry.computeBoundingBox();
-            local.copy(ray).applyMatrix4(record.inverse);
+            local.copy(ray).applyMatrix4(record.inverse!);
             const morph = !native && !finished && getTerrainMorph(geometry);
-            box.copy(geometry.boundingBox);
+            box.copy(geometry.boundingBox!);
             if (morph) {
                 box.min.z += morph.min * morph.factor;
                 box.max.z += morph.max * morph.factor;
@@ -107,18 +115,18 @@ function createTerrainPicker(THREE: typeof import("../three"), native = false) {
             point: import("three").Vector3 | undefined, picked;
         for (const { record, distance } of candidates) {
             if (distance > nearest) break;
-            local.copy(ray).applyMatrix4(record.inverse);
+            local.copy(ray).applyMatrix4(record.inverse!);
             const { mesh } = record;
             const geometry = native ? nativeGeometry(mesh.geometry) : mesh.geometry;
-            const position = native ? geometry.attributes.position : record.position;
+            const position = (native ? geometry.attributes.position : record.position) as import("three").BufferAttribute;
             const surface = native ? getNativeTerrainSurface(geometry) : undefined;
-            const index = geometry.index.array;
+            const index = geometry.index!.array;
             const meta = geometry.userData?.attributeMetadata?.position;
             const edge = meta?.terrainEdgeWidth ?? meta?.terrainGridWidth;
             const end = edge ? index.length - (edge - 1) * 48 : index.length;
             const morph = !native && !finished && getTerrainMorph(geometry);
-            const back = mesh.material.side === THREE.BackSide,
-                single = mesh.material.side !== THREE.DoubleSide;
+            const back = (mesh.material as import("three").Material).side === THREE.BackSide,
+                single = (mesh.material as import("three").Material).side !== THREE.DoubleSide;
             function testFace(face: number) {
                 const i = 3 * face;
                 if (surface) {

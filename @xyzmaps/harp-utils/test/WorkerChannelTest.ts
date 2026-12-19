@@ -18,7 +18,7 @@ import {
     WORKERCHANNEL_MSG_TYPE
 } from "../lib/Logger/WorkerChannel";
 
-declare const global: any;
+declare const global: { self?: { postMessage(message: unknown): void } };
 
 describe("WorkerChannel", function () {
     beforeEach(function () {
@@ -48,7 +48,10 @@ describe("WorkerChannel", function () {
             level: LogLevel.Log
         };
 
-        const stubbedPost = sinon.stub(self, "postMessage") as any;
+        const stubbedPost = sinon.stub(
+            self as unknown as { postMessage(message: unknown): void },
+            "postMessage"
+        );
 
         const previousChannel = LoggerManager.instance.channel;
         // !!Messing with the global instance is bad, because it affects other tests.!!

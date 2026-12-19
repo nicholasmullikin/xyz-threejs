@@ -13,9 +13,9 @@ webpack({
     devtool: false,
     optimization: { minimize: false },
     entry: fs.readdirSync(__dirname).filter((file: string) => file.endsWith(".test.ts"))
-        .sort().map((file: any) => path.join(__dirname, file)),
+        .sort().map((file: string) => path.join(__dirname, file)),
     output: { path: dir, filename: "maps.cjs" }
-}, (error: any, stats: any) => {
+}, (error: unknown, stats: import("webpack").Stats) => {
     try {
         if (error) throw error;
         if (stats.hasErrors()) throw Error(stats.toString(common.stats));

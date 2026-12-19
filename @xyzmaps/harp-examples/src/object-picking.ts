@@ -115,8 +115,8 @@ export namespace PickingExample {
         // Get userData from the first result;
         current = usableIntersections[0];
 
-        if (current.userData?.name !== undefined) {
-            mapViewUsed.setDynamicProperty("selection", [current.userData.name]);
+        if ((current.userData as { name?: string } | undefined)?.name !== undefined) {
+            mapViewUsed.setDynamicProperty("selection", [(current.userData as { name: string }).name]);
         }
 
         // Show helper box

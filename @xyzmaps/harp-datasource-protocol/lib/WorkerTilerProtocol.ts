@@ -33,9 +33,10 @@ export namespace WorkerTilerProtocol {
     /**
      * Type guard to check if an object is an index registration request sent to a worker.
      */
-    export function isRegisterIndexRequest(message: any): message is RegisterIndexRequest {
+    export function isRegisterIndexRequest(message: unknown): message is RegisterIndexRequest {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
         return (
-            message && typeof message.type === "string" && message.type === Requests.RegisterIndex
+            !!candidate && typeof candidate.type === "string" && candidate.type === Requests.RegisterIndex
         );
     }
 
@@ -51,8 +52,9 @@ export namespace WorkerTilerProtocol {
     /**
      * Type guard to check if an object is an update request for the index registration.
      */
-    export function isUpdateIndexRequest(message: any): message is UpdateIndexRequest {
-        return message && typeof message.type === "string" && message.type === Requests.UpdateIndex;
+    export function isUpdateIndexRequest(message: unknown): message is UpdateIndexRequest {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
+        return !!candidate && typeof candidate.type === "string" && candidate.type === Requests.UpdateIndex;
     }
 
     /**
@@ -68,7 +70,8 @@ export namespace WorkerTilerProtocol {
     /**
      * Type guard to check if an object is a tile request sent to a worker.
      */
-    export function isTileRequest(message: any): message is TileRequest {
-        return message && typeof message.type === "string" && message.type === Requests.TileRequest;
+    export function isTileRequest(message: unknown): message is TileRequest {
+        const candidate = message as { service?: unknown; type?: unknown } | undefined;
+        return !!candidate && typeof candidate.type === "string" && candidate.type === Requests.TileRequest;
     }
 }

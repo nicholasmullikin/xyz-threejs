@@ -14,27 +14,27 @@ import { IChannel } from "./IChannel";
  */
 
 export class ConsoleChannel implements IChannel {
-    error(message?: any, ...optionalParams: any[]) {
+    error(message?: unknown, ...optionalParams: unknown[]) {
         console.error(message, ...optionalParams);
     }
 
-    debug(message?: any, ...optionalParams: any[]) {
+    debug(message?: unknown, ...optionalParams: unknown[]) {
         console.debug(message, ...optionalParams);
     }
 
-    info(message?: any, ...optionalParams: any[]) {
+    info(message?: unknown, ...optionalParams: unknown[]) {
         console.info(message, ...optionalParams);
     }
 
-    log(message?: any, ...optionalParams: any[]) {
+    log(message?: unknown, ...optionalParams: unknown[]) {
         console.log(message, ...optionalParams);
     }
 
-    trace(message?: any, ...optionalParams: any[]) {
+    trace(message?: unknown, ...optionalParams: unknown[]) {
         console.trace(message, ...optionalParams);
     }
 
-    warn(message?: any, ...optionalParams: any[]) {
+    warn(message?: unknown, ...optionalParams: unknown[]) {
         console.warn(message, ...optionalParams);
     }
 }

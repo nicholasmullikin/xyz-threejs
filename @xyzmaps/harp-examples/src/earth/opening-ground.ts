@@ -2,7 +2,7 @@ import type { MapViewEventNames } from "@xyzmaps/harp-mapview";
 // At street scale a continental height sample can move the apparent ground by
 // hundreds of pixels. Present the local draw surface once its first blend settles.
 const { webMercatorTilingScheme } = require("@xyzmaps/harp-geoutils");
-function revealGround(map: import("@xyzmaps/harp-mapview").MapView, terrain: any, pose: any) {
+function revealGround(map: import("@xyzmaps/harp-mapview").MapView, terrain: import("@xyzmaps/harp-earth").EarthTerrainDataSource, pose: NonNullable<ReturnType<typeof import("@xyzmaps/harp-earth").cameraPose>>) {
     const canvas = map.canvas;
     const eye = map.projection.unprojectPoint(map.camera.position);
     const { latitude, longitude } = pose.target;
@@ -24,7 +24,7 @@ function revealGround(map: import("@xyzmaps/harp-mapview").MapView, terrain: any
     canvas.parentElement?.appendChild(status);
     const timer = setTimeout(reveal, 2800);
     let stableSince: number | undefined, lastCheck = -Infinity;
-    function reveal(event?: any) {
+    function reveal(event?: { type: string }) {
         clearTimeout(timer);
         terrain.openingTiles = undefined;
         map.removeEventListener("didrender" as MapViewEventNames, check);

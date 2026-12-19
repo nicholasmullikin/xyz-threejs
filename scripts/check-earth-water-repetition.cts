@@ -9,7 +9,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-function compare({ groups, spectrum, size }: any) {
+function compare({ groups, spectrum, size }: {groups: string; spectrum: number[]; size: number}) {
   const { THREE, map } = window.probe
   const renderer = map.renderer
   const width = 512,

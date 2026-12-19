@@ -1,6 +1,9 @@
+import type { Texture } from "three";
+import type { GLTF, GLTFParser } from "three/examples/jsm/loaders/GLTFLoader";
+import type { SurveyRenderer, SurveyTile } from "./survey-mesh";
 // Keep a bounded set of original embedded photographs. A tile first seen in
 // the distance can recover its source texels when the camera approaches.
-function surveyTextures(small: any, tiles: any, stats: any, wake: any) {
+function surveyTextures(small: boolean, tiles: SurveyRenderer, stats: import("./survey").SurveyStats, wake: () => void) {
     const MIB = 1024 * 1024,
         sourceLimit = (small ? 6 : 18) * MIB,
         extraLimit = (small ? 5 : 18) * MIB;
@@ -11,20 +14,20 @@ function surveyTextures(small: any, tiles: any, stats: any, wake: any) {
         busy = false,
         disposed = false,
         baseBytes = 0;
-    const memory = (w: number, h: number, tex: any) => Math.ceil(w * h * 4 * (tex.generateMipmaps ? 4 / 3 : 1));
+    const memory = (w: number, h: number, tex: Texture) => Math.ceil(w * h * 4 * (tex.generateMipmaps ? 4 / 3 : 1));
     function report() {
         stats.photoSourceBytes = sourceBytes;
         stats.photoExtraBytes = extraBytes;
         stats.photoBackupBytes = baseBytes;
     }
-    function forget(tex: any) {
+    function forget(tex: Texture) {
         const record = blobs.get(tex);
         if (!record) return;
         sourceBytes -= record.blob.size;
         blobs.delete(tex);
         report();
     }
-    function release(event: any) {
+    function release(event: {target: Texture}) {
         const tex = event.target;
         tex.removeEventListener("dispose", release);
         forget(tex);
@@ -37,19 +40,20 @@ function surveyTextures(small: any, tiles: any, stats: any, wake: any) {
         }
         report();
     }
-    function register(parser: any) {
+    function register(parser: GLTFParser) {
         return {
             name: "EARTH_survey_embedded_images",
-            async afterRoot(result: any) {
+            async afterRoot(result: GLTF) {
                 const pending = [],
                     textures = new Set<import("three").Texture>();
-                result.scene.traverse((o: any) => {
+                result.scene.traverse(object => {
+            const o = object as import("three").Mesh<import("three").BufferGeometry, import("three").MeshStandardMaterial | import("three").MeshStandardMaterial[]>;
                     if (o.material)
                         for (const mat of Array.isArray(o.material) ? o.material : [o.material]) if (mat.map) textures.add(mat.map);
                 });
                 for (const tex of textures) {
                     const id = parser.associations.get(tex)?.textures,
-                        def = parser.json.textures?.[id];
+                        def = id === undefined ? undefined : parser.json.textures?.[id];
                     const image = parser.json.images?.[def?.source],
                         src = tex.image;
                     if (
@@ -60,7 +64,7 @@ function surveyTextures(small: any, tiles: any, stats: any, wake: any) {
                     )
                         continue;
                     pending.push(
-                        parser.getDependency("bufferView", image.bufferView).then((buffer: any) => {
+                        parser.getDependency("bufferView", image.bufferView).then((buffer: ArrayBuffer) => {
                             if (disposed || buffer.byteLength > sourceLimit / 2) return;
                             while (blobs.size && sourceBytes + buffer.byteLength > sourceLimit)
                                 forget(blobs.keys().next().value);
@@ -76,15 +80,15 @@ function surveyTextures(small: any, tiles: any, stats: any, wake: any) {
             }
         };
     }
-    function replaceImage(tex: any, image: any) {
+    function replaceImage(tex: Texture, image: ImageBitmap) {
         // WebGL2 uses immutable storage, so growing texSubImage2D would fail.
         tex.removeEventListener("dispose", release);
         tex.dispose();
-        tex.source = new tex.source.constructor(image);
+        tex.source = new (tex.source.constructor as typeof import("three").Source)(image);
         tex.addEventListener("dispose", release);
         tex.needsUpdate = true;
     }
-    function reduce(tex: any, state: any) {
+    function reduce(tex: Texture, state: {base: ImageBitmap; tile: SurveyTile; extra: number; backupBytes: number}) {
         const image = tex.image;
         replaceImage(tex, state.base);
         image.close?.();
@@ -108,7 +112,7 @@ function surveyTextures(small: any, tiles: any, stats: any, wake: any) {
             axis = tiles.cameras[0].matrixWorld.elements;
         let best;
         for (const tile of tiles.visibleTiles) {
-            if (tile.children?.length && tile.__error > tiles.errorTarget * 1.6) continue;
+            if (tile.children?.length && tile.__error > Number(tiles.errorTarget) * 1.6) continue;
             const maps = tile.cached.textures,
                 sphere = tile.cached.photoBounds;
             if (!maps?.length || !sphere) continue;

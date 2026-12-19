@@ -449,7 +449,7 @@ export namespace TiledGeoJsonTechniquesExample {
             mapView.resize(window.innerWidth, window.innerHeight);
         });
 
-        window.addEventListener("keydown", (e: any) => {
+        window.addEventListener("keydown", (e) => {
             const i = [189, 187].indexOf(e.keyCode);
             if (i !== -1) {
                 controls.setZoomLevel(mapView.zoomLevel + (i * 2 - 1) * (e.shiftKey ? 0.1 : 1));

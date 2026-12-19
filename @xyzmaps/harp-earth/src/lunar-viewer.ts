@@ -1,5 +1,5 @@
 // Render the close-up on demand using the map's existing WebGL context.
-function createLunarViewer(THREE: typeof import("../three"), map: any, uniforms: any, shader: string) {
+function createLunarViewer(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, uniforms: Record<string, import("three").IUniform>, shader: string) {
     const dialog = document.createElement("dialog");
     dialog.setAttribute("aria-label", "Moon close-up");
     dialog.style.cssText = "background:#080c13;color:#eef2f5;border:1px solid #45505c;border-radius:12px;padding:14px;max-width:90vw;font:14px system-ui";

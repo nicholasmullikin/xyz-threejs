@@ -47,19 +47,19 @@ async function captureStill(page: import("playwright").Page, filename: string) {
         throw Error("WebGL context lost during screenshot")
       return new Promise<string>((resolve, reject) => {
         const timeout = setTimeout(() => {
-          map.removeEventListener("didrender", painted)
+          map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, painted)
           reject(new Error("No rendered frame available for capture"))
         }, 10000)
         const painted = () => {
           clearTimeout(timeout)
-          map.removeEventListener("didrender", painted)
+          map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, painted)
           try {
             resolve(map.canvas.toDataURL("image/jpeg", 0.88))
           } catch (error) {
             reject(error)
           }
         }
-        map.addEventListener("didrender", painted)
+        map.addEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, painted)
         map.update()
       })
     })
@@ -89,7 +89,7 @@ async function launchBrowser(browserName: string) {
       })
 }
 
-async function capture(browser: any, args: any, visual?: any) {
+async function capture(browser: import("playwright").Browser, args: string[], visual?: { glint?: string; largeShore?: boolean; headingOffset?: number }) {
   const [
     dir,
     model = "baseline",
@@ -136,7 +136,7 @@ async function capture(browser: any, args: any, visual?: any) {
       await page.evaluate(() => {
         const renderer = window.probe.map.renderer
         const original = renderer.setRenderTarget.bind(renderer)
-        renderer.setRenderTarget = (target: any, ...rest: any[]) => {
+        renderer.setRenderTarget = (target: import("three").WebGLRenderTarget | null, ...rest: number[]) => {
           if (
             target?.width === 512 &&
             target.height === 320 &&
@@ -154,13 +154,13 @@ async function capture(browser: any, args: any, visual?: any) {
         const { map } = window.probe,
           r = map.renderer,
           render = r.render
-        r.render = function (scene: any, cam: any) {
+        r.render = function (scene: import("three").Scene, cam: import("three").Camera) {
           const out = render.call(r, scene, cam)
           if (scene.userData.earthPass === "waterClouds") {
-            const rt = r.getRenderTarget(),
+            const rt = r.getRenderTarget()!,
               data = new Uint8Array(rt.width * rt.height * 4)
             r.readRenderTargetPixels(rt, 0, 0, rt.width, rt.height, data)
-            const u = scene.children[0].material.uniforms,
+            const u = (scene.children[0] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>).material.uniforms,
               sun = u.sunDirection.value
             const az = Math.atan2(
               sun.dot(u.waterNorth.value),
@@ -209,7 +209,7 @@ async function capture(browser: any, args: any, visual?: any) {
       const pose = [...scenarios[name as keyof typeof scenarios]]
       pose[5] += visual?.headingOffset || 0
       await page.evaluate(
-        ({ pose, name }: any) => {
+        ({ pose, name }) => {
           const [latitude, longitude, altitude, distance, tilt, heading, hour] =
             pose
           const map = window.probe.map,
@@ -244,7 +244,7 @@ async function capture(browser: any, args: any, visual?: any) {
               !s.fading &&
               !s.pending &&
               m.visibleTileSet.dataSourceTileList.find(
-                (e: any) => e.dataSource.name === "terrain",
+                (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
               )?.allVisibleTileLoaded
             )
           },
@@ -255,7 +255,7 @@ async function capture(browser: any, args: any, visual?: any) {
           () => true,
           () => false,
         )
-      await page.evaluate(([latitude, longitude, altitude, distance]: any) => {
+      await page.evaluate(([latitude, longitude, altitude, distance]) => {
         const { map, THREE } = window.probe
         const target = map.projection.projectPoint({ latitude, longitude, altitude }, new THREE.Vector3())
         const range = map.camera.position.distanceTo(target)
@@ -270,7 +270,7 @@ async function capture(browser: any, args: any, visual?: any) {
             size: [gl.drawingBufferWidth, gl.drawingBufferHeight],
             linked:
               !gl.isContextLost() &&
-              map.renderer.info.programs.every((p: any) =>
+              map.renderer.info.programs!.every((p: {program: WebGLProgram}) =>
                 gl.getProgramParameter(p.program, gl.LINK_STATUS),
               ),
             largeShore: !!window.largeShoreTestActive,
@@ -308,10 +308,10 @@ async function capture(browser: any, args: any, visual?: any) {
         continue
       }
       const stats = await page.evaluate(
-        async ({ pose, moving }: any) => {
+        async ({ pose, moving }) => {
           const map = window.probe.map,
             profiler = map.earth.performance,
-            frames: any[] = []
+            frames: number[] = []
           profiler.reset()
           const start = performance.now()
           let last = start
@@ -336,24 +336,24 @@ async function capture(browser: any, args: any, visual?: any) {
                 frames.length >= (moving ? 180 : 125) ||
                 now - start > 18000
               ) {
-                map.removeEventListener("didrender", step)
+                map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, step)
                 resolve()
               } else requestAnimationFrame(() => map.update())
             }
-            map.addEventListener("didrender", step)
+            map.addEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, step)
             map.update()
           })
           const gl = map.renderer.getContext(),
             ext = gl.getExtension("WEBGL_debug_renderer_info")
           frames.sort((a, b) => a - b)
           const failedPrograms = (map.renderer.info.programs || [])
-            .filter((p: any) => !gl.getProgramParameter(p.program, gl.LINK_STATUS))
-            .map((p: any) =>
+            .filter((p: {program: WebGLProgram}) => !gl.getProgramParameter(p.program, gl.LINK_STATUS))
+            .map((p: {program: WebGLProgram}) =>
               [
                 gl.getProgramInfoLog(p.program),
                 ...gl
-                  .getAttachedShaders(p.program)
-                  .map((s: any) => gl.getShaderInfoLog(s)),
+                  .getAttachedShaders(p.program)!
+                  .map((s: WebGLShader) => gl.getShaderInfoLog(s)),
               ].join(" "),
             )
           return {
@@ -416,12 +416,12 @@ async function capture(browser: any, args: any, visual?: any) {
           window.waterResume = m.prepareRenderTiles
           m.prepareRenderTiles = () => {}
           const entry = m.visibleTileSet.dataSourceTileList.find(
-            (e: any) => e.dataSource.name === "terrain",
+            (e: { dataSource: { name: string } }) => e.dataSource.name === "terrain",
           )
           window.waterMaterials = [
             ...new Set(
-              [...entry.renderedTiles.values()]
-                .flatMap(t => t.objects.map((o: any) => o.material))
+              [...entry!.renderedTiles.values()]
+                .flatMap(t => (t.objects as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[]).map(o => o.material))
                 .filter(mat => mat?.defines?.EARTH_MAPPED_WATER),
             ),
           ].map(mat => [mat, mat.uniforms.waterFades.value, mat.uniforms.waterSceneReady.value])
@@ -445,10 +445,10 @@ async function capture(browser: any, args: any, visual?: any) {
             }
             const painted = new Promise<void>(done => {
               const once = () => {
-                m.removeEventListener("didrender", once)
+                m.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, once)
                 done()
               }
-              m.addEventListener("didrender", once)
+              m.addEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, once)
             })
             m.update()
             await painted
@@ -477,7 +477,7 @@ async function capture(browser: any, args: any, visual?: any) {
         await fs.mkdir(framesDir, { recursive: true })
         for (let i = 0; i < count; i++) {
           await page.evaluate(
-            ({ pose, t }: any) => {
+            ({ pose, t }) => {
               const [latitude, longitude, altitude, distance, tilt, heading] =
                 pose
               window.waterTestTime = 30 + t * 5

@@ -21,7 +21,7 @@ describe("CirclePointsMaterial", function () {
 
         it("creates material with empty parameters", function () {
             const material = new CirclePointsMaterial({
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
 
             expect(material.size).to.equal(CirclePointsMaterial.DEFAULT_CIRCLE_SIZE);
@@ -32,7 +32,7 @@ describe("CirclePointsMaterial", function () {
         it("creates material with partial parameters object", function () {
             const material = new CirclePointsMaterial({
                 color: new THREE.Color(0xfefefe),
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
 
             expect(material.size).to.equal(CirclePointsMaterial.DEFAULT_CIRCLE_SIZE);
@@ -45,7 +45,7 @@ describe("CirclePointsMaterial", function () {
                 size: 32,
                 color: new THREE.Color(0xfefefe),
                 opacity: 0.5,
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
 
             expect(material.size).to.equal(32);
@@ -57,7 +57,7 @@ describe("CirclePointsMaterial", function () {
     describe("#size", function () {
         it("updates size", function () {
             const material = new CirclePointsMaterial({
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
             material.size = 32;
 
@@ -69,7 +69,7 @@ describe("CirclePointsMaterial", function () {
     describe("#setOpacity", function () {
         it("updates opacity", function () {
             const material = new CirclePointsMaterial({
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
             material.setOpacity(0.7);
 
@@ -81,7 +81,7 @@ describe("CirclePointsMaterial", function () {
     describe("#color", function () {
         it("updates color", function () {
             const material = new CirclePointsMaterial({
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
             material.color = new THREE.Color(0xfefefe);
 
@@ -92,7 +92,7 @@ describe("CirclePointsMaterial", function () {
 
         it("updates color with set", function () {
             const material = new CirclePointsMaterial({
-                rendererCapabilities: { isWebGL2: false } as any
+                rendererCapabilities: { isWebGL2: false } as THREE.WebGLCapabilities
             });
             material.color.set(0xfefefe);
 

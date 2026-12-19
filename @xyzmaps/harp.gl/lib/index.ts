@@ -7,7 +7,7 @@
 
 import { mapBundleMain } from "./BundleMain";
 
-if (!(window as any).THREE) {
+if (!(window as unknown as { THREE?: unknown }).THREE) {
     // eslint-disable-next-line no-console
     console.warn(
         "harp.js: It looks like 'three.js' is not loaded. This script requires 'THREE' object to " +

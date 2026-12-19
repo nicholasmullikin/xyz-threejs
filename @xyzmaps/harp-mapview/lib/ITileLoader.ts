@@ -50,7 +50,7 @@ export interface ITileLoader {
      * @param client - Optional client requesting the load.
      * @returns A promise which resolves the [[TileLoaderState]].
      */
-    loadAndDecode(client?: any): Promise<TileLoaderState>;
+    loadAndDecode(client?: unknown): Promise<TileLoaderState>;
 
     /**
      * Return the current state in form of a promise. Caller can then wait for the promise to be
@@ -66,5 +66,5 @@ export interface ITileLoader {
      * @param client - Optional client requesting the cancelation. It's expected to match one of
      * the clients that previously called {@link ITileLoader.loadAndDecode}.
      */
-    cancel(client?: any): void;
+    cancel(client?: unknown): void;
 }

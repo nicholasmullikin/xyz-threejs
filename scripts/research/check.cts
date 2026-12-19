@@ -3,21 +3,21 @@ const {catalog, questions}: {catalog: Record<string, string[][]>; questions: Rec
 const {chromium, firefox} = require("playwright")
 const url = process.argv[2] || "http://127.0.0.1:18285/"
 
-async function run(engine: any, width: number) {
+async function run(engine: import("playwright").BrowserType, width: number) {
     const browser = await engine.launch()
     try {
         const page = await browser.newPage({viewport:{width, height:800}})
-        const errors: any[] = [], media: any[] = []
-        page.on("pageerror", (err: any) => errors.push(err.message))
-        page.on("response", (r: any) => { if (r.status() >= 400) errors.push(r.url()) })
-        page.on("request", (r: any) => { if (/\.(mp4|png|jpg|svg)$/.test(r.url())) media.push(r.url()) })
+        const errors: string[] = [], media: string[] = []
+        page.on("pageerror", (err: Error) => errors.push(err.message))
+        page.on("response", (r: import("playwright").Response) => { if (r.status() >= 400) errors.push(r.url()) })
+        page.on("request", (r: { url: () => string; }) => { if (/\.(mp4|png|jpg|svg)$/.test(r.url())) media.push(r.url()) })
         await page.goto(url)
         const rows = Object.values(catalog).flat()
         assert.equal(await page.locator(".card").count(), rows.length)
         assert.deepEqual(media, [])
         for (const [name, [,ids]] of Object.entries(questions)) {
             await page.selectOption("#question", name)
-            const links = await page.locator(".card").evaluateAll((cards: any) => cards.map((a: any) => a.getAttribute("href")))
+            const links = await page.locator(".card").evaluateAll((cards: Element[]) => cards.map(a => a.getAttribute("href")))
             const expected = rows.filter(([id]) => ids.split(" ").includes(id))
             assert.deepEqual(links, expected.map(([id,,,,href]) => href || "#" + id))
             assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth), name)
@@ -31,7 +31,7 @@ async function run(engine: any, width: number) {
         await page.click("#clear")
         if (width < 800) await page.selectOption("#topic", "Night lighting")
         else await page.getByRole("button", {name:/Night lighting/}).click()
-        const night = await page.locator(".card").evaluateAll((cards: any) => cards.map((a: any) => a.getAttribute("href")))
+        const night = await page.locator(".card").evaluateAll((cards: Element[]) => cards.map(a => a.getAttribute("href")))
         assert.equal(new Set(night).size, night.length)
         assert.deepEqual(night.slice(-2), ["/iss/", "/iss/luzon/"])
         await page.click('a[href="#night"]')
@@ -57,13 +57,13 @@ async function run(engine: any, width: number) {
             if (href) continue
             await page.evaluate((id: string) => location.hash = id, id)
             const selector = "#panel > section:not([hidden])"
-            await page.waitForFunction(([sel,id]: any) => document.querySelector(sel)?.id === id, [selector,id==="scene"?"motion":id])
+            await page.waitForFunction(({ selector, id }: { selector: string; id: string }) => document.querySelector(selector)?.id === id, { selector, id: id === "scene" ? "motion" : id })
             assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth), id)
-            sliders += await page.locator(selector + " input[type=range]").evaluateAll((inputs: any) => {
+            sliders += await page.locator(selector + " input[type=range]").evaluateAll((inputs: HTMLInputElement[]) => {
                 for (const input of inputs) {
-                    input.value = 67
+                    input.value = "67"
                     input.dispatchEvent(new Event("input"))
-                    if (input.previousElementSibling.style.getPropertyValue("--split") !== "67%") throw Error(input.outerHTML)
+                    if ((input.previousElementSibling as HTMLElement | null)?.style.getPropertyValue("--split") !== "67%") throw Error(input.outerHTML)
                 }
                 return inputs.length
             })
@@ -73,11 +73,11 @@ async function run(engine: any, width: number) {
                 if (id === "arctic") {
                     for (const view of ["edge", "turn", "outer", "pole"]) {
                         await page.selectOption("#arctic select", view)
-                        await page.waitForFunction((view: string) => [...document.querySelectorAll("#arctic img")].every(
-                            (img: any) => img.complete && img.naturalWidth && img.currentSrc.includes("/poles/" + view + "-")), view)
+                        await page.waitForFunction((view: string) => [...document.querySelectorAll<HTMLImageElement>("#arctic img")].every(
+                            img => img.complete && img.naturalWidth && img.currentSrc.includes("/poles/" + view + "-")), view)
                     }
                 }
-                await images.evaluateAll((nodes: any) => Promise.all(nodes.map((image: any) => {
+                await images.evaluateAll((nodes: HTMLImageElement[]) => Promise.all(nodes.map(image => {
                     image.loading = "eager"
                     return image.decode()
                 })))
@@ -94,16 +94,16 @@ async function run(engine: any, width: number) {
             }
             if (id === "canopy" || id === "dateline") {
                 const images = page.locator("#" + id + " img")
-                const sources = await images.evaluateAll((nodes: any) => nodes.map((image: any) => {
+                const sources = await images.evaluateAll((nodes: HTMLImageElement[]) => nodes.map(image => {
                     image.loading = "eager"
                     return image.getAttribute("src")
                 }))
                 assert.deepEqual(sources, id === "canopy" ? ["/crowns/park-off.png", "/crowns/park-new.png"] :
                     ["/dateline/north-old.png", "/dateline/north-new.png"])
                 // Firefox can still be decoding the previous selection after src changes.
-                await page.waitForFunction((id: string) => [...document.querySelectorAll("#" + id + " img")].every(
-                    (image: any) => image.complete && image.naturalWidth && image.currentSrc === image.src), id)
-                await images.evaluateAll((nodes: any) => Promise.all(nodes.map((image: any) => image.decode())))
+                await page.waitForFunction((id: string) => [...document.querySelectorAll<HTMLImageElement>("#" + id + " img")].every(
+                    image => image.complete && image.naturalWidth && image.currentSrc === image.src), id)
+                await images.evaluateAll((nodes: HTMLImageElement[]) => Promise.all(nodes.map(image => image.decode())))
             }
             if (id === "scene") {
                 await page.selectOption("#scene", "city")

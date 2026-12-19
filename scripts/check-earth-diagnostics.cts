@@ -32,7 +32,7 @@ async function main() {
         : { width: 1280, height: 800 },
     })
     const errors = browserErrors(page)
-    page.on("pageerror", (e: any) => console.error(e.message))
+    page.on("pageerror", (e: Error) => console.error(e.message))
     await installProbe(page)
     const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
     const city = process.env.EARTH_DIAG_CITY === "1"
@@ -69,10 +69,10 @@ async function main() {
           new Promise<void>(resolve => {
             const m = window.probe.map,
               cb = () => {
-                m.removeEventListener("didrender", cb)
+                m.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, cb)
                 resolve()
               }
-            m.addEventListener("didrender", cb)
+            m.addEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, cb)
             m.update()
           }),
       )
@@ -119,10 +119,10 @@ async function main() {
     const capture = JSON.parse(
       await fs.readFile(await (await download).path(), "utf8"),
     )
-    assert.ok(capture.frames.some((f: any) => f.owner !== "—" && f.cam.distance > 0))
-    assert.ok(capture.frames.some((f: any) => f.terrainSource && f.terrainSource !== "Unknown"))
-    assert.ok(capture.frames.some((f: any) => Number.isFinite(f.step)))
-    assert.ok(capture.frames.some((f: any) => f.cullCounts || f.selectionStop))
+    assert.ok(capture.frames.some((f: { owner: string; cam: { distance: number } }) => f.owner !== "—" && f.cam.distance > 0))
+    assert.ok(capture.frames.some((f: { terrainSource: string }) => f.terrainSource && f.terrainSource !== "Unknown"))
+    assert.ok(capture.frames.some((f: { step: unknown }) => Number.isFinite(f.step)))
+    assert.ok(capture.frames.some((f: {cullCounts?: unknown; selectionStop?: unknown}) => f.cullCounts || f.selectionStop))
     if (process.env.EARTH_DIAG_4K)
       assert.deepEqual(capture.frames.at(-1).buffer, [3840, 2160])
     console.log(
@@ -137,7 +137,7 @@ async function main() {
     assert.equal(await panel.isVisible(), false)
     assert.equal(
       await page.evaluate(
-        () => !!window.probe.map.getDataSourceByName("terrain").diagnostic,
+        () => !!(window.probe.map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource | undefined)?.diagnostic,
       ),
       false,
     )

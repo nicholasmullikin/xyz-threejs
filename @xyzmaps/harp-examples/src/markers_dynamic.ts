@@ -98,14 +98,14 @@ export namespace DynamicMarkersExample {
         // Intersection test filtering the results by layer name to get only markers.
         const layerName = (markersDataSource.dataProvider() as GeoJsonDataProvider).name;
         const results = mapView.intersectMapObjects(x, y).filter(result => {
-            return result.userData?.$layer === layerName;
+            return (result.userData as { $layer?: string } | undefined)?.$layer === layerName;
         });
 
         if (results.length === 0) {
             return;
         }
 
-        const uuid = results[0].userData?.__mapViewUuid;
+        const uuid = (results[0].userData as { __mapViewUuid?: string } | undefined)?.__mapViewUuid;
         if (uuid !== undefined) {
             const feature = new MapViewPointFeature([]);
             feature.uuid = uuid;

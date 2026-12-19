@@ -120,7 +120,7 @@ class PoiBatch {
         const premultipliedAlpha = true;
 
         const texture = new THREE.Texture(
-            this.imageItem.image as any,
+            this.imageItem.image as TexImageSource | THREE.OffscreenCanvas | undefined,
             THREE.UVMapping,
             undefined,
             undefined,
@@ -197,7 +197,7 @@ class PoiBatch {
      */
     pickBoxes(
         screenPosition: THREE.Vector2,
-        pickCallback: (pickData: any | undefined) => void,
+        pickCallback: (pickData: TextElement) => void,
         image?: CanvasImageSource | ImageData
     ) {
         for (const poiBuffer of this.m_poiBuffers.values()) {
@@ -350,7 +350,7 @@ export class PoiBatchRegistry {
      */
     pickTextElements(
         screenPosition: THREE.Vector2,
-        pickCallback: (pickData: any | undefined) => void
+        pickCallback: (pickData: TextElement) => void
     ) {
         for (const batch of this.m_batchMap.values()) {
             batch.pickBoxes(screenPosition, pickCallback, batch.imageItem.image);
@@ -434,8 +434,8 @@ export class PoiRenderer {
         const width = poiInfo.computedWidth! * scale;
         const height = poiInfo.computedHeight! * scale;
         const technique = poiInfo.technique;
-        const iconXOffset = getPropertyValue(technique.iconXOffset, env);
-        const iconYOffset = getPropertyValue(technique.iconYOffset, env);
+        const iconXOffset = (getPropertyValue(technique.iconXOffset, env) as number);
+        const iconYOffset = (getPropertyValue(technique.iconYOffset, env) as number);
 
         const centerX =
             screenPosition.x + (typeof iconXOffset === "number" ? iconXOffset : 0) * scale;
@@ -612,7 +612,7 @@ export class PoiRenderer {
      */
     pickTextElements(
         screenPosition: THREE.Vector2,
-        pickCallback: (pickData: any | undefined) => void
+        pickCallback: (pickData: TextElement) => void
     ) {
         this.m_poiBatchRegistry.pickTextElements(screenPosition, pickCallback);
     }
@@ -739,12 +739,12 @@ export class PoiRenderer {
         let iconScaleV = technique.iconScale !== undefined ? technique.iconScale : 1;
 
         // By default, iconScaleV should be equal to iconScaleH, whatever is set in the style.
-        const screenWidth = getPropertyValue(technique.screenWidth, env);
+        const screenWidth = (getPropertyValue(technique.screenWidth, env) as number);
         if (screenWidth !== undefined && screenWidth !== null) {
             iconScaleV = iconScaleH = screenWidth / iconWidth;
         }
 
-        const screenHeight = getPropertyValue(technique.screenHeight, env);
+        const screenHeight = (getPropertyValue(technique.screenHeight, env) as number);
         if (screenHeight !== undefined && screenHeight !== null) {
             iconScaleV = screenHeight / iconHeight;
             if (screenWidth !== undefined) {

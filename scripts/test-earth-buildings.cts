@@ -8,19 +8,19 @@ const {
 } = require("./lib/earth-source.cts")
 const { coords } = load("buildings")
 const tileCoordinates = load("building-coordinates")
-async function fixture(features: any, height = 20, bottom = 5) {
+async function fixture(features: { id?: number; hidden?: boolean; colour?: string | boolean; rings: number[][][] }[], height = 20, bottom = 5) {
   const { default: Pbf } = await import(requireMap.resolve("pbf"))
   const p = new Pbf()
   p.writeMessage(
     3,
-    (_: any, layer: any) => {
+    (_: null, layer: import("pbf").default) => {
       layer.writeStringField(1, "building")
       layer.writeVarintField(15, 2)
       layer.writeVarintField(5, 4096)
       for (const f of features)
         layer.writeMessage(
           2,
-          (f: any, feature: any) => {
+          (f: typeof features[number], feature: import("pbf").default) => {
             feature.writeVarintField(1, f.id || 1)
             feature.writeVarintField(3, 3)
             feature.writePackedVarint(2, [
@@ -34,9 +34,9 @@ async function fixture(features: any, height = 20, bottom = 5) {
             let x = 0,
               y = 0
             const commands = []
-            for (const ring of f.rings) {
+      for (const ring of f.rings) {
               commands.push(9)
-              const delta = (a: number, b: number) => {
+            const delta = (a: number, b: number) => {
                 const dx = a - x,
                   dy = b! - y
                 commands.push((dx << 1) ^ (dx >> 31), (dy << 1) ^ (dy >> 31))
@@ -59,17 +59,17 @@ async function fixture(features: any, height = 20, bottom = 5) {
         "colour",
       ])
         layer.writeStringField(3, key)
-      layer.writeMessage(4, (_: any, v: any) => v.writeDoubleField(3, height), null)
-      layer.writeMessage(4, (_: any, v: any) => v.writeDoubleField(3, bottom), null)
-      layer.writeMessage(4, (_: any, v: any) => v.writeBooleanField(7, true), null)
-      layer.writeMessage(4, (_: any, v: any) => v.writeStringField(1,
+      layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeDoubleField(3, height), null)
+      layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeDoubleField(3, bottom), null)
+      layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeBooleanField(7, true), null)
+      layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeStringField(1,
         typeof features[0]?.colour === "string" ? features[0].colour : "#3972ab"), null)
     },
     null,
   )
   return p.finish().buffer
 }
-async function decode(buffer: any) {
+async function decode(buffer: ArrayBuffer) {
   const { buildTile } = await import(
     require("node:url").pathToFileURL(
       path.join(source, "building-geometry.ts"),
@@ -83,7 +83,7 @@ test("building colors preserve named and abbreviated OSM colors", async () => {
     ["lightgrey", [211, 211, 211]], [" WHITE ", [255, 255, 255]],
     ["#3aF", [51, 170, 255]], ["black", [0, 0, 0]],
     ["red", [153, 51, 51]],
-  ]) {
+  ] as const) {
     const result = await decode(await fixture([{ rings: [ring], colour }]))
     assert.deepEqual(Array.from(result.chunks[0].color.slice(0, 3)), expected)
   }
@@ -255,14 +255,14 @@ test("survey height changes move the parapet with the roof and reverse without d
     tileKey: { column: 4824, row: 6157, level: 14 },
     objects: [{ isMesh: true, geometry }],
   }
-  let observation: any
+  let observation: { owner: typeof tile; revision: number; sample(x: number, y: number): { id: number; value: number } } | undefined
   const style = createStyle(
     THREE, { zoomLevel: 15, update() {} }, { uniforms: {} }, { uniforms: {} },
     () => 10, undefined, { roofSamples: () => observation },
   )
   const material = style.create(tile)
   for (const height of [12.44, 13.57, undefined]) {
-    observation = height && {
+    observation = height === undefined ? undefined : {
       owner: tile, revision: height,
       sample: (x: number, y: number) => ({ id: x + y * 100, value: height + 10 }),
     }
@@ -305,7 +305,7 @@ test("building foundations use one height per footprint and refresh on local ele
   const tile = {
     center: new THREE.Vector3(6378137, 0, 0),
     tileKey: { column: 4824, row: 6157, level: 14 },
-    objects: [] as any[] as any[],
+    objects: [] as { isMesh: boolean; geometry: THREE.BufferGeometry }[],
   }
   const material = style.create(tile)
   tile.objects.push({ isMesh: true, geometry })
@@ -353,8 +353,8 @@ test("roof material matches page selection to the available sampler budget", () 
     const map = { zoomLevel: 15, update() {}, renderer: { capabilities: { isWebGL2, maxTextures } } }
     let limit
     const style = createStyle(THREE, map, { uniforms: {} }, { uniforms: {}, localLights: true }, () => 0,
-      (_: any, n: any) => { limit = n; return { details: [] } })
-    const tile = { center: new THREE.Vector3(6378137, 0, 0), tileKey: { column: 0, row: 0, level: 14 }, objects: [] as any[] as any[] }
+      (_: unknown, n: number) => { limit = n; return { details: [] } })
+    const tile = { center: new THREE.Vector3(6378137, 0, 0), tileKey: { column: 0, row: 0, level: 14 }, objects: [] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[] }
     const material = style.create(tile)
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material)
     tile.objects.push(mesh)
@@ -371,7 +371,7 @@ test("building aerial interpolation respects GPU and geometry limits", () => {
   const make = (maxVertexTextures: number, maxVaryings: number | undefined) => {
     const map = { zoomLevel: 15, update() {}, renderer: { capabilities: { maxVertexTextures, maxVaryings } } }
     const style = createStyle(THREE, map, { uniforms: {} }, { uniforms: {} }, () => 0)
-    const tile = { center: new THREE.Vector3(6378137, 0, 0), tileKey: { column: 0, row: 0, level: 14 }, objects: [] as any[] as any[] }
+    const tile = { center: new THREE.Vector3(6378137, 0, 0), tileKey: { column: 0, row: 0, level: 14 }, objects: [] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[] }
     const material = style.create(tile), geometry = new THREE.BufferGeometry()
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 100)
     const mesh = new THREE.Mesh(geometry, material)
@@ -398,9 +398,9 @@ test("building aerial interpolation respects GPU and geometry limits", () => {
 })
 
 test("building updates use local revisions and sample only their own cache once per second", () => {
-  const seen: any[] = [],
-    revisions: any[] = [],
-    cacheScans: any[] = []
+  const seen: unknown[][] = [],
+    revisions: unknown[][] = [],
+    cacheScans: unknown[] = []
   class Source {
     name: string
     enabled: boolean
@@ -412,19 +412,19 @@ test("building updates use local revisions and sample only their own cache once 
     }
   }
   const { create } = load("buildings")
-  const style = { update: (...args: any[]) => seen.push(args) }
-  const map: Record<string, any> = {
+  const style = { update: (...args: unknown[]) => seen.push(args) }
+  const map: Record<string, unknown> = {
     zoomLevel: 15,
     camera: { position: { length: () => 6378137 + 1000 } },
     update() {},
     addDataSource: () => Promise.resolve(),
-    forEachCachedTile(visitor: any, source: any) {
+    forEachCachedTile(visitor: (arg0: { memoryUsage: number; isVisible: boolean }) => void, source: unknown) {
       cacheScans.push(source)
       visitor({ memoryUsage: 100, isVisible: true })
     },
   }
   const height = () => 0
-  height.revisionForTile = (...args: any[]) => {
+  height.revisionForTile = (...args: unknown[]) => {
     revisions.push(args)
     return args[0]
   }
@@ -441,7 +441,7 @@ test("building updates use local revisions and sample only their own cache once 
     ],
   }
   const entries = [
-    { dataSource: buildings.source, visibleTiles: [] as any[] as any[], renderedTiles: new Map([[1, tile]]) },
+    { dataSource: buildings.source, visibleTiles: [] as unknown[], renderedTiles: new Map([[1, tile]]) },
   ]
   for (let i = 0; i < 100; i++) buildings.update(entries, "a")
   assert.equal(cacheScans.length, 1)
@@ -451,15 +451,15 @@ test("building updates use local revisions and sample only their own cache once 
   assert.equal(seen.length, 100)
   assert.equal(seen[0][2], 12)
   assert.deepEqual(revisions[0], [12, 23, 14])
-  const centers: any[] = []
-  buildings.source.warmCenter = (...args: any[]) => centers.push(args)
+  const centers: [number, number][] = []
+  buildings.source.warmCenter = (column: number, row: number) => centers.push([column, row])
   map.target = { latitude: 0, longitude: 0 }
   map.zoomLevel = 13
   buildings.update(entries, "a", true)
   entries[0].visibleTiles.push(tile)
   buildings.update(entries, "a", false)
   buildings.update(entries, "a", true)
-  map.target.longitude = 10
+  ;(map.target as { longitude: number }).longitude = 10
   buildings.update(entries, "a", true)
   map.zoomLevel = 15
   buildings.update(entries, "a", true)
@@ -467,7 +467,7 @@ test("building updates use local revisions and sample only their own cache once 
 
   buildings.source.stationaryTileSelectionRevision = 0
   map.cameraIsMoving = true
-  map.target.longitude = -180
+  ;(map.target as { longitude: number }).longitude = -180
   map.zoomLevel = 13
   buildings.update(entries, "a", true, true)
   const near = buildings.source.approachFilter
@@ -478,8 +478,8 @@ test("building updates use local revisions and sample only their own cache once 
   buildings.update(entries, "a", false, true)
   assert.ok(buildings.source.approachFilter)
   map.cameraIsMoving = false
-  const central = { tileKey: { column: 0, row: 8192 }, loadingFootprint: true, objects: [] as any[] }
-  const neighbor = { tileKey: { column: 16383, row: 8192 }, loadingFootprint: true, objects: [] as any[] }
+  const central = { tileKey: { column: 0, row: 8192 }, loadingFootprint: true, objects: [] as unknown[] }
+  const neighbor = { tileKey: { column: 16383, row: 8192 }, loadingFootprint: true, objects: [] as unknown[] }
   entries[0].visibleTiles = [central, neighbor]
   buildings.update(entries, "a", false, true)
   assert.ok(buildings.source.approachFilter, "keep the center prioritized after arrival")
@@ -489,27 +489,27 @@ test("building updates use local revisions and sample only their own cache once 
   assert.equal(buildings.source.stationaryTileSelectionRevision, 2)
   map.zoomLevel = 15
   buildings.update(entries, "a")
-  const touches: any[] = []
+  const touches: number[] = []
   const active = [[0, 8192], [16383, 8192], [1, 8192], [0, 8191]].map(
-    ([column, row]) => ({ tileKey: { column, row }, loadingFootprint: true, objects: [] as any[] }),
+    ([column, row]) => ({ tileKey: { column, row }, loadingFootprint: true, objects: [] as unknown[] }),
   )
   map.visibleTileSet = {
-    getCachedTile(source: any, key: any) {
+    getCachedTile(source: unknown, key: { column: number; row: number }) {
       assert.equal(source, buildings.source)
       touches.push(key.column)
       return active.find(tile => tile.tileKey === key)
     },
   }
   entries[0].visibleTiles = active
-  map.target.longitude = -180
+  ;(map.target as { longitude: number }).longitude = -180
   map.zoomLevel = 14
   buildings.update(entries, "a")
   assert.deepEqual(touches.splice(0), [0, 16383])
   buildings.update([], "a")
   assert.deepEqual(touches.splice(0), [0, 16383])
-  map.target.longitude = 0
+  ;(map.target as { longitude: number }).longitude = 0
   buildings.update([], "a")
-  map.target.longitude = -180
+  ;(map.target as { longitude: number }).longitude = -180
   buildings.update([], "a")
   assert.deepEqual(touches, [])
   active[0].loadingFootprint = false
@@ -574,7 +574,7 @@ test("fading building chunks share a depth material and skip the extra draw once
   const style = createStyle(THREE, map, { uniforms: {} }, { uniforms: {} }, () => 0)
   const tile = {
     center,
-    objects: [] as any[] as any[],
+    objects: [] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[],
   }
   const material = style.create(tile)
   material.userData.earthBuilding.start -= 1000
@@ -590,7 +590,7 @@ test("fading building chunks share a depth material and skip the extra draw once
   update()
   assert.equal(material.transparent, true)
   const masks = tile.objects.map(mesh => {
-    const [mask] = mesh.children
+    const [mask] = mesh.children as import("three").Mesh<import("three").BufferGeometry, import("three").Material>[]
     assert.equal(mask.geometry, mesh.geometry)
     assert.ok(mask.renderOrder < mesh.renderOrder)
     assert.equal(mask.material.colorWrite, false)
@@ -649,7 +649,7 @@ test("building edges follow missing neighbors and clear on the completion frame"
 test("building arrival keeps its initial duration across a camera reversal", () => {
   const THREE = requireMap("three"), { createStyle } = load("building-material")
   const style = createStyle(THREE, { zoomLevel: 15, update() {} }, { uniforms: {} }, { uniforms: {} }, () => 0)
-  const tile = { center: new THREE.Vector3(), objects: [] as any[] }
+  const tile = { center: new THREE.Vector3(), objects: [] as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>[] }
   for (const approaching of [true, false]) {
     const material = style.create(tile)
     material.userData.earthBuilding.start -= 500

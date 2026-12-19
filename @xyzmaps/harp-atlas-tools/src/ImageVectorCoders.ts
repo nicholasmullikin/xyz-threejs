@@ -137,7 +137,7 @@ class ImageVectorEncoder implements ImageEncoder {
      *
      * @param filePath - file storage path.
      */
-    write(filePath: string): Promise<any> {
+    write(filePath: string): Promise<unknown> {
         if (!this.m_pixelModified && FileSystem.getImageFormat(filePath) === ImageFormat.SVG) {
             return FileSystem.writeFile(filePath, this.m_vectorData);
         } else {

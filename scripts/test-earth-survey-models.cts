@@ -94,7 +94,7 @@ test("roof profiles conserve triangulated area and share their wall heights", ()
     [0, 8],
   ].map(([x, y]) => ({ x, y }))
   const triangles = [0, 1, 4, 0, 4, 5, 1, 2, 4, 2, 3, 4]
-  const area = (p: any) =>
+  const area = (p: { x: number; y: number }[]) =>
     Math.abs(
       (p[1].x - p[0].x) * (p[2].y - p[0].y) -
         (p[1].y - p[0].y) * (p[2].x - p[0].x),
@@ -110,13 +110,13 @@ test("roof profiles conserve triangulated area and share their wall heights", ()
       1,
     )
     assert.ok(
-      Math.abs(r.faces.reduce((a: number, f: any) => a + area(f), 0) - 214) < 1e-5,
+      Math.abs(r.faces.reduce((a: number, f: {x:number; y:number}[]) => a + area(f), 0) - 214) < 1e-5,
       names[shape],
     )
     const vertices = r.faces.flat()
     for (const p of r.walls.flat())
       assert.ok(
-        vertices.some((q: any) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1e-4),
+        vertices.some((q: { x: number; y: number; z: number }) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1e-4),
         names[shape],
       )
   }
@@ -140,11 +140,11 @@ test("skillion roofs slope down along a recorded compass bearing", () => {
       1,
     )
     const first = r.walls[0]
-    const downslope = (p: any) =>
+    const downslope = (p: { x: number; y: number }) =>
       Math.sin((bearing * Math.PI) / 180) * p.x -
       Math.cos((bearing * Math.PI) / 180) * p.y
-    const low = first.reduce((a: any, b: any) => (b.z < a.z ? b : a)),
-      high = first.reduce((a: any, b: any) => (b.z > a.z ? b : a))
+    const low = first.reduce((a: { z: number }, b: { z: number }) => (b.z < a.z ? b : a)),
+      high = first.reduce((a: { z: number }, b: { z: number }) => (b.z > a.z ? b : a))
     assert.ok(downslope(low) > downslope(high))
     assert.equal(high.z - low.z, 4)
   }
@@ -259,8 +259,8 @@ test("photomesh parents reuse resident geometry and yield the stencil to finer s
         scene,
         hasPhoto: photo,
         boundingVolume: {
-          distanceToPoint: (p: any) => Math.max(0, sphere.distanceToPoint(p)),
-          getSphere: (v: any) => v.copy(sphere),
+          distanceToPoint: (p: import("three").Vector3) => Math.max(0, sphere.distanceToPoint(p)),
+          getSphere: (v: import("three").Sphere) => v.copy(sphere),
         },
       },
     }
@@ -269,14 +269,14 @@ test("photomesh parents reuse resident geometry and yield the stencil to finer s
     parent = tile(350, 9),
     broad = tile(1100, 40),
     invisible = tile(140, 2, false)
-  const held: any[] = []
+  const held: ReturnType<typeof tile>[] = []
   const tiles = {
     visibleTiles: new Set([regular]),
     group: new THREE.Group(),
     focus: new THREE.Vector3(6378137, 0, 0),
     lruCache: {
       itemList: [regular, parent, broad, invisible],
-      markUsed: (t: any) => held.push(t),
+      markUsed: (t: ReturnType<typeof tile>) => held.push(t),
     },
   }
   const fallback = photoFallback(THREE, tiles)

@@ -134,7 +134,7 @@ describe("PolarTileDataSource", function () {
             if (material === undefined) {
                 return;
             }
-            const mat = material as any;
+            const mat = material as THREE.Material & { color?: THREE.Color };
             if (mat.color !== undefined) {
                 assert.equal("#" + mat.color.getHexString(), color);
             }

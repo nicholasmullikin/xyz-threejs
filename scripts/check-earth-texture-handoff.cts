@@ -18,7 +18,7 @@ async function main() {
     })
     const errors = browserErrors(page)
     let hold = true
-    const held: any[] = []
+    const held: import("playwright").Route[] = []
     await installProbe(page)
     await page.route("**/mapbox.terrain-rgb/**", (route: import("playwright").Route) => {
       const level = Number(
@@ -71,12 +71,12 @@ async function main() {
       }
       // Read the actual GPU uniforms. The planner's ideal pages can already
       // look correct while a newly created material is still blank or fading.
-      function read(sample: any) {
+      function read(sample: {x: number; y: number}) {
         const ground = map.visibleTileSet.dataSourceTileList.find(
-          (s: any) => s.dataSource.name === "terrain",
+          (s: { dataSource: { name: string } }) => s.dataSource.name === "terrain",
         )
         let best
-        for (const tile of ground.renderedTiles.values()) {
+        for (const tile of ground!.renderedTiles.values()) {
           const { level, column, row } = tile.tileKey
           const n = 2 ** level,
             u = sample.x * n - column,
@@ -90,7 +90,7 @@ async function main() {
           )
             continue
           const mat = tile.objects.find(
-            (o: any) => o.visible && o.material?.userData.earthTerrain,
+            (o): o is import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial> => o.visible && (o as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>).material?.userData.earthTerrain,
           )?.material
           if (!mat) continue
           const uniforms = mat.uniforms
@@ -113,11 +113,11 @@ async function main() {
         }
         return best
       }
-      const rows: any[] = samples
+      const rows: Window["handoffSamples"] = samples
         .map(point => ({ point, before: read(point) }))
-        .filter(row => row.before?.photo >= 16)
+        .filter(row => (row.before?.photo ?? -Infinity) >= 16)
       window.handoffSamples = rows
-      const source = map.getDataSourceByName("terrain")
+      const source = map.getDataSourceByName("terrain") as import("@xyzmaps/harp-earth").EarthTerrainDataSource
       const originalZoom = source.getDataZoomLevel
       const originalSubdivision = source.shouldSubdivide
       const snapshots = new Map()
@@ -146,19 +146,19 @@ async function main() {
         const advance = () => {
           frameTime += 4
           if (borrowed > 0) {
-            map.removeEventListener("didrender", advance)
+            map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, advance)
             if (clock) Object.defineProperty(performance, "now", clock)
             else Reflect.deleteProperty(performance, "now")
           }
         }
-        map.addEventListener("didrender", advance)
+        map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, advance)
         source.getDataZoomLevel = () => 12
-        source.shouldSubdivide = (_zoom: any, key: any) => key.level < 12
+        source.shouldSubdivide = (_zoom: number, key: { level: number }) => key.level < 12
         source.stationaryTileSelectionRevision++
         source.requestUpdate()
         map.update()
       }
-      map.addEventListener("didrender", () => {
+      map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, () => {
         for (const row of rows) {
           if (row.after) continue
           const now = read(row.point)
@@ -167,12 +167,12 @@ async function main() {
         }
         if (direction === -1) {
           const ground = map.visibleTileSet.dataSourceTileList.find(
-            (list: any) => list.dataSource === source,
+            (list: import("@xyzmaps/harp-mapview").DataSourceTileList) => list.dataSource === source,
           )
           let sawCoarseSnapshot = false
-          for (const tile of ground.renderedTiles.values()) {
+          for (const tile of ground!.renderedTiles.values()) {
             for (const mesh of tile.objects) {
-              const uniforms = mesh.material?.uniforms
+              const uniforms = (mesh as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>).material?.uniforms
               const texture = uniforms?.fromMap?.value
               if (
                 !mesh.visible ||
@@ -197,7 +197,7 @@ async function main() {
             // Step through the immediate children to exercise a borrowed
             // composite. A direct jump to a leaf can use its own sharp page.
             source.getDataZoomLevel = () => 13
-            source.shouldSubdivide = (_zoom: any, key: any) => key.level < 13
+            source.shouldSubdivide = (_zoom: number, key: { level: number }) => key.level < 13
             source.stationaryTileSelectionRevision++
             source.requestUpdate()
             map.update()
@@ -228,7 +228,7 @@ async function main() {
                 !stats.pending &&
                 !stats.fading &&
                 map.visibleTileSet.dataSourceTileList.find(
-                  (s: any) => s.dataSource.name === "terrain",
+                  (s: { dataSource: { name: string } }) => s.dataSource.name === "terrain",
                 )?.allVisibleTileLoaded
               )
             },
@@ -238,12 +238,12 @@ async function main() {
           await page.evaluate(() => window.coarsenTerrain())
         }
         await page.waitForFunction(
-          () => window.handoffSamples.every((row: any) => row.after),
+          () => window.handoffSamples.every((row: {after?: unknown}) => row.after),
           null,
           { timeout: 30000 },
         )
-        const rows = await page.evaluate(() => window.handoffSamples)
-        const drops = rows.map((row: any) => row.before.photo - row.after.photo)
+        const rows: Window["handoffSamples"] = await page.evaluate(() => window.handoffSamples)
+        const drops = rows.map((row) => row.before!.photo - row.after!.photo)
         assert.ok(
           Math.max(...drops) < 1.05,
           `${direction} lost ground texture levels on its first draw: ${JSON.stringify(drops)}`,
@@ -266,7 +266,7 @@ async function main() {
           null,
           { timeout: 30000 },
         )
-        .catch(async (error: any) => {
+        .catch(async (error: { message: string }) => {
           throw Error(
             error.message +
               " " +

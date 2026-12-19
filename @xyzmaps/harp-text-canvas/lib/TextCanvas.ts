@@ -89,7 +89,7 @@ export interface AdditionParameters {
     /**
      * Object containing additional data intended to be retrieved during picking.
      */
-    pickingData?: any;
+    pickingData?: unknown;
 
     /**
      * Array containing info on whether the glyphs are upper or lower case. Needed to support
@@ -147,7 +147,7 @@ export interface TextBufferAdditionParameters {
     opacity?: number;
     backgroundColor?: THREE.Color;
     backgroundOpacity?: number;
-    pickingData?: any;
+    pickingData?: unknown;
 }
 
 /**
@@ -608,7 +608,7 @@ export class TextCanvas {
                 );
             }
         } else if (!result) {
-            (targetLayer.storage as any).m_drawCount = prevDrawCount;
+            (targetLayer.storage as unknown as { m_drawCount: number }).m_drawCount = prevDrawCount;
         }
         return result;
     }
@@ -752,7 +752,7 @@ export class TextCanvas {
                 );
             }
         } else if (!result) {
-            (targetLayer.storage as any).m_drawCount = prevDrawCount;
+            (targetLayer.storage as unknown as { m_drawCount: number }).m_drawCount = prevDrawCount;
         }
         return result;
     }
@@ -764,7 +764,7 @@ export class TextCanvas {
      * @param screenPosition - Screen coordinate of picking position.
      * @param pickCallback - Callback to be called for every picked element.
      */
-    pickText(position: THREE.Vector2, callback: (pickData: any | undefined) => void): void {
+    pickText(position: THREE.Vector2, callback: (pickData: unknown | undefined) => void): void {
         for (const layer of this.m_layers) {
             layer.storage.pick(position, callback);
         }

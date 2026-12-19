@@ -26,7 +26,7 @@ export function getPropertyValue(
     property: Value | undefined,
     env: Env,
     cache?: Map<Expr, Value>
-): any {
+): Value {
     if (Expr.isExpr(property)) {
         try {
             let r = property.evaluate(env, ExprScope.Dynamic, cache);

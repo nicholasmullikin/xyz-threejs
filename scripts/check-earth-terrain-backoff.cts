@@ -9,7 +9,7 @@ const {
   reportFailure,
 } = require("./lib/earth-browser.cts")
 
-async function exercise(browser: any, token: string, status: number) {
+async function exercise(browser: import("playwright").Browser, token: string, status: number) {
   const page = await browser.newPage({ viewport: { width: 960, height: 720 } })
   try {
     await installProbe(page)
@@ -65,7 +65,7 @@ async function exercise(browser: any, token: string, status: number) {
     } else {
       // Fallback terrain can already satisfy the height check during the outage.
       await page.waitForResponse(
-        (response: any) =>
+        (response) =>
           response.url().includes("/mapbox.terrain-rgb/") && response.ok(),
         { timeout: 20000 },
       )
