@@ -192,7 +192,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
                     if (name === "cloudNoise" && volume) {
                         try {
                             const atlas = t;
-                            if (!(atlas.image instanceof HTMLImageElement)) throw new Error("Invalid noise atlas");
+                            if (!(atlas.image instanceof HTMLImageElement)) throw new Error("Invalid cloud atlas");
                             t = volume.fromAtlas(THREE,atlas.image);
                             atlas.dispose();
                         } catch {
@@ -215,7 +215,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
                     if (name === "cloudMap") {
                         historical?.dispose();
                         historical = t;
-                        if (options.orbitalCoverage && !customUrl && t.image instanceof HTMLImageElement && t.image.width < 2048)
+                        if (options.orbitalCoverage && !customUrl && (t.image as HTMLImageElement | ImageBitmap).width < 2048)
                             refineCoverage = () => load("resources/earth/cloud-coverage.webp");
                     }
                     if (name !== "cloudMap" || !forecast?.active) uniforms[name].value = t;

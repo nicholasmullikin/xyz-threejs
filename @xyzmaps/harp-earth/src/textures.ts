@@ -1,3 +1,4 @@
+import { textureData } from "./render-types.ts";
 import type { SurfaceRequest, SurfaceResponse } from "./surface-worker";
 import type { CompressedTexture, Texture } from "three";
 import { earthWorkerUrl } from "./worker-url.ts";
@@ -31,7 +32,7 @@ function drawRaster(
     sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number
 ) {
     if ("isCompressedTexture" in texture && texture.isCompressedTexture) return drawCompressed(ctx, texture, sx, sy, sw, sh, dx, dy, dw, dh);
-    const image = texture.image as CanvasImageSource & {height: number};
+    const image = texture.image as ImageBitmap | HTMLImageElement | HTMLCanvasElement;
     if (!bitmaps.has(texture)) {
         ctx.drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh);
         return;
@@ -194,12 +195,12 @@ function createTextureLoader(THREE: typeof import("../three")) {
                         bitmaps.set(texture, image);
                         texture.addEventListener("dispose", onDispose);
                     }
-                    texture.userData.encodedBytes = encodedBytes;
+                    textureData(texture).encodedBytes = encodedBytes;
                     texture.needsUpdate = true;
                     onLoad(texture);
                 })
-                .catch(error => {
-                    if (!disposed && !controller.signal.aborted && error.name !== "AbortError")
+                .catch((error: unknown) => {
+                    if (!disposed && !controller.signal.aborted && !(error instanceof Error && error.name === "AbortError"))
                         onError(error);
                 })
                 .finally(finish);
@@ -215,7 +216,8 @@ function createTextureLoader(THREE: typeof import("../three")) {
 }
 // Conservative RGBA8 residency, including mip levels. The driver may allocate more.
 function estimatedBytes(texture: Pick<Texture, "image" | "generateMipmaps"> & Partial<Pick<Texture, "userData">>): number {
-    if (texture.userData?.blockBytes) return texture.userData.blockBytes;
+    const blockBytes = texture.userData ? textureData({ userData: texture.userData }).blockBytes : undefined;
+    if (blockBytes) return blockBytes;
     const image = texture.image as { width: number; height: number } | undefined;
     let width = image?.width || 0,
         height = image?.height || 0,

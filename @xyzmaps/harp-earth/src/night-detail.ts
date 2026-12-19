@@ -32,7 +32,7 @@ function createNightDetail(THREE: typeof import("../three"), map: import("@xyzma
     }
     function update(mode: string, now: number) {
         const target = map.target;
-        let page;
+        let page: ReturnType<typeof pageFor> | undefined;
         if (mode === "a" && uniforms.lightsEnabled.value && map.zoomLevel >= 7 && target) {
             const lat = (target.latitude * Math.PI) / 180,
                 lon = (target.longitude * Math.PI) / 180;

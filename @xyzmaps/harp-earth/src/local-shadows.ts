@@ -1,3 +1,4 @@
+type CasterMesh = import("three").Mesh<import("three").BufferGeometry & { attributes: Record<string, import("three").BufferAttribute> }, ShaderMaterial>;
 import type { Tile } from "@xyzmaps/harp-mapview";
 import type { ShaderMaterial, Vector3, WebGLRenderTarget } from "three";
 import type { Sky } from "./render-types";
@@ -73,7 +74,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
     const resolution = lowMemory ? 768 : 1024;
     const light = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9001);
     const scene = new THREE.Scene(),
-        proxies = new WeakMap<import("./building-material").BuildingMesh, import("three").Mesh<import("three").BufferGeometry, ShaderMaterial>>(),
+        proxies = new WeakMap<CasterMesh, import("three").Mesh<import("three").BufferGeometry, ShaderMaterial>>(),
         bound = new Map<ShaderMaterial, import("three").IUniform>();
     scene.userData.earthPass = "localShadows";
     const atlas = { value: null as import("three").Texture | null },
@@ -143,7 +144,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
         stats.active = false;
         stats.casters = stats.receivers = 0;
     }
-    function draw(items: { mesh: import("./building-material").BuildingMesh & { displacement?: Vector3 }; tile: Tile; urban: boolean; }[], range: number, up: Vector3) {
+    function draw(items: { mesh: CasterMesh & { displacement?: Vector3 }; tile: Tile; urban: boolean; }[], range: number, up: Vector3) {
         if (!target) {
             target = new THREE.WebGLRenderTarget(resolution, resolution + 33, {
                 depthBuffer: true,
@@ -182,7 +183,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
                         buildingCaster.uniformsNeedUpdate = true;
                     } else {
                         terrainSourceScale.value =
-                            mesh.material.uniforms.terrainSourceScale?.value || 0;
+                            (mesh.material as import("./imagery-refinement").TerrainMaterial).uniforms.terrainSourceScale?.value || 0;
                         terrainCaster.uniformsNeedUpdate = true;
                     }
                 };
@@ -259,7 +260,7 @@ function createShadows(THREE: typeof import("../three"), map: import("@xyzmaps/h
                 const nearby = tile.center.distanceTo(focus) <= range * 2.5 + radius;
                 const distant = regional.covers(tile.tileKey);
                 if (!nearby && !distant) continue;
-                for (const mesh of tile.objects as import("./building-material").BuildingMesh[]) {
+                for (const mesh of tile.objects as CasterMesh[]) {
                     if (!mesh.isMesh || !mesh.visible || !mesh.material?.uniforms?.nightMap)
                         continue;
                     const mat = mesh.material;

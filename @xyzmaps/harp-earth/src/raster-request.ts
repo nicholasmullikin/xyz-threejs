@@ -24,7 +24,11 @@ function rasterBlob(url: string, signal: AbortSignal, progress: (event?: Progres
             reject(httpError(xhr.status, headers));
             xhr.abort();
         };
-        xhr.onload = () => resolve(xhr.response);
+        xhr.onload = () => {
+            const response: unknown = xhr.response;
+            if (response instanceof Blob) resolve(response);
+            else reject(new Error("Invalid raster response"));
+        };
         xhr.onabort = () => reject(new DOMException("Cancelled", "AbortError"));
         xhr.onerror = () => reject(new Error("Raster transfer failed"));
         xhr.onloadend = () => signal.removeEventListener("abort", abort);

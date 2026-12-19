@@ -28,7 +28,8 @@ function createRoofCatalog(repair: (codes: Set<number>) => void | undefined) {
         index ??= withDeadline(controller.signal, 15000, async signal => {
             const response = await fetch(new URL("index.json", root), { signal });
             if (!response.ok) throw Error("Roof catalog unavailable");
-            return response.json();
+            const data: unknown = await response.json();
+            return data;
         })
             .then((data: unknown) => {
                 if (!data || typeof data !== "object" || !("format" in data) || data.format !== "ERF4" ||

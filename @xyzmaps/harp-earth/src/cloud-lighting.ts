@@ -79,12 +79,17 @@ vec3 cloudRadiance(vec3 p,vec3 viewRay,vec3 lightDirection,float localDensity,fl
        +vec3(.00055,.00085,.0014)+moon*vec3(.0014,.0021,.0034);
 }
 `;
-function lightSource(uniforms: Record<string, import("three").IUniform>) {
+function lightSource(uniforms: Pick<import("./environment").EnvironmentUniforms, "lightsEnabled" | "nightMap" | "nightDetailMap">) {
     return uniforms.lightsEnabled.value && (uniforms.nightDetailMap.value || uniforms.nightMap.value);
 }
 // Follow the 350 ms page fade at roughly 30 Hz while the camera is stationary.
 // The shader still samples the exact weights. Only reuse decisions are quantized.
-function lightStep(uniforms: Record<string, import("three").IUniform>) {
+function lightStep(uniforms: {
+    lightsEnabled: {value: number};
+    nightDetailMap: {value: object | null};
+    nightDetailFade: {value: number};
+    nightOverlap: {value: {z: number}};
+}) {
     if (!uniforms.lightsEnabled.value || !uniforms.nightDetailMap.value) return 0;
     const fade = Math.floor(12 * uniforms.nightDetailFade.value);
     const overlap = Math.floor(12 * uniforms.nightOverlap.value.z);

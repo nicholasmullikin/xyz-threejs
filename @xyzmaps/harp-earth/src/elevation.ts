@@ -26,7 +26,7 @@ import { getTerrainMorph, terrainTopology, samplePosition } from "@xyzmaps/harp-
 import { sampleNativeTerrain } from "@xyzmaps/harp-terrain-datasource/geomorph/index.ts";
 import { elevationSource, providerOf, sourcePriority } from "./terrain-providers.ts";
 import { createTerrainPicker } from "./terrain-picking.ts";
-import { gridWidth } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
+import { gridWidth, terrainPositionMetadata } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import { R } from "./math.ts";
 function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, source: import("./terrain-data-source").EarthTerrainDataSource) {
     const groundCache = new Map<number, GroundRecord>(),
@@ -368,7 +368,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                         width,
                         version: position.version,
                         topology: terrainTopology(mesh.geometry),
-                        diagonal: mesh.geometry.userData?.attributeMetadata?.position?.terrainDiagonal,
+                        diagonal: terrainPositionMetadata(mesh.geometry)?.terrainDiagonal,
                         positions: position.array,
                         matrix: tile.boundingBox.getRotationMatrix().setPosition(tile.center),
                         scale: n,

@@ -153,8 +153,9 @@ class BuildingProvider extends DataProvider {
             const template = await withDeadline(controller.signal, 15000, async (signal: AbortSignal) => {
                 const response = await fetch("https://tiles.openfreemap.org/planet", { signal });
                 if (!response.ok) throw Error(`Building metadata HTTP ${response.status}`);
-                const metadata = await response.json();
-                const tile = metadata?.tiles?.[0];
+                const metadata: unknown = await response.json();
+                const tile: unknown = metadata && typeof metadata === "object" && "tiles" in metadata &&
+                    Array.isArray(metadata.tiles) ? metadata.tiles[0] : undefined;
                 if (typeof tile !== "string" || !["{z}", "{x}", "{y}"].every(part => tile.includes(part)))
                     throw Error("Invalid building metadata tiles");
                 return tile;

@@ -1,3 +1,4 @@
+import { textureData } from "./render-types.ts";
 // One compact catalogue record per nearby cell. Store the offset to the
 // star, not its footprint, so magnifying the sky never enlarges the texels.
 const width = 1024, height = 512;
@@ -125,7 +126,7 @@ async function createStarAtlas(THREE: typeof import("../three"), signal: AbortSi
     }
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
     const texture = new THREE.DataTexture(pixels || rasterize(catalog), width, height, THREE.RGBAFormat);
-    texture.userData.starSource = pixels ? "webgpu" : "catalogue";
+    textureData(texture).starSource = pixels ? "webgpu" : "catalogue";
     texture.wrapS = THREE.RepeatWrapping;
     texture.needsUpdate = true;
     return texture;

@@ -177,7 +177,7 @@ function invalidate(dirty: Set<BoundaryNode>, field: "world" | "normal") {
 
 import { nativeGeometry, patchEdgeFaces, releaseEdgeFaces } from "./terrain-edge-faces.ts";
 import { edgeMask, surfaceNormals, boundaryFaces, refreshBoundaryNormals } from "./terrain-normals.ts";
-import { perimeterIndices, gridWidth, prepareTerrainGrid } from "./terrain-grid.ts";
+import { perimeterIndices, gridWidth, prepareTerrainGrid, terrainPositionMetadata, type TerrainPositionMetadata } from "./terrain-grid.ts";
 
 function saveVertices(attribute: TerrainAttribute, vertices: ArrayLike<number>) {
     const { array } = attribute;
@@ -199,7 +199,7 @@ function saveVertices(attribute: TerrainAttribute, vertices: ArrayLike<number>) 
     } };
 }
 
-function saveTerrain(geometry: BufferGeometry, perimeter: number[], surfaceCount: number, metadata?: { terrainGridWidth?: number; terrainSurfaceNormals?: number }) {
+function saveTerrain(geometry: BufferGeometry, perimeter: number[], surfaceCount: number, metadata?: TerrainPositionMetadata) {
     const bounds = geometry.boundingBox?.clone() ?? null;
     const sphere = geometry.boundingSphere?.clone() ?? null;
     let restoreBuffers: () => void, saveBoundaryNormals: ((vertices: ArrayLike<number>) => void) | undefined;
@@ -285,7 +285,7 @@ function create(THREE: Pick<typeof import("three"), "BufferGeometry" | "Box3" | 
                 const mesh = object as Mesh;
                 if (!mesh.isMesh) continue;
                 const geometry = nativeGeometry(mesh.geometry);
-                const metadata = geometry.userData?.attributeMetadata?.position;
+                const metadata = terrainPositionMetadata(geometry);
                 let position = geometry.attributes.position as TerrainAttribute;
                 if ((!mesh.userData.terrainSurface && !metadata?.terrainGridWidth) ||
                     !geometry.index || !position?.array) continue;
@@ -467,7 +467,7 @@ function create(THREE: Pick<typeof import("three"), "BufferGeometry" | "Box3" | 
             let normal = t.geometry.attributes.normal as BufferAttribute;
             if (
                 !t.prepared &&
-                (!normal || !t.geometry.userData.attributeMetadata?.position?.terrainSurfaceNormals)
+                (!normal || !terrainPositionMetadata(t.geometry)?.terrainSurfaceNormals)
             ) {
                 const values = surfaceNormals(
                     t.position.array,

@@ -129,10 +129,10 @@ function createSurvey(
                 .copy(map.camera.position)
                 .normalize()
                 .dot(sky.uniforms.sunDirection.value);
-            let source;
+            let source: ReturnType<typeof import("./survey-region").sourceAt> | typeof lidar;
             if (enabled && mode === "a" && map.zoomLevel > 12.4) {
                 source = sourceAt?.(latitude, longitude);
-                if (source?.continuous && day <= -0.075) source = undefined;
+                if (source && "continuous" in source && source.continuous && day <= -0.075) source = undefined;
             }
             if (
                 !source && lidarEnabled &&
@@ -148,43 +148,29 @@ function createSurvey(
                 if (source) {
                     current = source;
                     const request = generation;
-                    const module =
-                        source === lidar
-                            ? import(/* webpackChunkName:"earth-lidar-surface" */ "./lidar-surface.ts")
-                            : import(/* webpackChunkName:"earth-survey" */ "./survey-mesh.ts");
-                    module
-                        .then(api => {
+                    const selected = source;
+                    const load = async () => {
+                        if ("url" in selected) {
+                            const api = await import(/* webpackChunkName:"earth-survey" */ "./survey-mesh.ts");
                             if (request !== generation || disposed) return;
-                            mesh =
-                                source === lidar
-                                    ? (api as typeof import("./lidar-surface")).createLidarSurface(
-                                          THREE,
-                                          map,
-                                          source,
-                                          small,
-                                          stats,
-                                          getTerrainState,
-                                          getHeight,
-                                          lidarBudget
-                                      )
-                                    : (api as typeof import("./survey-mesh")).createSurveyMesh(
-                                          THREE,
-                                          map,
-                                          source,
-                                          small,
-                                          stats,
-                                          surfacePages,
-                                          sky,
-                                          environment,
-                                          budget
-                                      );
-                            Object.assign(stats, {
-                                source: source.id,
-                                credit: source.title,
-                                url: source.credit
-                            });
-                            map.update();
-                        })
+                            mesh = api.createSurveyMesh(
+                                THREE, map, selected, small, stats, surfacePages, sky, environment, budget
+                            );
+                        } else {
+                            const api = await import(/* webpackChunkName:"earth-lidar-surface" */ "./lidar-surface.ts");
+                            if (request !== generation || disposed) return;
+                            mesh = api.createLidarSurface(
+                                THREE, map, selected, small, stats, getTerrainState, getHeight, lidarBudget
+                            );
+                        }
+                        Object.assign(stats, {
+                            source: selected.id,
+                            credit: selected.title,
+                            url: selected.credit
+                        });
+                        map.update();
+                    };
+                    load()
                         .catch(error => {
                             if (request !== generation || disposed) return;
                             stats.lastError = String(error);

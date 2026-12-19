@@ -35,11 +35,11 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         started = 0,
         depth = 0;
     function initialize() {
-        const ext: TimerExtension | null = gl.getExtension(
+        const ext = gl.getExtension(
             renderer.capabilities.isWebGL2
                 ? "EXT_disjoint_timer_query_webgl2"
                 : "EXT_disjoint_timer_query"
-        );
+        ) as TimerExtension | null;
         api = !ext
             ? undefined
             : renderer.capabilities.isWebGL2 && "createQuery" in gl
@@ -47,10 +47,10 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
                     create: () => gl.createQuery(),
                     begin: (q: WebGLQuery) => gl.beginQuery(ext.TIME_ELAPSED_EXT, q),
                     end: () => gl.endQuery(ext.TIME_ELAPSED_EXT),
-                    available: (q: WebGLQuery) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
-                    result: (q: WebGLQuery) => gl.getQueryParameter(q, gl.QUERY_RESULT),
+                    available: (q: WebGLQuery) => !!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE),
+                    result: (q: WebGLQuery) => Number(gl.getQueryParameter(q, gl.QUERY_RESULT)),
                     remove: (q: WebGLQuery) => gl.deleteQuery(q),
-                    disjoint: () => gl.getParameter(ext.GPU_DISJOINT_EXT)
+                    disjoint: () => !!gl.getParameter(ext.GPU_DISJOINT_EXT)
                 }
               : {
                     create: () => ext.createQueryEXT(),
@@ -59,7 +59,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
                     available: (q: WebGLQuery) => !!ext.getQueryObjectEXT(q, ext.QUERY_RESULT_AVAILABLE_EXT),
                     result: (q: WebGLQuery) => ext.getQueryObjectEXT(q, ext.QUERY_RESULT_EXT),
                     remove: (q: WebGLQuery) => ext.deleteQueryEXT(q),
-                    disjoint: () => gl.getParameter(ext.GPU_DISJOINT_EXT)
+                    disjoint: () => !!gl.getParameter(ext.GPU_DISJOINT_EXT)
                 };
     }
     const record = (target: Record<string, number[]>, name: string, ms: number) => {
@@ -96,7 +96,8 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
     const original = renderer.render;
     function render(scene: import("three").Object3D, camera: import("three").Camera) {
         if (disposed || depth || frame % 6 !== 0) return original.call(renderer, scene, camera);
-        const name = scene.userData.earthPass || "scene";
+        const pass: unknown = scene.userData.earthPass;
+        const name = typeof pass === "string" && pass ? pass : "scene";
         const query =
             api && frame % 6 === 0 && pending.length < 24 && !gl.isContextLost()
                 ? api.create()

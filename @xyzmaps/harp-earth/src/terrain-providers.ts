@@ -1,4 +1,5 @@
 import { nativeGeometry } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-edge-faces.ts";
+import { terrainPositionMetadata } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import type { Mesh } from "three";
 // The decoder stores these numeric identifiers on the position attribute.
 const providers = [
@@ -12,7 +13,7 @@ const providers = [
 ];
 function providerOf(mesh?: Mesh): number {
     return mesh?.userData?.lidarSurface ? 6 :
-        mesh?.geometry?.userData.attributeMetadata?.position?.terrainProvider ?? 0;
+        terrainPositionMetadata(mesh?.geometry)?.terrainProvider ?? 0;
 }
 const sourceIds = ["unknown", "mapbox", "mapterhorn", "regional-pack", "bundled-relief", "sea-level", "usgs-lidar"];
 const priorities = [0, 3, 4, 5, 2, 1, 6];
@@ -22,7 +23,7 @@ function sourcePriority(provider: number, level: number, preferOpen = false) {
 }
 function elevationSource(mesh: Mesh, level: number) {
     const geometry = nativeGeometry(mesh.geometry);
-    const meta = geometry.userData.attributeMetadata?.position;
+    const meta = terrainPositionMetadata(geometry);
     const provider = providerOf(mesh);
     return {
         sourceId: sourceIds[provider] ?? sourceIds[0],

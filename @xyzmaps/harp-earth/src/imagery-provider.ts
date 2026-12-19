@@ -1,3 +1,4 @@
+import { textureData } from "./render-types.ts";
 import type { PageAddress } from "./math";
 import type { Texture } from "three";
 import { releaseBitmap } from "./textures.ts";
@@ -87,11 +88,11 @@ function createUniformPages() {
         return canvas.getContext("2d", { willReadFrequently: true });
     };
     function compact(texture: Texture & {isCompressedTexture?: boolean}) {
-        if (texture.isCompressedTexture || !texture.userData.encodedBytes || texture.userData.encodedBytes > 8000) return;
+        const { encodedBytes } = textureData(texture);
+        if (texture.isCompressedTexture || !encodedBytes || encodedBytes > 8000) return;
         thumbnail ||= make(16);
         if (!thumbnail) return;
-        const image = texture.image;
-        if (!(image instanceof ImageBitmap || image instanceof HTMLImageElement)) return;
+        const image = texture.image as ImageBitmap | HTMLImageElement;
         thumbnail.drawImage(image, 0, 0, 16, 16);
         if (!uniformColor(thumbnail.getImageData(0, 0, 16, 16).data)) return;
         full ||= make(image.width);

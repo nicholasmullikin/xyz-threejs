@@ -7,6 +7,7 @@ export interface PickRecord {
 }
 import type { Box3 } from "three";
 import { nativeGeometry } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-edge-faces.ts";
+import { terrainPositionMetadata } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-grid.ts";
 import { getTerrainMorph, getNativeTerrainSurface, readNativeVertex } from "@xyzmaps/harp-terrain-datasource/geomorph/terrain-sample.ts";
 // Terrain meshes are opaque, have fixed UVs and move only with their tangent
 // frame. Return the first actual surface intersection without collecting UVs
@@ -121,7 +122,7 @@ function createTerrainPicker(THREE: typeof import("../three"), native = false) {
             const position = (native ? geometry.attributes.position : record.position) as import("three").BufferAttribute;
             const surface = native ? getNativeTerrainSurface(geometry) : undefined;
             const index = geometry.index!.array;
-            const meta = geometry.userData?.attributeMetadata?.position;
+            const meta = terrainPositionMetadata(geometry);
             const edge = meta?.terrainEdgeWidth ?? meta?.terrainGridWidth;
             const end = edge ? index.length - (edge - 1) * 48 : index.length;
             const morph = !native && !finished && getTerrainMorph(geometry);

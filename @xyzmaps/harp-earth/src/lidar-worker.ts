@@ -63,8 +63,20 @@ async function read(url: string, ctx: RequestContext, expected: number) {
         budget.release(expected);
     }
 }
-const decodeJSON = (bytes: AllowSharedBufferSource | undefined) => JSON.parse(new TextDecoder().decode(bytes));
-const json = async (url: string, ctx: RequestContext) => decodeJSON(await read(url, ctx, 40000));
+const decodeJSON = (bytes: AllowSharedBufferSource): unknown => JSON.parse(new TextDecoder().decode(bytes));
+const json = async (url: string, ctx: RequestContext): Promise<unknown> => decodeJSON(await read(url, ctx, 40000));
+type SurveyRow = Parameters<typeof surveyAt>[0][number];
+function validSurveyRow(row: unknown): row is SurveyRow {
+    return Array.isArray(row) && row.length === 4 && typeof row[0] === "string" && row[0].length > 0 &&
+        Array.isArray(row[3]) && row[3].every((poly: unknown) => Array.isArray(poly) && poly.length > 0 &&
+            poly.every((ring: unknown) => Array.isArray(ring) && ring.length >= 6 && ring.length % 2 === 0 &&
+                ring.every(Number.isFinite)));
+}
+function validHierarchy(data: unknown): data is Record<string, number> {
+    return !!data && typeof data === "object" && !Array.isArray(data) &&
+        Object.entries(data).every(([key, count]: [string, unknown]) => /^\d+-\d+-\d+-\d+$/.test(key) &&
+            typeof count === "number" && Number.isSafeInteger(count) && count >= -1);
+}
 async function sourceName(frame: { lon: number; lat: number; west: number; north: number; span: number; metres: number; }, ctx: RequestContext) {
     const lon = (frame.lon * 180) / Math.PI,
         lat = (frame.lat * 180) / Math.PI,
@@ -76,8 +88,10 @@ async function sourceName(frame: { lon: number; lat: number; west: number; north
     if (!index || typeof index !== "object" || !("cells" in index) || !Array.isArray(index.cells))
         throw Error("Invalid LiDAR survey index");
     if (!index.cells.includes(key)) return;
+    const rows = await json(base + key + ".json", ctx);
+    if (!Array.isArray(rows) || !rows.every(validSurveyRow)) throw Error("Invalid LiDAR survey footprints");
     return surveyAt(
-        await json(base + key + ".json", ctx),
+        rows,
         (lon - 5 * x) * 10000,
         (lat - 5 * y) * 10000
     );
@@ -152,7 +166,10 @@ async function process(tile: import("./math").PageAddress, ctx: RequestContext) 
     if (!nodes.length) return;
     const tables = new Map<string, Promise<Record<string, number>>>();
     async function table(key: string) {
-        if (!tables.has(key)) tables.set(key, json(base + "ept-hierarchy/" + key + ".json", ctx));
+        if (!tables.has(key)) tables.set(key, json(base + "ept-hierarchy/" + key + ".json", ctx).then(data => {
+            if (!validHierarchy(data)) throw Error("Invalid LiDAR hierarchy");
+            return data;
+        }));
         return tables.get(key)!;
     }
     async function count(node: { d: number; x: number; y: number; z: number; key: string; distance: number; }) {

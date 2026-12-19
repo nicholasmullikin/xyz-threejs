@@ -234,12 +234,11 @@ function mappedWater(THREE: typeof import("../three"), map: import("@xyzmaps/har
         mat.uniforms.mappedWater.value = texture;
         mat.uniforms.waterFades.value = fades;
         mat.uniforms.waveDetail.value = slopes ? 1 : 0;
-        const phase: import("three").Vector2 = mat.uniforms.waterPhase.value;
-        phase.set((x0! % 32) / GRID, (y0! % 32) / GRID);
+        const { waterPhase, waterUv } = (mat as import("./imagery-refinement").TerrainMaterial).uniforms;
+        waterPhase.value.set((x0! % 32) / GRID, (y0! % 32) / GRID);
         const scale = 2 ** (14 - key.level),
             dx = mod(key.column * scale - x0! + N / 2) - N / 2;
-        const uv: import("three").Vector4 = mat.uniforms.waterUv.value;
-        uv.set(
+        waterUv.value.set(
             scale / GRID,
             -scale / GRID,
             dx / GRID,

@@ -181,8 +181,9 @@ function resizeTextures(scene: import("three").Object3D, maxSide: number) {
             const tex = mat.map;
             if (!tex || seen.has(tex)) continue;
             seen.add(tex);
-            const image = tex.image;
-            if (!(image instanceof ImageBitmap || image instanceof HTMLCanvasElement)) continue;
+            const original: unknown = tex.image;
+            if (!photoTextures.photoImage(original)) continue;
+            const image = original;
             if (Math.max(image.width, image.height) > maxSide) {
                 const scale = maxSide / Math.max(image.width, image.height),
                     canvas = document.createElement("canvas");
@@ -309,8 +310,9 @@ export function createSurveyMesh(
                 mesh.onAfterRender = roofStyle.release;
             }
             for (const m of materials) {
-                if (m.userData.earthSurvey) continue;
-                m.userData.earthSurvey = true;
+                const data = m.userData as { earthSurvey?: boolean };
+                if (data.earthSurvey) continue;
+                data.earthSurvey = true;
                 if (source.photo && !m.map && m.opacity === 0) {
                     m.visible = false;
                     continue;

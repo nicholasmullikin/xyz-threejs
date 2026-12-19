@@ -1,3 +1,4 @@
+import { textureData } from "./render-types.ts";
 import type { CanvasTexture, Texture } from "three";
 // The default covers Los Angeles. The regional experiment follows the viewer. Red is
 // display brightness. Transparent pixels represent unlit ground.
@@ -87,7 +88,7 @@ function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmap
                 cancel = loader.load(root + "/" + key + ".png", (t) => {
                     cancel = undefined;
                     tiles.set(key, t);
-                    stats.bytes += t.userData.encodedBytes || 0;
+                    stats.bytes += textureData(t).encodedBytes || 0;
                     stats.ready = tiles.size;
                     map.update();
                 }, undefined, () => {

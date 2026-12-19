@@ -6,7 +6,7 @@ export interface CanopyRequest { id: number; tile: import("./math").PageAddress;
 export type CanopyResponse = { id: number; values: Float32Array; error?: never } | { id: number; error: true; values?: never };
 type Raster = Awaited<ReturnType<typeof fetchRaster>>;
 const cache = new Map<string, Promise<Raster>>();
-let biome;
+let biome: Promise<Awaited<ReturnType<typeof loadBiome>> | undefined> | undefined;
 async function loadBiome() {
     const response = await fetch("resources/earth/forest-type.png");
     if (!response.ok) throw Error("Forest classification unavailable");

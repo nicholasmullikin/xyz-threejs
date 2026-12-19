@@ -99,3 +99,66 @@ test("regional terrain skips empty Pacific archives but probes surveys and expli
     assert.equal(await world.read(ocean, false, undefined, true), undefined);
     assert.deepEqual(requests, ["/6-10-25.pmtiles", "/6-7-26.pmtiles"]);
 });
+
+test("LiDAR worker rejects malformed footprint and hierarchy metadata", async t => {
+    type Request = import("../@xyzmaps/harp-earth/src/lidar-worker.ts").LidarRequest;
+    type Response = import("../@xyzmaps/harp-earth/src/lidar-worker.ts").LidarResponse;
+    const worker: { onmessage?: (event: { data: Request }) => Promise<void> } = {};
+    const replies: Response[] = [];
+    const previous = { self: globalThis.self, postMessage: globalThis.postMessage, fetch: globalThis.fetch };
+    t.after(() => {
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) Reflect.deleteProperty(globalThis, key);
+            else Object.assign(globalThis, { [key]: value });
+        }
+    });
+    Object.assign(globalThis, { self: worker, postMessage: (reply: Response) => replies.push(reply) });
+    require("../@xyzmaps/harp-earth/src/lidar-worker.ts");
+    const tiles = [65536, 68000, 70000].map(x => ({ x, y: 65536, z: 17 }));
+    const cells = tiles.map(tile => `${Math.floor(((tile.x + 0.5) / 2 ** tile.z - 0.5) * 360 / 5)}_-1`);
+    const ring = [0, 0, 50000, 0, 50000, 50000, 0, 50000];
+    let phase = 0;
+    globalThis.fetch = async url => {
+        const path = String(url);
+        if (path.endsWith("/index.json")) return globalThis.Response.json({ cells });
+        if (path.endsWith(`/${cells[phase]}.json`)) return globalThis.Response.json([
+            [`survey${phase}`, 2025, 1, phase === 0 ? [[null]] : [[ring]]]
+        ]);
+        if (path.endsWith("/ept.json")) {
+            const west = (tiles[phase].x / 2 ** 17 - 0.5) * 2 * Math.PI * 6378137;
+            return globalThis.Response.json({ srs: { horizontal: 3857 }, dataType: "laszip",
+                bounds: [west - 2000, -2000, -2000, west + 2000, 2000, 2000], span: 64 });
+        }
+        assert.match(path, /ept-hierarchy\//);
+        return globalThis.Response.json(phase === 1 ? { "0-0-0-0": "5" } : {});
+    };
+    assert.ok(worker.onmessage);
+    for (phase = 0; phase < tiles.length; phase++) {
+        await worker.onmessage({ data: { id: phase, tile: tiles[phase], credit: 1e6, elevation: 0, small: true } });
+        const result = replies.at(-1);
+        assert.ok(result && "tile" in result);
+        if (phase === 0) assert.match(result.error ?? "", /survey footprints/);
+        else if (phase === 1) assert.match(result.error ?? "", /hierarchy/);
+        else assert.equal(result.empty, true);
+    }
+});
+
+test("raster transfer rejects an unexpected non-Blob response", async t => {
+    const { rasterBlob }: typeof import("../@xyzmaps/harp-earth/src/raster-request.ts") = require("../@xyzmaps/harp-earth/src/raster-request.ts");
+    const previous = globalThis.XMLHttpRequest;
+    t.after(() => {
+        if (previous === undefined) Reflect.deleteProperty(globalThis, "XMLHttpRequest");
+        else globalThis.XMLHttpRequest = previous;
+    });
+    let response: unknown = { invalid: true };
+    Object.assign(globalThis, { XMLHttpRequest: class {
+        declare onload: () => void;
+        declare onloadend: () => void;
+        get response() { return response; }
+        open() {}
+        send() { this.onload(); this.onloadend(); }
+    } });
+    await assert.rejects(rasterBlob("https://fixture.test/tile", new AbortController().signal, () => {}), /Invalid raster response/);
+    response = new Blob(["fixture"]);
+    assert.equal(await rasterBlob("https://fixture.test/tile", new AbortController().signal, () => {}), response);
+});

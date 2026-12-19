@@ -1,4 +1,24 @@
 import type { BufferGeometry, BufferAttribute } from "three";
+export interface TerrainPositionMetadata {
+    terrainProvider?: number;
+    terrainSourceLevel?: number;
+    terrainNativeSourceLevel?: number;
+    terrainSourceRevision?: number;
+    terrainGridWidth?: number;
+    terrainEdgeWidth?: number;
+    terrainDiagonal?: number;
+    terrainSurfaceCount?: number;
+    terrainSurfaceNormals?: number;
+    terrainSurface?: number;
+    terrainNormalized?: number;
+    minHeight?: number;
+    maxHeight?: number;
+}
+function terrainPositionMetadata(geometry?: BufferGeometry): TerrainPositionMetadata | undefined {
+    // TileGeometryCreator copies the decoder's numerical vertex metadata into userData.
+    const metadata = geometry?.userData?.attributeMetadata as { position?: TerrainPositionMetadata } | undefined;
+    return metadata?.position;
+}
 function perimeterIndices(width: number, height = width) {
     const edge = [];
     for (let x = 0; x < width - 1; x++) edge.push(x);
@@ -22,14 +42,14 @@ function skirtIndexBuffer(main: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuff
 }
 function gridWidth(geometry: BufferGeometry): number {
     return (
-        geometry.userData?.attributeMetadata?.position?.terrainGridWidth ??
+        terrainPositionMetadata(geometry)?.terrainGridWidth ??
         Math.sqrt(geometry.attributes.position.count)
     );
 }
 // Older decoded grids have just the surface. Grow their arrays before the
 // first draw so the seam pass can update the same packed layout.
 function prepareTerrainGrid(THREE: Pick<typeof import("three"), "BufferAttribute">, geometry: BufferGeometry, width: number, edge: number[]) {
-    if (geometry.userData?.attributeMetadata?.position?.terrainGridWidth) return;
+    if (terrainPositionMetadata(geometry)?.terrainGridWidth) return;
     const count = width * width;
     for (const [name, source] of Object.entries(geometry.attributes) as [string, BufferAttribute][]) {
         const stride = source.itemSize;
@@ -52,6 +72,6 @@ function prepareTerrainGrid(THREE: Pick<typeof import("three"), "BufferAttribute
         geometry.groups[0].count = index.length;
     geometry.userData ??= {};
     const metadata = (geometry.userData.attributeMetadata = { ...geometry.userData.attributeMetadata });
-    metadata.position = { ...metadata.position, terrainGridWidth: width };
+    metadata.position = { ...terrainPositionMetadata(geometry), terrainGridWidth: width } satisfies TerrainPositionMetadata;
 }
-export { perimeterIndices, skirtIndexBuffer, gridWidth, prepareTerrainGrid };
+export { terrainPositionMetadata, perimeterIndices, skirtIndexBuffer, gridWidth, prepareTerrainGrid };

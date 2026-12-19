@@ -19,8 +19,16 @@ interface RefinementStats {
     detailBindings: number;
     detailHighestZoom: number;
 }
+export type SurfaceUniforms =
+    Record<"fromBase" | "toBase" | "terrainSourceScale", import("three").IUniform<number>> &
+    Record<"fromMap" | "toMap", import("three").IUniform<Texture>> & {
+        mappedWater: import("three").IUniform<Texture | null>;
+        waterPhase: import("three").IUniform<import("three").Vector2>;
+        waterUv: import("three").IUniform<Vector4>;
+        roadUv: import("three").IUniform<Vector4>;
+    };
 export type TerrainMaterial = ShaderMaterial & {
-    uniforms: Record<"fromUv" | "toUv" | "regionalTint" | "parentUv" | "edgeMask" |
+    uniforms: SurfaceUniforms & Record<"fromUv" | "toUv" | "regionalTint" | "parentUv" | "edgeMask" |
         `detailUv${number}` | `detailEdges${number}`, import("three").IUniform<Vector4>>;
 };
 export interface BindingState extends SurfaceState {

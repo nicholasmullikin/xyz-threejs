@@ -1,3 +1,4 @@
+import { textureData } from "./render-types.ts";
 import type { EncodeRequest, EncodeResponse, EncodedBlocks } from "./bc7-worker";
 import * as workerUrlModule from "./worker-url.ts";
 import { drawCompressed } from "./page-snapshot.ts";
@@ -20,8 +21,8 @@ function makeTexture(THREE: typeof import("../three"), codec: string, result: En
     }
     if (offset !== bytes.byteLength) return;
     const texture = new THREE.CompressedTexture(levels as unknown as ImageData[], width, height, THREE[codecs[codec].format]);
-    texture.userData.blockBytes = offset;
-    texture.userData.pageCodec = codec;
+    textureData(texture).blockBytes = offset;
+    textureData(texture).pageCodec = codec;
     texture.flipY = false;
     texture.generateMipmaps = false;
     texture.needsUpdate = true;

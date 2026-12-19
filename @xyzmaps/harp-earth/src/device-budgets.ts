@@ -22,9 +22,9 @@ function deviceBudgets(device?: DeviceHints) {
 function softwareRasterizer(gl: WebGLRenderingContext | WebGL2RenderingContext) {
     if (gl.isContextLost()) return false;
     const surface = /swiftshader|llvmpipe|softpipe|lavapipe|software rasterizer|microsoft basic render driver/i;
-    if (surface.test(gl.getParameter(gl.RENDERER))) return true;
+    if (surface.test(String(gl.getParameter(gl.RENDERER)))) return true;
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    return !!debug && surface.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+    return !!debug && surface.test(String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)));
 }
 function compressLocalImagery(device: DeviceHints | undefined, renderer: WebGLRenderer) {
     const link = device?.connection;

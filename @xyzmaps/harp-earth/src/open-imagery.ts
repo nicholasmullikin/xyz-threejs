@@ -107,7 +107,7 @@ function sentinelSeason(label: string, datetime: string): ImagerySource {
             {assets: "visual"}, 9, 14, [-20037509, -15538712, 20037509, 18807215])
     };
 }
-const sources: Readonly<Record<string, ImagerySource | undefined>> = Object.assign(Object.create(null), {
+const sources: Readonly<Record<string, ImagerySource | undefined>> = Object.assign(Object.create(null) as Record<string, ImagerySource>, {
     worldcover: {name: "ESA WorldCover · 2021", example: himalayas, place: "Himalayas",
         tileSize: 256, minZoom: 8, maxZoom: 14, tile: worldCoverTile},
     sentinel2: sentinelSeason("Sep–Nov", "2023-09-01/2023-11-30"),

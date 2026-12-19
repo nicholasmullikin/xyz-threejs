@@ -7,7 +7,7 @@ import type { TerrainSurface } from "./terrain-sample.ts";
 // final rendering. A signed vertex offset supplies the temporary interior shape.
 import { samplePosition, terrainTopology } from "./terrain-sample.ts";
 import { nativeGeometry } from "./terrain-edge-faces.ts";
-import { gridWidth } from "./terrain-grid.ts";
+import { gridWidth, terrainPositionMetadata } from "./terrain-grid.ts";
 
 interface TransitionTask {
     scale: number;
@@ -42,7 +42,7 @@ function createTerrainTransitions(THREE: Pick<typeof import("three"), "BufferGeo
             normals: (tile.geometry.attributes.normal as BufferAttribute | undefined)?.array,
             normalScale: (tile.geometry.attributes.normal as BufferAttribute | undefined)?.array instanceof Int16Array ? 1 / 32767 : 1,
             topology: terrainTopology(tile.geometry),
-            diagonal: tile.geometry.userData.attributeMetadata?.position?.terrainDiagonal,
+            diagonal: terrainPositionMetadata(tile.geometry)?.terrainDiagonal,
             width: gridWidth(tile.geometry)
         });
         source.morph = tile.geometry.userData.terrainTransition;
