@@ -1,6 +1,6 @@
 import { sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView } from "@xyzmaps/harp-mapview";
-import { deviceBudgets } from "./src/device-budgets";
+import { deviceBudgets, constrainedMobile, earthPixelRatio } from "./src/device-budgets";
 import { earthWorkerUrl } from "./src/worker-url";
 import { clipPlanes } from "./src/math";
 import type { OrbitView } from "@xyzmaps/harp-mapview/orbit";
@@ -8,10 +8,13 @@ export * from "./orbit";
 
 export function createEarthMap(canvas: HTMLCanvasElement, backdrop = false, orbit?: OrbitView): MapView {
     const budget = deviceBudgets(navigator);
+    const compact = constrainedMobile();
     return new MapView({
         canvas,
         orbit,
-        pixelRatio: orbit?.pixelRatio,
+        pixelRatio: orbit?.pixelRatio ?? (compact ? earthPixelRatio(window.devicePixelRatio, compact) : undefined),
+        // Capping DPR must not implicitly enable multisampling on a dense display.
+        enableNativeWebglAntialias: compact ? false : undefined,
         synchronousRendering: backdrop,
         limitQueuedFrames: !backdrop,
         projection: sphereProjection,

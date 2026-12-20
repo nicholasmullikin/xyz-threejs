@@ -8,6 +8,7 @@ export interface EnvironmentStatus {
     errors: string[];
     forecast?: string;
 }
+import { constrainedMobile } from "./device-budgets.ts";
 import type { Sky } from "./render-types";
 import * as cloudForecastModule from "./cloud-forecast.ts";
 import * as texturesModule from "./textures.ts";
@@ -20,6 +21,7 @@ import { createClouds } from "./clouds.ts";
 // Cloud wind is the only autonomous animation in the main map. User input,
 // loading and fades retain their own immediate MapView updates.
 function scheduleCloudWind(map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView, lifetime: ReturnType<typeof import("./lifetime").createLifetime>, active: () => boolean) {
+    const compact = constrainedMobile();
     let visible = true,
         lastRequest = -Infinity,
         lastFrame = -1,
@@ -47,7 +49,8 @@ function scheduleCloudWind(map: import("@xyzmaps/harp-mapview").MapView | import
         const interval =
             view.cameraIsMoving || now - started < 3000
                 ? 50
-                : Math.min(250, Math.max(50, averageGpu * 5));
+                // Without timer queries the wind alone can saturate a mobile GPU.
+                : compact && !averageGpu ? 1000 : Math.min(250, Math.max(50, averageGpu * 5));
         // Browser timers may fire a fraction of a millisecond early; do not
         // accidentally skip an entire 50 ms tick on a fast GPU.
         if (now - lastRequest + 2 < interval) return;

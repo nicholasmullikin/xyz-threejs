@@ -8,7 +8,7 @@ import { createTerrainGeomorph } from "@xyzmaps/harp-terrain-datasource/geomorph
 export { EarthTerrainDataSource, loadWorldTerrain, supportsWorldTerrain } from "./src/terrain-data-source";
 export { cameraPose, terrainPackUrl } from "./src/share-view";
 export { sources as imagerySources } from "./src/open-imagery";
-export { softwareRasterizer, softwarePixelRatio } from "./src/device-budgets";
+export { earthPixelRatio, softwareRasterizer, softwarePixelRatio } from "./src/device-budgets";
 export { ephemeris, referenceLongitude, solarUtc } from "./src/ephemeris";
 export { providers, providerOf } from "./src/terrain-providers";
 export { sourceLevel as imageLevel } from "./src/imagery-provider";

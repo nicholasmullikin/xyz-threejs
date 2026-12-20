@@ -1,3 +1,4 @@
+import { constrainedMobile } from "./device-budgets.ts";
 import type { Sky } from "./render-types";
 import * as cloudOrbitModule from "./cloud-orbit.ts";
 import * as cloudLightingModule from "./cloud-lighting.ts";
@@ -14,9 +15,11 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         renderer.capabilities.isWebGL2 ||
         (renderer.extensions.has("WEBGL_depth_texture") &&
             renderer.extensions.has("EXT_frag_depth"));
+    const mobileLimit = constrainedMobile() ? { pixels: 20000, steps: 14 } : undefined;
+    const initialQuality = mobileLimit ? "low" : defaultQuality;
     const status = {
-        quality: defaultQuality,
-        steps: quality[defaultQuality].steps,
+        quality: initialQuality,
+        steps: mobileLimit?.steps ?? quality[initialQuality].steps,
         width: 1,
         height: 1,
         lowResolution: hasDepth,
@@ -31,7 +34,7 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             ...sky.uniforms,
             ...uniforms,
             orbitalMix,
-            cloudSteps: { value: quality[defaultQuality].steps },
+            cloudSteps: { value: status.steps },
             cloudStepRefinement: { value: 0 },
             cloudLayerLighting: { value: false },
             cloudPixelAngle: { value: 0 },
@@ -384,7 +387,7 @@ void main(){
             size.y,
             status.quality,
             hasDepth,
-            budgetLimit,
+            budgetLimit ?? (status.quality === "low" ? mobileLimit : undefined),
             sceneScale
         );
         Object.assign(status, budget);

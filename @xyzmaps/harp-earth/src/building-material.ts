@@ -11,6 +11,9 @@ type BuildingMaterial = Omit<ShaderMaterial, "uniforms" | "userData"> & {
 };
 export type BuildingMesh = Mesh<BuildingGeometry, BuildingMaterial>;
 import type { Sky, Environment, TerrainHeight, SurfacePages } from "./render-types";
+import { constrainedMobile } from "./device-budgets.ts";
+import * as aerialViewModule from "./aerial-view.ts";
+import * as cloudShadowCacheModule from "./cloud-shadow-cache.ts";
 import * as facadeNightModule from "./facade-night.ts";
 import * as localShadowsModule from "./local-shadows.ts";
 import * as lidarBuildingsModule from "./lidar-buildings.ts";
@@ -31,11 +34,13 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
     // consume no network slots and hold a texture reference only during a draw.
     // WebGL 1 permits devices with no vertex texture fetch or only eight
     // varying vectors. Those devices retain the per-fragment atmosphere.
-    const vertexAerial = map.renderer?.capabilities?.maxVertexTextures > 0 &&
+    // Dense city tiles can have more vertices than the mobile drawing buffer has pixels.
+    const compact = !!sky.aerial && constrainedMobile();
+    const vertexAerial = !compact && map.renderer?.capabilities?.maxVertexTextures > 0 &&
         map.renderer.capabilities.maxVaryings >= 10;
     const roofSlots = getSurfacePages
         ? Math.min(
-              map.renderer.capabilities.isWebGL2 && map.renderer.capabilities.maxTextures >= 32 ? 9 : 5,
+              compact ? 3 : map.renderer.capabilities.isWebGL2 && map.renderer.capabilities.maxTextures >= 32 ? 9 : 5,
               Math.max(0, map.renderer.capabilities.maxTextures - (environment.localLights ? 6 : 5))
           )
         : 0;
@@ -240,6 +245,10 @@ uniform float tileFade;
 ${slots.map(i => `uniform sampler2D roofMap${i};uniform vec4 roofUv${i};uniform float roofWeight${i};`).join("\n")}
 varying vec3 footprintCenter;varying vec3 localMeters;varying vec3 worldNormal;varying vec3 tint;varying vec3 facadeUv;varying vec2 boundaryUv;varying float buildingSeed;
 ${EarthAtmosphere.glsl}
+#ifdef EARTH_MOBILE_BUILDINGS
+${aerialViewModule.coordinates}
+${cloudShadowCacheModule.coordinates}
+#endif
 ${EarthEnvironment.glsl}
 ${localShadowsModule.glsl}
 #if EARTH_VERTEX_AERIAL == 1
@@ -278,7 +287,13 @@ void main(){
  #endif
  #include <logdepthbuf_fragment>
  vec3 radial=normalize(worldKm),normal=normalize(worldNormal);float day=dot(radial,sunDirection),diffuse=max(dot(normal,sunDirection),0.);
+ #ifdef EARTH_MOBILE_BUILDINGS
+ // shortcut: omit uncached shadows until the mobile GPU can afford procedural sampling.
+ float shadow=shadeCache(worldKm);
+ vec3 direct=sunlight(worldKm)*(shadow<0.?1.:shadow);
+ #else
  vec3 direct=sunlight(worldKm)*cloudShadow(worldKm);
+ #endif
  #ifdef EARTH_SUN_SHADOW
  direct*=mix(.09,1.,groundSun(worldKm,normal));
  #endif
@@ -338,8 +353,9 @@ void main(){
   albedo=mix(albedo,vec3(1.04,.94,.93)*neutral,.56*sunlit);
   vec3 ambientGlass=mix(vec3(.030,.034,.037),vec3(.075,.115,.165),seesSky);
   float stableSeed=packedSeed/65535.;
-  float focus=1.-smoothstep(.08,.50,max(footprint.x,footprint.y));
   vec3 blind=vec3(0.);
+  #ifndef EARTH_MOBILE_BUILDINGS
+  float focus=1.-smoothstep(.08,.50,max(footprint.x,footprint.y));
   if(focus*sunlit>0.){
    vec3 room=facadeRoom(cell,stableSeed,curtain,paneUv,footprint);
    float top=smoothstep(.02,.16+footprint.y,1.-paneUv.y);
@@ -365,6 +381,7 @@ void main(){
    albedo*=1.+.55*(contrast-.35*band)*groupWeight;
    ambientGlass*=1.+.55*contrast*groupWeight;
   }
+  #endif
   // Reduce sky exposure near the street and limit reflectance of bright paint.
   float sky=smoothstep(0.,46.,facadeUv.y);
   float brightPaint=smoothstep(.55,.96,max(max(tint.r,tint.g),tint.b));
@@ -373,6 +390,7 @@ void main(){
   ambientGlass*=mix(vec3(1.42,.94,.80),vec3(1.),seesSky)*mix(.73,1.,sky);
   emission+=glass*ambientGlass*(.45+1.2*grazing)*sunlit;
   albedo=mix(albedo,albedo*.06+vec3(.008,.011,.015)+blind,glass);
+  #ifndef EARTH_MOBILE_BUILDINGS
   // Integrate a vertical pier at each group boundary. Subtract its mean
   // coverage so unresolved bays converge to the original wall brightness.
   float span=groupSize.x+curtain;
@@ -383,6 +401,7 @@ void main(){
   float trim=1.+relief*mix(1.34,.38,stableSeed)*(1.-.36*focus);
   albedo*=trim;
   emission*=trim;
+  #endif
   float darkness=nightWeight(worldKm)*lightsEnabled;
   if(darkness>0.){
    vec3 lamps=facadeLamps(cell,stableSeed,curtain,paneMask,area.x*area.y,resolved,radial,sunDirection,paneUv,footprint);
@@ -405,6 +424,11 @@ void main(){
  #endif
  vec3 lit=emission+albedo*(surfaceAmbient(radial,normal,day,vec3(.035,.048,.075)+vec3(.19,.22,.26)*smoothstep(-.12,.18,day))+direct*diffuse);
  vec3 transmission;vec3 haze;
+ #ifdef EARTH_MOBILE_BUILDINGS
+ // Buildings fade out by 13 km, inside the terrain atlas's 192 km range.
+ haze=vec3(0.);transmission=vec3(1.);
+ if(aerialViewEnabled>.5)haze=cachedAerial(delta/max(distance,.0001),distance,transmission);
+ #else
  #if EARTH_VERTEX_AERIAL == 1
  // On bounded building batches, interpolated atmosphere remains accurate
  // across city-scale distances; blend to the exact path farther away.
@@ -418,6 +442,7 @@ void main(){
  }else
  #endif
  {haze=aerialPerspective(cameraKm,delta/max(distance,.0001),distance,transmission);}
+ #endif
  #ifdef EARTH_WATER_CAPTURE
  vec3 reflectedLight=max(vec3(0.),lit*transmission+haze);
  gl_FragColor=vec4(sqrt(reflectedLight/(1.+reflectedLight)),.5+.5*clamp(log2(max(1.,1./gl_FragCoord.w))/13.,0.,1.));
@@ -480,6 +505,7 @@ void main(){
                 defines: {
                     ATMOSPHERE_STEPS: 6,
                     ...(spill ? { EARTH_LAMP_SPILL: 1 } : {}),
+                    ...(compact ? { EARTH_MOBILE_BUILDINGS: 1 } : {}),
                     EARTH_VERTEX_AERIAL: vertexAerial ? 1 : 0,
                     ...(environment.localLights ? { EARTH_LOCAL_LIGHTS: 1 } : {})
                 },

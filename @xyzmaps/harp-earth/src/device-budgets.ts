@@ -6,6 +6,18 @@ interface DeviceHints {
     connection?: { saveData?: boolean; effectiveType?: string };
 }
 
+export function constrainedMobile(
+    device: DeviceHints | undefined = globalThis.navigator,
+    coarse = globalThis.matchMedia?.("(pointer: coarse)").matches
+) {
+    const memory = device?.deviceMemory ?? 0;
+    return !!coarse && memory > 0 && memory <= 2;
+}
+
+export function earthPixelRatio(nativeRatio: number, constrained = constrainedMobile()) {
+    return constrained ? Math.min(1, nativeRatio) : nativeRatio;
+}
+
 // Browser-reported memory is coarse (GiB) and optional. The values below bound
 // evictable caches. Visible terrain, render targets and driver allocations are
 // accounted separately and can temporarily exceed these budgets.

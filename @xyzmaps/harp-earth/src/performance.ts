@@ -19,6 +19,7 @@ interface TimerAPI {
     disjoint(): boolean;
 }
 import type { MapViewEventNames } from "@xyzmaps/harp-mapview";
+import { constrainedMobile } from "./device-budgets.ts";
 import * as frameCadenceModule from "./frame-cadence.ts";
 /* Bounded, asynchronous timing. No synchronous GPU readback or polling loop. */
 function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@xyzmaps/harp-mapview/orbit").OrbitView) {
@@ -253,7 +254,9 @@ function createQualityController() {
 // asynchronous GPU samples, so a single slow frame cannot cause a downgrade.
 function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, profiler: ReturnType<typeof createProfiler>) {
     const scales = [1, 0.8, 0.65, 0.5];
-    let level = 0,
+    // On slow phones a gesture can finish before the first timing window fills.
+    const initialLevel = constrainedMobile() ? scales.length - 1 : 0;
+    let level = initialLevel,
         lastSample = -1,
         lastTiming = -Infinity,
         lastChange = -Infinity,
@@ -287,7 +290,7 @@ function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, p
             slow = fast = 0;
             return;
         }
-        if (now - previousMovement > 15000) level = 0;
+        if (now - previousMovement > 15000) level = initialLevel;
         previousMovement = now;
         const ms = profiler.gpuFrameMs();
         // A supported timer can stop delivering results or repeatedly report disjoint.

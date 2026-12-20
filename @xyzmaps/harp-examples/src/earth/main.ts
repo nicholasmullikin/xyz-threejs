@@ -5,7 +5,7 @@ import type { MapView } from "@xyzmaps/harp-mapview";
 import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
 import { attachBackdrop } from "./demo-backdrop";
 import {
-    beginOrbit, cameraPose, createOrbitView, softwarePixelRatio, softwareRasterizer
+    beginOrbit, cameraPose, createOrbitView, earthPixelRatio, softwarePixelRatio, softwareRasterizer
 } from "@xyzmaps/harp-earth/orbit";
 import { openingFlight } from "./opening-flight";
 
@@ -52,7 +52,7 @@ export async function main() {
     const resize = () => {
         map.pixelRatio = software
             ? softwarePixelRatio(innerWidth, innerHeight, devicePixelRatio)
-            : devicePixelRatio;
+            : earthPixelRatio(devicePixelRatio);
         if (backdrop) map.pixelRatio = Math.min(map.pixelRatio, 1, Math.sqrt(pixels / (innerWidth * innerHeight)));
         map.resize(innerWidth, innerHeight);
     };

@@ -340,3 +340,45 @@ test("navigation scales a capped 4K cloud target without sacrificing settled det
   assert.equal(moving.height, Math.floor(full.height / 2))
   assert.deepEqual(renderBudget(3840, 2160, "high", true, undefined, 1), full)
 })
+
+test("low-memory touch screens cap Earth pixels without upscaling or lowering desktop quality", () => {
+  const { constrainedMobile, earthPixelRatio } = require("./lib/earth-source.cts").load("device-budgets")
+  assert.equal(earthPixelRatio(2.8125, constrainedMobile({ deviceMemory: 2 }, true)), 1)
+  assert.equal(earthPixelRatio(0.8, true), 0.8)
+  assert.equal(earthPixelRatio(2, constrainedMobile({ deviceMemory: 2 }, false)), 2)
+  assert.equal(earthPixelRatio(3, constrainedMobile({ deviceMemory: 8 }, true)), 3)
+  assert.equal(constrainedMobile({}, true), false)
+})
+
+test("a constrained phone scales the first gesture and paces idle wind without GPU timers", t => {
+  const { createNavigationQuality } = load("performance")
+  const { scheduleCloudWind } = load("environment")
+  const saved = Object.getOwnPropertyDescriptors(globalThis)
+  for (const [key, value] of Object.entries({
+    document: { hidden: false },
+    navigator: { deviceMemory: 2 },
+    matchMedia: () => ({ matches: true }),
+  })) {
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (saved[key]) Object.defineProperty(globalThis, key, saved[key])
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+  let now = 0, tick: () => void
+  t.mock.method(performance, "now", () => now)
+  const map = { cameraIsMoving: true, pixelRatio: 1, dynamicPixelRatio: undefined, frameNumber: 0,
+    update() { this.frameNumber++ } }
+  const nav = createNavigationQuality(map, { gpuSample: 1, gpuFrameMs: () => 30 })
+  nav.observe(now)
+  assert.equal(map.dynamicPixelRatio, 0.5)
+  map.cameraIsMoving = false
+  nav.observe(100)
+  assert.equal(map.dynamicPixelRatio, undefined)
+  scheduleCloudWind(map, { interval(fn: () => void) { tick = fn } }, () => true)
+  for (now = 4000; now < 6000; now += 50) tick!()
+  assert.equal(map.frameNumber, 2)
+  map.cameraIsMoving = true
+  tick!()
+  assert.equal(map.frameNumber, 3)
+})

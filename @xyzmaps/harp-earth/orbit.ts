@@ -9,7 +9,7 @@ import { createTextureLoader } from "./src/textures";
 import { createPlanet } from "./src/planet.ts";
 
 export { createQualityController } from "./src/performance.ts";
-export { softwareRasterizer, softwarePixelRatio } from "./src/device-budgets";
+export { earthPixelRatio, softwareRasterizer, softwarePixelRatio } from "./src/device-budgets";
 export { ephemeris, referenceLongitude, solarUtc } from "./src/ephemeris";
 export { cameraPose } from "./src/share-view";
 
