@@ -208,7 +208,11 @@ vec3 districtEmission(vec3 up,float signal,float footprint,float rangeKm){
  float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.09*resolve+.076*distant);
  float cool=smoothstep(.50,.80,districtTone(up))*(1.-smoothstep(38.,165.,footprint));
  vec3 tone=mix(vec3(1.58,.80,.32),vec3(.71,1.04,1.23),cool);
- return tone*flux;
+ // Compensate for unresolved lights without overexposing grazing foreground pixels.
+ float scale=min(footprint,2.*rangeKm);
+ float broad=smoothstep(60.,640.,scale);
+ tone=mix(tone,vec3(1.32,.94,.56),broad*(.32+.68*smoothstep(.12,.62,signal)));
+ return tone*flux*(1.+.54*broad+1.05*smoothstep(2200.,8000.,scale));
 }
 #endif
 vec3 aerialPerspective(vec3 origin,vec3 dir,float distance,out vec3 transmission){
@@ -374,9 +378,11 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
   #endif
   float night=1.-smoothstep(-.12,.025,day);
   if(night*fallbackLightStrength>0.){
-   float signal=cityExposure(samplePanorama(fallbackLights,uv).r);
+   float signal=samplePanorama(fallbackLights,uv).r;
    #ifdef EARTH_LOCAL_LIGHTS
    signal=refineCitySignal(uv,up.z,signal);
+   #else
+   signal=cityExposure(signal);
    #endif
    float footprint=1000.*max(length(dFdx(point)),length(dFdy(point)));
    vec3 budget=vec3(-1.);

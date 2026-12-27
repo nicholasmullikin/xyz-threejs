@@ -16,10 +16,10 @@ function targetIsDark(target: GeoCoordinates, sun: import("three").Vector3) {
     const lat=target.latitude*Math.PI/180, lon=target.longitude*Math.PI/180, c=Math.cos(lat);
     return c*Math.cos(lon)*sun.x+c*Math.sin(lon)*sun.y+Math.sin(lat)*sun.z < .025;
 }
-function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, environment: Environment, prototypeHeight?: import("./render-types").TerrainHeight, facilityMode=false) {
+function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, environment: Environment, prototypeHeight?: import("./render-types").TerrainHeight, facilityMode=false, fixtures?: import("./lamp-coverage").FixtureUniforms) {
     const radiance = facilityMode && environment.uniforms.nightRadiance?.value === 1;
     const supported = map.renderer.capabilities.maxTextures >= 9 && typeof Worker !== "undefined";
-    const detail = prototypeHeight && regionalLightMeshModule.default.regionalLightMesh(THREE,map,environment,prototypeHeight);
+    const detail = prototypeHeight && regionalLightMeshModule.default.regionalLightMesh(THREE,map,environment,prototypeHeight,fixtures);
     const view=detail && nightViewModule.default.nightView(THREE,map);
     const cache = new Map<string, RoadResult>(), pendingWorker = new Map<number, { resolve: (value: RoadResult) => void; reject: (reason: unknown) => void }>(), boundMaterials = new Map<import("three").ShaderMaterial, { listener: () => void; key: import("@xyzmaps/harp-geoutils").TileKey; roadSlots?: number }>(), stats = { facilityMode, facilityLights:0, facilitiesEnabled:facilityMode, bridgeLights:0, buildingLights:0, roadLights:0, regionalTilesReady:0, lightView: undefined as Record<string, number> | undefined, prototype: !!detail, enabled:false, active:false, supported, requests:0, uploads:0, failures:0, features:0, cache:0 };
     let disposed=false, worker: Worker | undefined, controller: AbortController | undefined, metadata: string, metadataPromise: Promise<string> | undefined, generation=0, atlas: {texture: import("three").DataTexture; z: number; x: number; y: number; cols: number; rows: number; fine: boolean} | undefined, desired: string | undefined, serial=0, timer: ReturnType<typeof setTimeout> | 0=0, retryAfter=0;
@@ -328,6 +328,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
     function disableMaterial(material: import("three").ShaderMaterial) {
         if (!material.defines.EARTH_STYLIZED_ROADS) return;
         delete material.defines.EARTH_STYLIZED_ROADS;
+        delete material.defines.EARTH_MAPPED_LAMPS;
         material.defines.EARTH_DETAIL_SLOTS=(material.userData as {roadBaseSlots: number}).roadBaseSlots;
         material.uniforms.roadAtlas.value=null;
         material.needsUpdate=true;
@@ -348,6 +349,14 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         const state = material.userData as { roadBaseSlots?: number };
         const base = state.roadBaseSlots ??= Number(defines.EARTH_DETAIL_SLOTS);
         const slots=roadSlots !== undefined && Number.isInteger(roadSlots)?Math.max(0,Math.min(base,roadSlots)):Math.max(0,base-1);
+        const mapped=!!fixtures?.fixtureField.value;
+        if(mapped!==!!defines.EARTH_MAPPED_LAMPS){
+            if(mapped) {
+                Object.assign(material.uniforms, fixtures);
+                defines.EARTH_MAPPED_LAMPS=1;
+            }else delete defines.EARTH_MAPPED_LAMPS;
+            material.needsUpdate=true;
+        }
         if (!defines.EARTH_STYLIZED_ROADS || defines.EARTH_DETAIL_SLOTS!==slots) {
             defines.EARTH_STYLIZED_ROADS=1; defines.EARTH_DETAIL_SLOTS=slots;
             material.needsUpdate=true;
@@ -388,6 +397,6 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         facilityGain.value.x=value?1:0;
         map.update();
     }
-    return { stats, update, bind, setEnabled, setFacilities, dispose, streetMask };
+    return { get samplers(){ return stats.active ? 1+Number(!!fixtures?.fixtureField.value) : 0; }, stats, update, bind, setEnabled, setFacilities, dispose, streetMask };
 }
 export { createRoads, mercator, targetIsDark };

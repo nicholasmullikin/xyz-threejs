@@ -62,15 +62,20 @@ async function build(source: string, destination: string) {
     await noise
         .webp({ lossless: true, effort: 6 })
         .toFile(path.join(destination, "cloud-noise.webp"));
+    await writeWindows(output, data, info.width);
+    await buildRadiance(path.join(source, "radiance"), path.join(output, "radiance"));
+}
+
+async function writeWindows(output: string, data: Buffer, width: number) {
     const size = 1024;
     for (let row = 1; row < 8; row++) {
         for (let col = 0; col < 16; col++) {
             const page = Buffer.allocUnsafe(size * size);
-            const x = (col * 512 - 512 + info.width) % info.width;
+            const x = (col * 512 - 512 + width) % width;
             const y = row * 512 - 512;
-            const first = Math.min(size, info.width - x);
+            const first = Math.min(size, width - x);
             for (let i = 0; i < size; i++) {
-                const start = (y + i) * info.width;
+                const start = (y + i) * width;
                 data.copy(page, i * size, start + x, start + x + first);
                 if (first < size) data.copy(page, i * size + first, start, start + size - first);
             }
@@ -80,7 +85,59 @@ async function build(source: string, destination: string) {
         }
     }
 }
-module.exports = { build, filterPolarClouds };
+
+// The source encodes square-root intensity. Integrate power before reducing resolution.
+function accumulate(
+    power: Uint32Array,
+    width: number,
+    ratio: number,
+    pixels: Uint8Array,
+    side: number,
+    left: number,
+    top: number
+) {
+    for (let y = 0; y < pixels.length / side; y++) {
+        const row = Math.floor((top + y) / ratio) * width;
+        for (let x = 0; x < side; x++) {
+            const v = pixels[y * side + x];
+            power[row + Math.floor((left + x) / ratio)] += v * v;
+        }
+    }
+}
+
+function encodePower(power: Uint32Array, ratio: number) {
+    const data = Buffer.allocUnsafe(power.length);
+    for (let i = 0; i < power.length; i++) data[i] = Math.round(Math.sqrt(power[i]) / ratio);
+    return data;
+}
+
+async function buildRadiance(input: string, output: string) {
+    await fs.mkdir(output, { recursive: true });
+    const { radianceCoverage } = require("../@xyzmaps/harp-earth/src/radiance-coverage.ts");
+    const width = 8192,
+        power = new Uint32Array((width * width) / 2);
+    for (let id = 0; id < 160 * 80; id++) {
+        if (!(radianceCoverage.charCodeAt(id >>> 3) & (1 << (id & 7)))) continue;
+        const x = id % 160,
+            y = Math.floor(id / 160);
+        const { data, info } = await sharp(path.join(input, x + "-" + y + ".png"))
+            .greyscale()
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+        if (info.width !== 512 || info.height !== 512 || info.channels !== 1)
+            throw Error("Invalid radiance tile " + id);
+        // Ten source pixels per regional texel. The bins straddle source tile boundaries.
+        accumulate(power, width, 10, data, 512, x * 512, y * 512);
+    }
+    const regions = encodePower(power, 10);
+    await writeWindows(output, regions, width);
+    const globe = new Uint32Array(2048 * 1024);
+    accumulate(globe, 2048, 4, regions, width, 0, 0);
+    await sharp(encodePower(globe, 4), { raw: { width: 2048, height: 1024, channels: 1 } })
+        .webp({ quality: 92 })
+        .toFile(path.join(output, "global.webp"));
+}
+module.exports = { build, filterPolarClouds, accumulate, encodePower };
 if (require.main === module)
     build(process.argv[2], process.argv[3]).catch(e => {
         console.error(e);

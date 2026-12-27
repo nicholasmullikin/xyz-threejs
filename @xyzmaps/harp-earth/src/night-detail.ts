@@ -1,7 +1,6 @@
 import type { Sky } from "./render-types";
 import { createNightPilot } from "./night-pilot.ts";
-// A global Black Marble overview remains available while one overlapping,
-// native-resolution window is fetched for a close night view.
+// The global overview stays resident while the overlapping regional window loads.
 function pageFor(latitude: number, longitude: number) {
     const u = (longitude + 180) / 360;
     const col = ((Math.round(u * 16) % 16) + 16) % 16;
@@ -25,6 +24,9 @@ function createNightDetail(THREE: typeof import("../three"), map: import("@xyzma
         wake: string | number | NodeJS.Timeout | undefined,
         last = 0;
     const pilot = createNightPilot(THREE, map, loader, uniforms, status, scalarFormat);
+    const radiance = uniforms.nightRadiance?.value === 1;
+    const minZoom = radiance ? 4 : 7;
+    const folder = radiance ? "night/radiance/" : "night/";
     const up = new THREE.Vector3();
     function scheduleWake(deadline: number) {
         clearTimeout(wake);
@@ -33,7 +35,7 @@ function createNightDetail(THREE: typeof import("../three"), map: import("@xyzma
     function update(mode: string, now: number) {
         const target = map.target;
         let page: ReturnType<typeof pageFor> | undefined;
-        if (mode === "a" && uniforms.lightsEnabled.value && map.zoomLevel >= 7 && target) {
+        if (mode === "a" && uniforms.lightsEnabled.value && map.zoomLevel >= minZoom && target) {
             const lat = (target.latitude * Math.PI) / 180,
                 lon = (target.longitude * Math.PI) / 180;
             up.set(Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat));
@@ -67,7 +69,7 @@ function createNightDetail(THREE: typeof import("../three"), map: import("@xyzma
             pending = key;
             status.nightPageRequests++;
             cancel = loader.load(
-                "resources/earth/night/" + key + ".webp",
+                "resources/earth/" + folder + key + ".webp",
                 (texture) => {
                     if (desired !== key) {
                         texture.dispose();
@@ -93,8 +95,7 @@ function createNightDetail(THREE: typeof import("../three"), map: import("@xyzma
         const blend = uniforms.nightDetailFade;
         const step = Math.min(1, Math.max(0, now - last) / 350);
         last = now;
-        const zoomFraction = Math.min(1, Math.max(0, map.zoomLevel - 7));
-        const resolutionWeight = zoomFraction * zoomFraction * (3 - 2 * zoomFraction);
+        const resolutionWeight = THREE.MathUtils.smoothstep(map.zoomLevel, minZoom, radiance ? 5.75 : 8);
         const goal = displayed && desired ? resolutionWeight : 0;
         blend.value += Math.sign(goal - blend.value) * Math.min(step, Math.abs(goal - blend.value));
         // Both pages contain the same native pixels in their intersection. Narrow

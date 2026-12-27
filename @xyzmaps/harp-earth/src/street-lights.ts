@@ -1,3 +1,4 @@
+import { lampCoverage } from "./lamp-coverage.ts";
 import type { Sky, Environment } from "./render-types";
 import * as streetLightMeshModule from "./street-light-mesh.ts";
 import * as facadeSpillModule from "./facade-spill.ts";
@@ -29,10 +30,10 @@ function nearest(points: ReadonlyMap<number, Uint16Array>, mx: number, my: numbe
                 );
                 rank = (forward - view.focus) ** 2 + side * side + 384 * outside * outside;
             }
-            list.push({ mx: u, my: v, r2, rank, record, index: i, id });
+            list.push({ mx: u, my: v, r2, rank, record, index: i, id, weight: 1 });
         }
     }
-    if (list.length > limit) {
+    if (list.length >= limit) {
         list.sort((a, b) => a.rank - b.rank);
         list.length = limit;
     }
@@ -43,6 +44,9 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         map.renderer.capabilities.isWebGL2 || map.renderer.extensions.has("ANGLE_instanced_arrays");
     const spill = cityDetail && !small && map.renderer.capabilities.isWebGL2 && map.renderer.capabilities.maxTextures >= 16
         ? facadeSpillModule.facadeSpill(THREE) : undefined;
+    const coverage = spill && env.uniforms.nightRadiance?.value === 1 ? lampCoverage(THREE) : undefined;
+    let loadedAt: number | undefined;
+    const capacity = small ? 380 : 850;
     const stats = {
         enabled: false,
         supported: instanced,
@@ -75,6 +79,8 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         abort?.abort();
         abort = undefined;
         records.clear();
+        coverage?.clear();
+        loadedAt = undefined;
         spill?.clear();
         mesh?.dispose();
         mesh = undefined;
@@ -197,6 +203,13 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             matrix[5],
             ground
         ].join("/");
+        if (coverage) {
+            if (stats.fixtures && loadedAt === undefined) loadedAt = performance.now();
+            const blend = loadedAt === undefined ? 0 : THREE.MathUtils.smoothstep(performance.now()-loadedAt, 0, 450);
+            if (stats.fixtures && blend < 1) map.update();
+            uniforms.fade.value *= blend;
+            coverage.update(mx, my, meters, up, uniforms.fade.value);
+        }
         const spillFade = uniforms.fade.value * (1 - THREE.MathUtils.smoothstep(map.targetDistance, 1250, 1800));
         spill?.update(mx, my, meters, up, spillFade);
         if (lastDraw === draw) return;
@@ -214,7 +227,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         nextGroundRefresh = performance.now() + 220;
         const heading = THREE.MathUtils.degToRad(map.heading);
         const angle = THREE.MathUtils.degToRad(map.tilt);
-        const selected = nearest(records, mx, my, meters, small ? 380 : 850, {
+        const selected = nearest(records, mx, my, meters, capacity, {
             x: Math.sin(heading),
             y: -Math.cos(heading),
             sin: Math.sin(angle),
@@ -225,6 +238,19 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             px: matrix[0],
             py: matrix[5]
         });
+        if (coverage) {
+            // Ease out both at the spatial limit and where the draw budget cuts off a dense street.
+            const cutoff = selected.length === capacity ? selected[selected.length-1].rank : Infinity;
+            for (const point of selected) {
+                point.weight = 1 - THREE.MathUtils.smoothstep(point.r2, 1420**2, 1770**2);
+                if (cutoff > 0 && Number.isFinite(cutoff))
+                    point.weight *= 1 - THREE.MathUtils.smoothstep(point.rank / cutoff, .55, 1);
+            }
+            if (!selected.length) loadedAt = undefined;
+            coverage.fill(selected, mx, my, meters);
+            coverage.update(mx, my, meters, up, uniforms.fade.value);
+            if (selected.length && !stats.fixtures) map.update();
+        }
         if (spill && (selected.length || streetMask) && map.targetDistance < 1850) {
             spill.fill(selected, map.target, meters, streetMask);
             spill.update(mx, my, meters, up, spillFade);
@@ -234,8 +260,8 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
                 THREE,
                 map,
                 height,
-                small ? 380 : 850,
-                uniforms
+                capacity,
+                uniforms, !!coverage
             );
             mesh.update(
                 selected,
@@ -263,6 +289,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
     return {
         stats,
         spill: spill?.uniforms,
+        coverage: coverage?.uniforms,
         update,
         setEnabled,
         dispose() {

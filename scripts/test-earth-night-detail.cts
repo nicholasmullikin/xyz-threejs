@@ -159,3 +159,60 @@ test("the radiance coverage mask matches every shipped page including empty ocea
     assert.equal(!!(radianceCoverage.charCodeAt(i>>>3) & (1<<(i&7))), pages.has(key), key)
   }
 })
+
+test("overview bins retain isolated lights and combine power across source seams", () => {
+  const { accumulate, encodePower } = require("./build-earth-environment.cts")
+  const power = new Uint32Array(3)
+  accumulate(power, 3, 2, Uint8Array.of(255, 0, 60, 0, 0, 60), 3, 0, 0)
+  accumulate(power, 3, 2, Uint8Array.of(80, 0, 0, 80, 0, 0), 3, 3, 0)
+  assert.deepEqual([...encodePower(power, 2)], [128, 71, 0])
+})
+
+test("measured light overviews fade separately from local imagery on a round trip", () => {
+  const map = { zoomLevel: 4.875, target: { latitude: 24.695, longitude: 46.728 }, update() {} }
+  const sky = { uniforms: { sunDirection: { value: new THREE.Vector3(0, -1, 0) } } }
+  const uniforms = {
+    nightDetailMap: {}, nightPilotBlend: { value: 0 }, nightRadiance: { value: 0 },
+    lightsEnabled: { value: true }, nightDetailFade: { value: 0 },
+    nightCenter: { value: new THREE.Vector2() }, nightOverlap: { value: new THREE.Vector3() },
+    nightRegion: { value: new THREE.Vector2() }, nightRegionOverlap: { value: new THREE.Vector3() }
+  }
+  const urls: string[] = []
+  let finish: (() => void) | undefined
+  const loader = { load(url: string, done: (t: import("three").Texture) => void) {
+    urls.push(url)
+    finish = () => done(new THREE.Texture())
+    return () => {}
+  } }
+  const globals = global as Record<string, unknown>
+  globals.location = { search: "?nightImagery=radiance&nightDetail=facilities" }
+  globals.document = { hidden: false, createElement: () => ({
+    getContext: () => ({ fillRect() {}, drawImage() {} })
+  }) }
+  const detail = createNightDetail(THREE, map, sky, loader, uniforms, { nightPageRequests: 0 })
+  let now = 0
+  function advance(zoom: number) {
+    map.zoomLevel = zoom
+    for (let i = 0; i < 20; i++) {
+      detail.update("a", now += 64)
+      finish?.()
+      finish = undefined
+    }
+    return [uniforms.nightDetailFade.value, uniforms.nightPilotBlend.value]
+  }
+  try {
+    assert.deepEqual(advance(4.875), [.5, 0])
+    assert.deepEqual(advance(5.8), [1, 0])
+    assert.deepEqual(urls, ["resources/earth/night/radiance/10-3.webp"])
+    assert.deepEqual(advance(6.875), [1, .5])
+    assert.equal(urls.length, 5)
+    assert.deepEqual(advance(8), [1, 1])
+    assert.deepEqual(advance(6.875), [1, .5])
+    assert.deepEqual(advance(5), [THREE.MathUtils.smoothstep(5, 4, 5.75), 0])
+    assert.deepEqual(advance(3), [0, 0])
+  } finally {
+    detail.dispose()
+    delete globals.location
+    delete globals.document
+  }
+})

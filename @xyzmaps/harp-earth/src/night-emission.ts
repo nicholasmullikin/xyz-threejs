@@ -1,4 +1,5 @@
 // Both the sea-level fallback and streamed terrain sample the resident light atlases.
+import { fixtureShader } from "./lamp-coverage.ts";
 const spline = `
 #ifndef EARTH_LIGHT_SPLINE
 #define EARTH_LIGHT_SPLINE
@@ -49,7 +50,7 @@ vec2 nightRegionUv(vec2 mercator,vec2 corner){
 }
 float nightRegionWeight(vec2 tile){
  vec2 edge=min(tile,4.-tile);
- return smoothstep(.01,.22,min(edge.x,edge.y));
+ return smoothstep(.01,nightRadiance>0. ? .62 : .22,min(edge.x,edge.y));
 }
 float measuredSignal(vec2 uv,float base,float fade){
  vec2 geo=vec2(uv.x,1.-uv.y);
@@ -74,12 +75,14 @@ float nightPageWeight(vec2 pageUv){
  return smoothstep(0.,.04,min(edge.x,edge.y));
 }
 float refineCitySignal(vec2 uv,float z,float base){
+ if(nightRadiance<=0.)base=cityExposure(base);
  vec2 pageUv=nightPageUv(uv,nightCenter);
  float fade=nightDetailFade*nightPageWeight(pageUv);
  if(nightOverlap.z>0.)fade*=mix(1.,nightPageWeight(nightPageUv(uv,nightOverlap.xy)),nightOverlap.z);
  if(fade>0.){
   if(nightPilotBlend>0.)pageUv.y*=.5;
-  base=mix(base,cityExposure(texture2D(nightDetailMap,pageUv).r),fade);
+  float page=nightRadiance>0.?lightSample(nightDetailMap,pageUv).r:cityExposure(texture2D(nightDetailMap,pageUv).r);
+  base=mix(base,page,fade);
   if(nightPilotBlend>0.){
    if(nightRadiance>0.)return measuredSignal(uv,base,fade);
    float s=clamp(z,-.99999,.99999);
@@ -122,6 +125,9 @@ float refineCitySignal(vec2 uv,float z,float base){
 #endif
 `;
 const roads = `
+#ifdef EARTH_MAPPED_LAMPS
+${fixtureShader}
+#endif
 uniform sampler2D roadAtlas;
 uniform float roadFade;
 uniform vec4 roadScale;
@@ -138,7 +144,7 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
   // Replace the unresolved component as the projected footprint shrinks.
   // The area average sets a bounded correction for density before tone mapping.
   if(budget.x>=0.){
-   float resolve=(1.-smoothstep(85.,320.,footprint))*(1.-smoothstep(145.,235.,height));
+   float resolve=(1.-smoothstep(30.,240.,footprint))*(1.-smoothstep(145.,235.,height));
    vec4 mean=atlas, bloom=atlas;
    #if __VERSION__ >= 300
     float level=clamp(log2(16.*gain),0.,4.);
@@ -146,8 +152,13 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
     bloom=level<=2.?atlas:lightSpline(roadAtlas,uv,level-2.);
    #endif
    vec4 weights=vec4(1.,4.2*facilityGain.x,5.2*facilityGain.x,5.*facilityGain.x*facilityGain.y);
-   vec4 energy=mix(atlas,bloom,.30)*weights;
+   // Spread unresolved street cores into the existing filtered neighborhood sample.
+   vec4 energy=mix(atlas,bloom,.30+.48*smoothstep(32.,95.,footprint))*weights;
    float norm=clamp(.077+dot(mean,weights),.115,1.25);
+   #ifdef EARTH_MAPPED_LAMPS
+   // Replace only the local street component. Facilities and unserved blocks keep their light.
+   energy.r*=1.-.78*resolvedFixtures(localMeters);
+   #endif
    float power=dot(budget,vec3(.2126,.7152,.0722));
    vec3 detail=budget*(.038+energy.r)+power*(vec3(1.5,.66,.19)*energy.g+
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);

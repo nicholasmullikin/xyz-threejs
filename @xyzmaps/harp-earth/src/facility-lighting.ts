@@ -6,14 +6,15 @@ import { lampNoise } from "./lamp-color.ts";
 import { scanPolygon } from "./regional-landuse.ts";
 
 type Place = [string, number, number, number, number, number[]?];
+const isList: (value: unknown) => value is unknown[] = Array.isArray;
 function validPlace(row:unknown):row is Place {
-    if(!Array.isArray(row) || typeof row[0]!=="string" ||
-        !row.slice(1,5).every(v=>Number.isFinite(v) && Math.abs(v)<68000))return false;
+    if(!isList(row) || typeof row[0]!=="string" ||
+        !row.slice(1,5).every(v=>typeof v==="number" && Number.isFinite(v) && Math.abs(v)<68000))return false;
     if(row.length===5)return true;
     const ring:unknown=row[5];
-    return row.length===6 && row[0]==="greenhouse" && Array.isArray(ring) &&
+    return row.length===6 && row[0]==="greenhouse" && isList(ring) &&
         ring.length>=8 && ring.length<=1024 && ring.length%2===0 &&
-        ring.every(v=>Number.isSafeInteger(v) && Math.abs(v)<68000) &&
+        ring.every(v=>typeof v==="number" && Number.isSafeInteger(v) && Math.abs(v)<68000) &&
         ring[0]===ring.at(-2) && ring[1]===ring.at(-1);
 }
 const pages = new Map<string,Promise<Place[]>>();
@@ -22,7 +23,7 @@ async function json(file: string): Promise<unknown[]> {
     const response = await fetch("resources/earth/facilities/"+file+".json",{signal:AbortSignal.timeout(4500)});
     if (!response.ok) throw Error("Facility page unavailable");
     const data:unknown = await response.json();
-    if (!Array.isArray(data)) throw Error("Invalid facility page");
+    if (!isList(data)) throw Error("Invalid facility page");
     return data;
 }
 // Optional OSM details are paged independently of the road tile cache.

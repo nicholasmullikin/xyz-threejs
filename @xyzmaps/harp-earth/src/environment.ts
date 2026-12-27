@@ -75,11 +75,11 @@ float nightWeight(vec3 p){return 1.-smoothstep(-.12,.025,dot(normalize(p),sunDir
 float localLights(float km){return buildingLightBlend*(1.-smoothstep(3.,13.,km));}
 ${nightEmissionModule.detail}
 float citySignal(vec3 p){
- vec2 uv=earthUv(p);float base=cityExposure(texture2D(nightMap,uv).r);
+ vec2 uv=earthUv(p);float base=texture2D(nightMap,uv).r;
  #ifdef EARTH_LOCAL_LIGHTS
  return refineCitySignal(uv,normalize(p).z,base);
  #else
- return base;
+ return cityExposure(base);
  #endif
 }
 ${noiseGLSL}
@@ -180,7 +180,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
             ? createNightDetail(THREE, map, sky, loader, uniforms, status)
             : undefined;
     for (const [name, file, flag] of [
-        ["nightMap", "night/global.webp", "nightReady"],
+        ["nightMap", uniforms.nightRadiance.value ? "night/radiance/global.webp" : "night/global.webp", "nightReady"],
         ["cloudMap", options.orbitalCoverage ? "cloud-coverage-orbit.webp" : "cloud-coverage.webp", "cloudReady"],
         ["cloudNoise", "cloud-noise.webp", "noiseReady"]
     ] as const) {

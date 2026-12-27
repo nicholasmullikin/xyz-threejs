@@ -72,7 +72,7 @@ function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmap
         wake = setTimeout(() => map.update(), ms + 1);
     }
     function update(page: Texture | undefined, target: import("@xyzmaps/harp-geoutils").GeoCoordinates | undefined, now: number) {
-        const wanted = mode !== "local" && page && target && !document.hidden &&
+        const wanted = (!radiance || map.zoomLevel >= 6) && mode !== "local" && page && target && !document.hidden &&
             !globalThis.navigator?.connection?.saveData &&
             (radiance ? target.latitude > -62 && target.latitude < 85 : regional ? Math.abs(target.latitude) < 85 : target.latitude > 32.8 && target.latitude < 36.5 &&
             target.longitude > -120.2 && target.longitude < -116.4);
@@ -153,7 +153,8 @@ function createNightPilot(THREE: typeof import("../three"), map: import("@xyzmap
                 stats.blend = 0;
             }
         }
-        const goal = wanted && packed ? 1 : 0;
+        const resolutionWeight = radiance ? THREE.MathUtils.smoothstep(map.zoomLevel, 6, 7.75) : 1;
+        const goal = wanted && packed ? resolutionWeight : 0;
         stats.blend += Math.sign(goal - stats.blend) * Math.min(step, Math.abs(goal - stats.blend));
         if (change || overlap.z > 0 || stats.blend !== goal) map.update();
         uniforms.nightPilotBlend.value = stats.blend;

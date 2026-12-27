@@ -85,6 +85,9 @@ test("tilting west favors lights in view across the date line without expanding 
   assert.ok(west.r2 > 890 ** 2 && west.r2 < 900 ** 2)
   assert.equal(nearest(records, 0, 0, 40075017, 1, { ...view, x: 1 })[0].index, 2)
   assert.equal(nearest(records, 0, 0, 40075017, 4, view).length, 3)
+  // Exactly at capacity the last rank still defines the soft edge.
+  const full = nearest(records, 0, 0, 40075017, 3, { ...view, x: 1 })
+  assert.ok(full[2].rank >= full[0].rank && full[2].rank >= full[1].rank)
 })
 
 test("a lamp at the orbit pivot keeps its slot when closer lamps enter the view", () => {
@@ -485,4 +488,27 @@ test("street glow uses cached road centers even without mapped fixtures", () => 
   spill.fill([], target, 3 * 2 ** 23)
   assert.ok(data.every((v: number) => v === 0))
   spill.clear()
+})
+
+test("fixture coverage follows selected lamps across the dateline and clears on empty selections", () => {
+  const THREE = require("./lib/earth-source.cts").sourceRequire("three")
+  const coverage = load("lamp-coverage").lampCoverage(THREE)
+  const {fixtureField,fixtureUv} = coverage.uniforms
+  const scale=2**21, meters=16*scale
+  const point={mx:1.5/scale, my:.5-1.5/scale, weight:1}
+  coverage.fill([point], 1, .5, meters)
+  const data=fixtureField.value.image.data
+  const index=126*256+129
+  assert.equal(data[index],255)
+  assert.ok(data[index+1]>data[index+2] && data[index+2]>0)
+  assert.equal(data[index+3],0)
+  coverage.update(0,.5,meters,new THREE.Vector3(-1,0,0),.5)
+  assert.deepEqual(fixtureUv.value.toArray(),[.5,.5,1/4096,.5])
+  coverage.fill([{...point,weight:.5}], 1, .5, meters)
+  assert.equal(data[index],127)
+  coverage.fill([{...point,mx:8/scale}], 0, .5, meters)
+  assert.equal(data[index],0)
+  coverage.fill([], 0, .5, meters)
+  assert.equal(fixtureField.value,null)
+  assert.equal(fixtureUv.value.w,0)
 })

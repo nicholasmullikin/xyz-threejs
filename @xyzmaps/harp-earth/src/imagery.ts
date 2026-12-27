@@ -194,7 +194,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
     const preview = imageryPreviewModule.createPreview(map);
     let previousZoom: number, approach: { z: number; x: number; y: number; } | undefined;
     let previousBias = 0,
-        previousRoadActive = false,previousWaterRevision=-1,
+        previousRoadSamplers = 0,previousWaterRevision=-1,
         previousWarm: string | undefined,
         previousMoving: boolean,
         staleTimer: string | number | NodeJS.Timeout | undefined,
@@ -876,9 +876,9 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         else globalSurface.bind(sky, environment, overview());
         const entry = entries.find((e) => e.dataSource === ds);
         if (!entry) return;
-        const roadsActive = !!options.roads?.stats.active;
+        const roadSamplers = options.roads?.samplers ?? 0;
         const waterRevision=options.water?.revision||0;
-        const extras=Number(orbitActive)+Number(roadsActive)+Number(!!options.water?.stats.active)*(1+Number(!!options.cloudProbe)+Number(!!options.planarProbe));
+        const extras=Number(orbitActive)+roadSamplers+Number(!!options.water?.stats.active)*(1+Number(!!options.cloudProbe)+Number(!!options.planarProbe));
         const changed = updateSeams(entry.renderedTiles);
         const regional = !!sky.uniforms.oceanReliefWeight?.value;
         // Both counters are monotonic. A stationary camera still needs fresh
@@ -900,7 +900,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
         if (
             !changed &&
             !replanned &&
-            previousRoadActive === roadsActive && previousWaterRevision===waterRevision &&
+            previousRoadSamplers === roadSamplers && previousWaterRevision===waterRevision &&
             previousBias === motionBias &&
             lastRevision === revision &&
             !stats.fading &&
@@ -911,7 +911,7 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             stats.idleSkips++;
             return;
         }
-        previousRoadActive = roadsActive;previousWaterRevision=waterRevision;
+        previousRoadSamplers = roadSamplers;previousWaterRevision=waterRevision;
         previousWarm = warm?.key;
         previousMoving = map.cameraIsMoving;
         previousBias = stats.motionBias = motionBias;

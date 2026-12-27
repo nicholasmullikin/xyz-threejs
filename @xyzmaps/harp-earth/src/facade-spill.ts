@@ -1,4 +1,4 @@
-type Lights = Iterable<{mx: number; my: number}>;
+type Lights = Iterable<{mx: number; my: number; weight?: number}>;
 type StreetMask = (x: number, y: number) => ArrayLike<number> | undefined;
 import type { Vector3 } from "three";
 import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
@@ -23,7 +23,7 @@ function raster(data: number[] | Uint8ClampedArray<ArrayBufferLike>, points: Lig
     const center = SIDE / 2 - .5;
     for (const point of points) {
         const dx = point.mx - x;
-        light((dx - Math.round(dx)) * scale + center, (point.my - y) * scale + center, 255, 22);
+        light((dx - Math.round(dx)) * scale + center, (point.my - y) * scale + center, 255 * (point.weight ?? 1), 22);
     }
     if (!streetMask) return;
     // The z13 cache also covers close streets when a tilted view needs a coarser atlas.

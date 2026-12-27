@@ -101,7 +101,7 @@ export function create(
         cityDetail
     );
     const roads = Roads.createRoads(THREE, map, sky, environment,
-        cityDetail ? elevation.terrainHeight : undefined, facilities);
+        cityDetail ? elevation.terrainHeight : undefined, facilities, lamps.coverage);
     const cloudProbe = ["clouds","planar","coastal"].includes(waterModel ?? "") && map.renderer.capabilities.maxTextures >= 16
         ? WaterReflections.cloudProbe(THREE,map,sky,environment) : undefined;
     const planarProbe = ["planar","coastal"].includes(waterModel ?? "") && cloudProbe

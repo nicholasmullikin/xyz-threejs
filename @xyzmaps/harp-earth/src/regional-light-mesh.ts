@@ -1,12 +1,13 @@
 export interface LightJob { x: number; y: number; z?: number; near?: boolean }
 type LightData = {points: Float32Array; appearance: Float32Array};
+import { fixtureShader, type FixtureUniforms } from "./lamp-coverage.ts";
 import { regional } from "./night-emission.ts";
 import { districtTint, lampColor } from "./lamp-color.ts";
 import type { Tile } from "@xyzmaps/harp-mapview";
 import type { Environment } from "./render-types";
 // One depth-tested point batch per vector tile. Keep shared tiles alive across
 // atlas moves, and let entering/leaving batches crossfade independently.
-function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, environment: Environment, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"]) {
+function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, environment: Environment, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"], fixtures?: FixtureUniforms) {
     const cells = new Map<string, ReturnType<typeof create>>(),
         world = new THREE.Vector3();
     function create(cell: import("./math").PageAddress, tile: LightData) {
@@ -74,6 +75,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
             defines: cell.z < 13 ? { REGIONAL_COARSE: 1 } : {},
             uniforms: {
                 ...(measured ? environment.uniforms : {}),
+                ...fixtures,
                 tileUp: { value: anchor.clone().normalize() },
                 lights: environment.uniforms.nightMap,
                 buildingBlend: environment.uniforms.buildingLightBlend,
@@ -95,6 +97,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
             varying vec3 color; varying highp vec3 screenDisc;
             varying float strength;varying vec2 locationUv;
             ${lampColor}
+            ${fixtures ? fixtureShader : ""}
             void main(){
                 vec4 mv=modelViewMatrix*vec4(position,1.);
                 gl_Position=projectionMatrix*mv;
@@ -119,6 +122,7 @@ function regionalLightMesh(THREE: typeof import("../three"), map: import("@xyzma
                     float above=dot(mat3(viewMatrix)*tileUp,-normalize(mv.xyz));
                     strength*=mix(1.,.65,smoothstep(.1,.85,above));
                 }
+                ${fixtures ? `if(kind>1.5)strength*=1.-.94*resolvedFixtures((modelMatrix*vec4(position,1.)).xyz);` : ""}
                 float nearFade=smoothstep(12.,80.,-mv.z)*mix(.30,1.,smoothstep(200.,2400.,-mv.z));
                 if(kind>.5 && kind<1.5){
                     float visible=quadrant<.5?facadeCoverage.x:quadrant<1.5?facadeCoverage.y:quadrant<2.5?facadeCoverage.z:facadeCoverage.w;

@@ -403,3 +403,15 @@ test("named roads share coverage across adjacent texels in the selected color ch
     assert.equal(emission[at+2],0)
   }
 })
+
+test("facility pages reject nonnumeric positions and invalid roof vertices", async t => {
+  const { places } = await import(pathToFileURL(path.join(source, "facility-lighting.ts")).href + "?validation")
+  const lamp = ["venue", 10, 20, 5, 4]
+  const roof = ["greenhouse", 4, 4, 2, 2, [0, 0, 1, 0, 1, 1, 0, 0]]
+  t.mock.method(globalThis, "fetch", async (url: string) => Response.json(
+    url.endsWith("index.json") ? ["128-128"] : [
+      lamp, roof, ["venue", "10", 20, 5, 4], ["greenhouse", 4, 4, 2, 2, [0, 0, 1, null, 1, 1, 0, 0]]
+    ]
+  ))
+  assert.deepEqual(await places({ z: 13, x: 4096, y: 4096 }), [lamp, roof])
+})
