@@ -141,6 +141,7 @@ function createUniforms(THREE: typeof import("../three"), black: import("three")
         nightRegionOverlap: { value: new THREE.Vector3() },
         nightRegion: { value: new THREE.Vector2(0, -1) },
         nightPilotBlend: { value: 0 },
+        nightRadiance: { value: 0 },
         cloudMap: { value: black },
         cloudsEnabled: { value: 1 },
         lightsEnabled: { value: 1 },
@@ -160,7 +161,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
     const emptyVolume = volume?.texture3D(THREE,new Uint8Array(4),1);
     const uniforms = createUniforms(THREE, black, emptyVolume);
     if (sky.uniforms.fallbackRoadUv) {
-        for (const name of ["nightDetailMap", "nightCenter", "nightOverlap", "nightRegion", "nightRegionOverlap", "nightDetailFade", "nightPilotBlend"] as const) {
+        for (const name of ["nightDetailMap", "nightCenter", "nightOverlap", "nightRegion", "nightRegionOverlap", "nightDetailFade", "nightPilotBlend", "nightRadiance"] as const) {
             (sky.uniforms as Record<string, import("three").IUniform>)[name] = uniforms[name];
         }
     }

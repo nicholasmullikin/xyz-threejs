@@ -16,6 +16,7 @@ async function main() {
   const out = process.argv[2] || "/tmp/earth-night-zoom"
   await fs.mkdir(out, { recursive: true })
   const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
+  const measured = process.env.EARTH_NIGHT_RADIANCE === "1"
   const steps = Number(process.env.EARTH_ZOOM_STEPS || 96)
   assert.ok(Number.isInteger(steps) && steps >= 12 && steps <= 999)
   const heading = Number(process.env.EARTH_TEST_HEADING ?? 35)
@@ -30,10 +31,13 @@ async function main() {
     ),
     sun: process.env.EARTH_TEST_SUN || "0.4",
     cloud: "off",
-    nightDetail: "city",
+    nightDetail: measured ? "facilities" : "city",
+    ...(measured ? { nightImagery:"radiance", lamps:"1" } : {}),
   }))
     url.searchParams.set(key, value)
-  const browser = await chromium.launch({
+  const browser = await chromium.launch(process.env.EARTH_USE_CHROME === "1" ? {
+    channel:"chrome", args:["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"],
+  } : {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   })
   try {
@@ -56,8 +60,9 @@ async function main() {
         window.probe.map.earth.environment.status.nightPilot?.blend === 1,
     )
     const rows = []
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps,
+    const count = measured ? 2 * steps : steps
+    for (let i = 0; i <= count; i++) {
+      const t = (measured ? Math.min(i, count - i) : i) / steps,
         distance = 700 * Math.pow(4500000 / 700, t)
       const row = await page.evaluate(
         async ({ target, distance, tilt, heading }: {target: {latitude: number; longitude: number; altitude: number}; distance: number; tilt: number; heading: number}) => {
@@ -90,8 +95,13 @@ async function main() {
       })
     }
     await fs.writeFile(path.join(out, "frames.json"), JSON.stringify(rows))
-    assert.ok(rows[0].vectors && !rows.at(-1)!.vectors)
+    assert.ok(rows[0].vectors && !rows[steps].vectors)
     assert.ok(rows.some(r => r.pilot > 0.9))
+    if (measured) {
+      await page.waitForFunction(() => window.probe.map.earth.roads.stats.active &&
+        window.probe.map.earth.environment.status.nightPilot?.blend === 1)
+      assert.equal(await page.evaluate(() => window.probe.map.earth.environment.status.nightPilot?.failures), 0)
+    }
     assert.deepEqual(errors, [])
     console.log(rows.length, "frames", rows[0], rows.at(-1))
   } finally {

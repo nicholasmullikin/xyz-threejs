@@ -40,6 +40,11 @@ function earthDemoUrl({
     )
         params.set("imagery", imagery);
     if (shared.get("nightImagery") === "local") params.set("nightImagery", "local");
+    const defaultNight = fullWindow && !shared.has("nightDetail") && !shared.has("nightImagery");
+    if (!backdrop && (defaultNight || shared.get("nightDetail") === "facilities")) {
+        params.set("nightDetail", "facilities");
+        if (defaultNight || shared.get("nightImagery") === "radiance") params.set("nightImagery", "radiance");
+    }
     if (shared.get("nightDetail") === "city") params.set("nightDetail", "city");
     if (shared.get("layer") === "relief") params.set("layer", "relief");
     const sun = shared.get("sun");

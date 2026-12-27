@@ -137,3 +137,25 @@ test("regional atlas holds old detail through a failed request and reuses overla
   }
   assert.equal(disposed, 24)
 })
+
+test("radiance pages use the study grid and retain the same window across the date line", () => {
+  const { regionalWindow } = load("night-pilot")
+  const at = (latitude: number, longitude: number, previous?: { x: number; y: number }) =>
+    regionalWindow({ latitude, longitude }, previous, true)
+  const first = at(0, 179.99)
+  assert.deepEqual(first, { x: -1, y: 39 })
+  assert.equal(at(0, -179.99, first), first)
+  assert.deepEqual(at(24.6954397, 46.7283287), { x: 100, y: 28 })
+  assert.deepEqual(at(0, 2.25), { x: 80, y: 39 })
+})
+
+test("the radiance coverage mask matches every shipped page including empty ocean cells", () => {
+  const { radianceCoverage } = load("radiance-coverage")
+  const { example } = require("./lib/earth-source.cts")
+  const pages = new Set(require("node:fs").readdirSync(example + "/resources/radiance"))
+  assert.equal(radianceCoverage.length, 1600)
+  for (let i=0; i<12800; i++) {
+    const key = (i%160)+"-"+Math.floor(i/160)+".png"
+    assert.equal(!!(radianceCoverage.charCodeAt(i>>>3) & (1<<(i&7))), pages.has(key), key)
+  }
+})

@@ -1,25 +1,33 @@
+import { districtTint, lampColor } from "./lamp-color.ts";
 import type { GeoCoordinatesLike } from "@xyzmaps/harp-geoutils";
 // Two quads per fixture draw a soft ground pool and the visible luminaire.
 // Depth testing lets intervening buildings, terrain and trees hide the light.
 const vertex = `
 #include <common>
 #include <logdepthbuf_pars_vertex>
-attribute vec3 base;attribute vec3 slopeSeed;
+attribute vec3 base;attribute vec4 slopeSeed;
 uniform vec3 east,north,up;
 uniform float viewportHeight,fade;
-varying vec2 disc;varying float source,weight,seed;
+varying vec2 disc;varying float source,weight;varying vec3 lamp;
+${lampColor}
 void main(){
-    source=position.z;disc=position.xy;seed=slopeSeed.z;
+    source=position.z;disc=position.xy;
+    float seed=slopeSeed.z;
+    lamp=lampColor(slopeSeed.w,seed);
     vec3 anchor=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;
     vec3 p=anchor+base;
     float distance=length(p);
     weight=fade*(1.-smoothstep(1000.,1750.,distance));
+    // Cutoff fixtures hide the bulb from above. Pavement remains visible.
+    float above=smoothstep(.05,.8,-dot(p,up)/max(distance,1.));
     vec4 mv;
     if(source<.5){
+        weight*=mix(1.1,1.48,above);
         vec2 d=disc*(6.+2.*seed);
         p+=d.x*east+d.y*north+up*(dot(d,slopeSeed.xy)+.25);
         mv=viewMatrix*vec4(p,1.);
     }else{
+        weight*=mix(1.,.26,above);
         mv=viewMatrix*vec4(p+up*(5.6+1.8*seed),1.);
         // Below one pixel conserve apparent energy as the glow shrinks.
         float metresPerPixel=2.*max(1.,-mv.z)/(projectionMatrix[1][1]*viewportHeight);
@@ -32,13 +40,12 @@ void main(){
 }`;
 const fragment = `
 #include <logdepthbuf_pars_fragment>
-varying vec2 disc;varying float source,weight,seed;
+varying vec2 disc;varying float source,weight;varying vec3 lamp;
 void main(){
     float r2=dot(disc,disc);
     if(r2>1. || weight<.002)discard;
     #include <logdepthbuf_fragment>
     float intensity=source>.5?(.36*exp(-5.*r2)+.68*exp(-30.*r2)):.13*exp(-3.6*r2);
-    vec3 lamp=mix(vec3(1.,.58,.28),vec3(.96,.83,.64),seed);
     gl_FragColor=vec4(lamp*intensity*weight,1.);
 }`;
 function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, height: ReturnType<typeof import("./elevation").createElevation>["terrainHeight"], capacity: number, uniforms: Record<string, import("three").IUniform>) {
@@ -59,12 +66,12 @@ function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps
     const bases = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
         THREE.DynamicDrawUsage
     );
-    const slopes = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+    const slopes = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(
         THREE.DynamicDrawUsage
     );
     g.setAttribute("base", bases);
     g.setAttribute("slopeSeed", slopes);
-    interface Fixture { world: import("three").Vector3; e: number; n: number; seed: number }
+    interface Fixture { world: import("three").Vector3; e: number; n: number; seed: number; district: number }
     const sampled = new WeakMap<Uint16Array, { version?: number | string; points: Map<number, Fixture> }>(),
         target = new THREE.Vector3();
     function update(points: { mx: number; my: number; index: number; id: number; record: Uint16Array }[], center: GeoCoordinatesLike, versions: ReadonlyMap<number, number | string>) {
@@ -97,6 +104,7 @@ function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps
                     world,
                     e: clamp((height.atMercator((mx + d) % 1, my) - h) / 3),
                     n: clamp((height.atMercator(mx, my - d) - h) / 3),
+                    district: districtTint(mx, my),
                     seed:
                         ((Math.imul(Math.floor(mx * 1e8), 1597334677) ^
                             Math.imul(Math.floor(my * 1e8), 3812015801)) >>>
@@ -106,12 +114,12 @@ function streetLightMesh(THREE: typeof import("../three"), map: import("@xyzmaps
                 page.points.set(index, fixture);
             }
             target.subVectors(fixture.world, anchor).toArray(bases.array, 3 * i);
-            slopes.setXYZ(i, fixture.e, fixture.n, fixture.seed);
+            slopes.setXYZW(i, fixture.e, fixture.n, fixture.seed, fixture.district);
         }
         g.instanceCount = points.length;
         for (const a of [bases, slopes]) {
             a.clearUpdateRanges();
-            if (points.length) a.addUpdateRange(0, 3 * points.length);
+            if (points.length) a.addUpdateRange(0, a.itemSize * points.length);
             if (points.length) a.needsUpdate = true;
         }
     }

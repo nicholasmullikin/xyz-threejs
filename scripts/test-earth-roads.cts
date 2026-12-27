@@ -272,3 +272,134 @@ test("roads reject incomplete TileJSON templates and retry metadata", async (t: 
   assert.equal(tileCalls, 9)
   assert.equal(roads.stats.active, true)
 })
+
+test("dense regional batches preserve the candidate weight of each light class", () => {
+  const { regionalLights } = load("regional-light-points")
+  const tile = { z: 13, x: 1400, y: 3200 }
+  const make = (length: number) => regionalLights({
+    transportation: {
+      length,
+      feature: (i: number) => ({
+        extent: 4096, type: 2,
+        properties: { class: "primary", lit: "yes", brunnel: i % 2 ? "bridge" : "" },
+        loadGeometry: () => [[{x: 0, y: 512}, {x: 4096, y: 512}]]
+      })
+    }
+  }, tile)
+  const pair = make(2), dense = make(200)
+  assert.equal(dense.points.length / 4, 1536)
+  const totals = [0, 0, 0]
+  for (let i = 0; i < 1536; i++) totals[dense.points[4*i+3]] += dense.appearance[3*i+2]
+  assert.deepEqual(totals.map(Math.round), pair.counts.map((n: number) => n * 100))
+})
+
+test("lamp palette varies smoothly across tile edges and wraps the date line", () => {
+  const { districtTint } = load("lamp-color")
+  const y = .3927
+  assert.equal(districtTint(0,y), districtTint(1,y))
+  assert.ok(Math.abs(districtTint(.25-1e-9,y)-districtTint(.25+1e-9,y)) < .001)
+  assert.notEqual(districtTint(.25,y), districtTint(.26,y))
+})
+
+test("moving the fine light patch restores coarse points only as their replacements fade", (t: import("node:test").TestContext) => {
+  const THREE = sourceRequire("three"), { regionalLightMesh } = load("regional-light-mesh").default
+  let time = 0
+  t.mock.method(performance, "now", () => time)
+  const anchors = new THREE.Group()
+  const batch = regionalLightMesh(THREE, {
+    mapAnchors: anchors, renderer: { getPixelRatio: () => 1 }, update() {},
+    projection: { projectPoint: (_: unknown, v: import("three").Vector3) => v.set(1,0,0) }
+  }, {uniforms: {}}, {atMercator: () => 0, revisionForTile: () => 0})
+  const coarse = {x: 0, y: 0}, fine = {x: 0, y: 0, z: 13, near: true}
+  const sample = {points: new Float32Array([.2,.2,7,2]), appearance: new Float32Array([0,1,1])}
+  batch.select([coarse,fine],12)
+  batch.accept(coarse,sample,12)
+  batch.accept(fine,sample,12)
+  const tick = () => {time += 100; batch.update(1)}
+  for (let i=0; i<5; i++) tick()
+  const coverage = anchors.children[0].geometry.getAttribute("fineFade")
+  assert.equal(coverage.getX(0),1)
+  batch.select([coarse,{...fine,x:1}],12)
+  tick()
+  assert.ok(Math.abs(coverage.getX(0)-.8) < 1e-6)
+  batch.select([coarse,fine],12)
+  tick()
+  assert.equal(coverage.getX(0),1)
+  batch.select([coarse],12)
+  for (let i=0; i<6; i++) tick()
+  assert.equal(coverage.getX(0),0)
+  batch.clear()
+  assert.equal(anchors.children.length,0)
+})
+
+test("facility pools cross road tile boundaries and leave the street mask intact", async () => {
+  const { rasterRoads } = await raster()
+  const bytes = await fixture()
+  const mask = rasterRoads(bytes).mask
+  // At z13 a tile spans 2048 units in the supplemental page.
+  for (const x of [4096,4097]) {
+    const result = rasterRoads(bytes, undefined, {
+      address:{x,y:4096,z:13},points:[["dealer",2048,1024,0,0]]
+    })
+    assert.deepEqual(result.mask,mask)
+    assert.ok(result.emission)
+    assert.equal(result.emission.length,256*256*3)
+    const edge = (128*256+(x===4096?255:0))*3
+    assert.ok(result.emission[edge+1]>result.emission[edge])
+    assert.equal(result.emission[(128*256+128)*3],0)
+  }
+})
+test("venue light uses the time channel and parking alone is dark", async () => {
+  const { facilityMask } = await import(pathToFileURL(path.join(source,"facility-lighting.ts")).href)
+  const tile = {x:4096,y:4096,z:13}
+  const date = new Date("2026-12-22T21:00:00Z")
+  const parking = facilityMask({},tile,[["lot",1024,1024,0,0]],date)
+  assert.ok(!parking.emission.some(Boolean))
+  const venue = facilityMask({},tile,[["venue",1024,1024,0,0]],date)
+  assert.ok(venue.emission[(128*256+128)*3+2]>0)
+})
+
+test("neighborhood weights preserve the lamp exclusion mask and keep unlit streets dark", async () => {
+  const { rasterRoads } = await raster()
+  const bytes = await fixture()
+  const result = rasterRoads(bytes, undefined, {
+    address:{ x:4096, y:4096, z:13 }, points:[], radiance:true
+  })
+  assert.deepEqual(result.mask, rasterRoads(bytes).mask)
+  assert.ok(result.activity[32*256+128] > 0)
+  assert.ok(result.activity[33*256+128] > 0)
+  assert.equal(result.activity.subarray(63*256).some(Boolean), false)
+  assert.equal(rasterRoads(bytes).activity, undefined)
+})
+
+test("a lit greenhouse follows the mapped roof inside its bounding box", async () => {
+  const { facilityMask } = await import(pathToFileURL(path.join(source,"facility-lighting.ts")).href)
+  const points = [["greenhouse",1024,1024,80,80,[-80,-80,80,-80,-80,80,-80,-80]]]
+  const roof = facilityMask({}, {x:4096,y:4096,z:13}, points, new Date("2026-02-01")).emission
+  assert.ok(roof[(123*256+123)*3]>0)
+  assert.equal(roof[(133*256+133)*3],0)
+})
+
+test("uniform activity has stable variation within each two-texel lamp group", async () => {
+  const { facilityMask } = await import(pathToFileURL(path.join(source,"facility-lighting.ts")).href)
+  const make = () => facilityMask({}, {x:4096,y:4096,z:13}, [], new Date("2026-02-01"),
+    new Uint8Array(65536).fill(35), new Uint8Array(65536)).activity
+  const pixels = make()
+  assert.deepEqual(pixels, make())
+  let repeated=0
+  for(let i=0;i<pixels.length;i+=2)if(pixels[i]===pixels[i+1])repeated++
+  assert.ok(repeated<pixels.length*.05)
+})
+
+test("named roads share coverage across adjacent texels in the selected color channel", async () => {
+  const { facilityMask } = await import(pathToFileURL(path.join(source,"facility-lighting.ts")).href)
+  const feature = {type:2, extent:256, properties:{name:"Main",class:"primary"},
+    loadGeometry:()=>[[{x:10,y:20},{x:80,y:20}]]}
+  const {emission} = facilityMask({transportation_name:{length:1,feature:()=>feature}},
+    {x:4096,y:4096,z:13}, [], new Date("2026-02-01"))
+  for(const y of [19,20]) {
+    const at=(y*256+40)*3
+    assert.ok(emission[at]+emission[at+1]>0)
+    assert.equal(emission[at+2],0)
+  }
+})

@@ -176,12 +176,41 @@ vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetr
  float surfaceDetail=1.-smoothstep(60.,380.,pixelMetres);
  float surfaceTone=smoothstep(.012,.28,dot(albedo,vec3(.2126,.7152,.0722)));
  float localContrast=mix(1.,mix(.48,1.12,surfaceTone),surfaceDetail);
- vec3 city=vec3(1.,.66,.37)*.46*footprint*localContrast;
+ // Unresolved districts merge into a warm-white mean before the orbital composite.
+ vec3 tint=mix(vec3(1.,.66,.37),vec3(.88,.72,.57),regional*(1.-orbit));
+ vec3 city=tint*.46*footprint*localContrast;
  // Saturated composites already cover entire districts. Reserve headroom
  // for resolved streets, returning smoothly to normal orbital exposure.
  float district=regional*smoothstep(30.,110.,heightKm)*(1.-smoothstep(180.,460.,heightKm));
  return mix(spill,city*(1.-.34*district),orbit);
 }
+#ifdef EARTH_LOCAL_LIGHTS
+// Same wrapped Mercator cells and integer hash as districtTint on individual lamps.
+float districtTone(vec3 up){
+ #if __VERSION__ >= 300
+  float z=clamp(up.z,-.99999,.99999);
+  vec2 p=vec2(.5+atan(up.y,up.x)/6.283185307,.5-log((1.+z)/(1.-z))/12.566370614)*65536.;
+  uvec2 cell=uvec2(floor(p));
+  uvec4 h=(((cell.x+uvec4(0,1,0,1))&65535u)*1597334677u)^((cell.y+uvec4(0,0,1,1))*3812015801u);
+  h=(h^(h>>16u))*2246822507u;
+  vec4 values=vec4(h^(h>>13u))/4294967296.;
+  vec2 f=fract(p);
+  return mix(mix(values.x,values.y,f.x),mix(values.z,values.w,f.x),f.y);
+ #else
+  return .42;
+ #endif
+}
+// Keep diffuse spill near resolved lamps and restore the orbital mean at long range.
+vec3 districtEmission(vec3 up,float signal,float footprint,float rangeKm){
+ float resolve=smoothstep(1.,22.,footprint);
+ float distant=smoothstep(1.,19.,rangeKm);
+ // Lift faint measured streets without turning unlit ground into an emitter.
+ float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.09*resolve+.076*distant);
+ float cool=smoothstep(.50,.80,districtTone(up))*(1.-smoothstep(38.,165.,footprint));
+ vec3 tone=mix(vec3(1.58,.80,.32),vec3(.71,1.04,1.23),cool);
+ return tone*flux;
+}
+#endif
 vec3 aerialPerspective(vec3 origin,vec3 dir,float distance,out vec3 transmission){
  // Below the top of the atmosphere the camera-to-surface segment needs
  // no sphere intersection. Increase samples with path length and relief.
@@ -349,8 +378,16 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
    #ifdef EARTH_LOCAL_LIGHTS
    signal=refineCitySignal(uv,up.z,signal);
    #endif
-   lit+=citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
-        1000.*max(length(dFdx(point)),length(dFdy(point))),fallbackRegionalNight)*night*fallbackLightStrength;
+   float footprint=1000.*max(length(dFdx(point)),length(dFdy(point)));
+   vec3 budget=vec3(-1.);
+   #ifdef EARTH_LOCAL_LIGHTS
+   if(nightRadiance>0. && fallbackRegionalNight>0.){
+    budget=districtEmission(up,signal,footprint,ground.x);
+    lit*=1.-.9*night*fallbackLightStrength*smoothstep(2.,18.,footprint);
+   }
+   #endif
+   lit+=(budget.x>=0.?budget:citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
+        footprint,fallbackRegionalNight))*night*fallbackLightStrength;
    #ifdef EARTH_LOCAL_LIGHTS
    if(fallbackRoadUv.z>0. && abs(up.z)<.99627208){
     // Approximate the missing terrain by the city's elevation to avoid road parallax.
@@ -360,7 +397,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
     float row=.5-log((1.+roadUp.z)/(1.-roadUp.z))*.07957747155;
     vec2 delta=vec2(fract(col-fallbackRoadUv.x+.5)-.5,row-fallbackRoadUv.y);
     addRoadLights(lit,delta*fallbackRoadUv.zw+.5,signal,night*fallbackLightStrength,
-                  max(0.,length(cameraKm)-planetRadius),fallbackRegionalNight,hit>0. && hit<=ground.x?hit:ground.x);
+                  max(0.,length(cameraKm)-planetRadius),fallbackRegionalNight,hit>0. && hit<=ground.x?hit:ground.x,albedo,budget,footprint);
    }
    #endif
   }

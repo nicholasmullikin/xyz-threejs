@@ -125,16 +125,28 @@ export function regionalLights(layers: Record<string, VectorTileLayer>, tile: im
             }
         }
     }
-    // Prefer bridges, then building frontage when a dense tile hits its budget.
+    // Reserve a share for every populated class. One representative carries
+    // the mean number of candidates in its stratum, including discarded lights.
     const points: number[] = [],
         counts = [],
         appearance: number[] = [];
+    let remaining = groups.reduce((total, group) => total + group.length, 0);
+    let slots = Math.min(1536, remaining);
+    let classes = groups.filter(group => group.length).length;
     for (const group of groups) {
-        const count = Math.min(group.length, 1536 - points.length / 4);
+        if (!group.length) {
+            counts.push(0);
+            continue;
+        }
+        classes--;
+        const count = Math.min(slots - classes, Math.max(1, Math.round(slots * group.length / remaining)));
+        const weight = group.length / count;
+        slots -= count;
+        remaining -= group.length;
         for (let i = 0; i < count; i++) {
-            const [x, y, h, kind, facing, zone] = group[Math.floor((i * group.length) / count)];
+            const [x, y, h, kind, facing, zone] = group[Math.floor((i + 0.5) * weight)];
             points.push(x, y, h, kind);
-            appearance.push(facing, zone);
+            appearance.push(facing, zone, weight);
         }
         counts.push(count);
     }

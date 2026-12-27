@@ -29,6 +29,14 @@ function stage(modern: string, legacy: string, output: string) {
       if (hash(bytes) !== digest) throw Error("Changed asset " + name)
       let target = name
       if (fallback && /\.bundle\.js(?:\.LICENSE\.txt)?$|^rendering_globe-atmosphere_bundle\.js$/.test(name)) continue
+      // The host constructs both URLs with the current embed helper.
+      if (fallback && name === "resources/earth/embed.js" && Object.hasOwn(current.assets, name)) continue
+      if (fallback && name === "resources/earth/credits.html" && Object.hasOwn(current.assets, name)) {
+        const credits = fs.readFileSync(path.join(modern, name), "utf8")
+        if (!credits.startsWith(bytes.toString().split("</html>")[0]))
+          throw Error("Missing WebGL 1 credits")
+        continue
+      }
       if (fallback && name === "resources/earth/three-LICENSE.txt") target = "resources/earth/three-webgl1-LICENSE.txt"
       if (pages.includes(name)) {
         const alternate = "webgl1-" + name

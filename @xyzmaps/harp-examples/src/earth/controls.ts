@@ -127,6 +127,22 @@ function createControls({
         element("small", b, "", description);
         b.setAttribute("aria-label", name);
     }
+    if (roads.stats.facilityMode) {
+        const cities: [string,string,number,number,number,number,number][] = [
+            ["Riyadh","Hotel district and boulevards",24.66525,46.630589,610,10500,46],
+            ["Las Vegas","West Sahara and the Strip",36.1448,-115.2186,665,17000,22],
+            ["Rotterdam","Greenhouses in South Holland",51.99,4.43,0,26500,15],
+            ["London","The O₂ and the Thames",51.5027,.00358,5,7600,49],
+            ["Boston","Logan Airport and harbor",42.36263,-71.01898,5,8400,42],
+            ["Penang","Auto-City and Juru toll plaza",5.33825,100.43002,12,8800,43]
+        ];
+        for(const [city,description,latitude,longitude,altitude,distance,tilt] of cities){
+            destination(city, description, ()=>{
+                setSunHour((45+(referenceLongitude-longitude)/15)%24);
+                map.lookAt({target:{latitude,longitude,altitude},distance,tilt,heading:-9});
+            });
+        }
+    }
     destination("Campus Point", "Santa Barbara, California", () => {
         // The reference coordinates locate the eye, while harp lookAt takes a ground target.
         map.setFovCalculation({ type: "fixed", fov: 35 });
@@ -334,6 +350,8 @@ function createControls({
     toggle(layers,"Mapped street lights","OpenStreetMap lamp locations with simulated light after sunset",lamps.setEnabled,lamps.stats.supported)(new URLSearchParams(location.search).get("lamps")==="1");
     toggle(layers, roads.stats.prototype ? "Regional city lights" : "Stylized night roads",
         "Illustrative lights on mapped streets and buildings", roads.setEnabled, roads.stats.supported)(roads.stats.prototype);
+    if (roads.stats.facilityMode) toggle(layers, "Facility lighting",
+        "Estimated lights at shops, airports, campuses and venues", roads.setFacilities, roads.stats.supported);
     element("div", settings, "earth-help", "Cloud shapes and daylight are simulated.");
     const comparison = comparisonModule.createComparison({
         map,
@@ -407,7 +425,7 @@ function createControls({
     const credits = document.createElement("details");
     credits.id = "earth-credits";
     credits.innerHTML =
-        '<summary style="cursor:pointer">© OpenStreetMap · Mapbox · NASA</summary><div>Buildings: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> / <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> / <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (ODbL). Heights vary with available data.<br>Satellite / terrain: © Mapbox. Night lights: NASA Black Marble (2016). Clouds: procedural volumes with NASA Blue Marble or optional NOAA GFS global forecast coverage. Window lighting and optional road highlights are illustrative. <a href="resources/earth/credits.html" target="_blank" rel="noopener">Sources</a></div>';
+        '<summary style="cursor:pointer">© OpenStreetMap · Mapbox · NASA</summary><div>Buildings: <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> / <a href="https://openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> / <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> (ODbL). Heights vary with available data.<br>Satellite / terrain: © Mapbox. Night lights: NASA Black Marble (2016), optional VIIRS (2012, EOG / T. Hengl, CC BY 4.0). Clouds: procedural volumes with NASA Blue Marble or optional NOAA GFS global forecast coverage. Window lighting and optional road highlights are illustrative. <a href="resources/earth/credits.html" target="_blank" rel="noopener">Sources</a></div>';
     const surveyCredit=element("a",credits.querySelector("summary"));
     surveyCredit.target="_blank";surveyCredit.rel="noopener";
     let lastSurvey="";

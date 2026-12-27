@@ -11,6 +11,7 @@ test("share links can change the view but cannot supply credentials or enable th
   assert.equal(url.pathname, "/demo/rendering_globe-atmosphere.html")
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     view: "1,2,3,40,5,6", reflection: "auto", mapbox_token: "host",
+    nightDetail: "facilities", nightImagery: "radiance",
   })
   assert.match(earthDemoUrl({ backdrop: true }), /[?&]backdrop=1/)
 })
@@ -24,4 +25,16 @@ test("only the explicit forecast option requests live weather", () => {
   assert.match(earthDemoUrl({ search: "?cloud=forecast" }), /[?&]cloud=forecast/)
   assert.doesNotMatch(earthDemoUrl({ search: "?cloud=forecast2" }), /cloud=/)
   assert.doesNotMatch(earthDemoUrl(), /cloud=/)
+})
+
+test("facility lighting defaults to the full viewer and respects explicit opt-outs", () => {
+  assert.doesNotMatch(earthDemoUrl({fullWindow:true,backdrop:true}), /nightDetail|nightImagery/)
+  assert.doesNotMatch(earthDemoUrl({fullWindow:true,search:"?nightDetail=city"}), /facilities|radiance/)
+  assert.doesNotMatch(earthDemoUrl({fullWindow:true,search:"?nightImagery=local"}), /facilities|radiance/)
+  const search = "?nightDetail=facilities&nightImagery=radiance"
+  assert.match(earthDemoUrl({ search }), /nightImagery=radiance/)
+  assert.doesNotMatch(earthDemoUrl({ search, backdrop:true }), /nightImagery=/)
+  assert.doesNotMatch(earthDemoUrl({ search:"?nightImagery=radiance" }), /nightImagery=/)
+  assert.match(earthDemoUrl({ search }), /nightDetail=facilities/)
+  assert.doesNotMatch(earthDemoUrl({ search, backdrop:true }), /nightDetail=/)
 })

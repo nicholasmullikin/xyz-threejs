@@ -10,11 +10,12 @@ const {
     previewURL
 } = require("./lib/earth-browser.cts")
 const sharp: typeof import("sharp") = require("sharp")
+const measured = process.env.EARTH_NIGHT_RADIANCE === "1"
 ;(async () => {
     for (const engine of ["chromium", "firefox"]) {
         const b =
             engine === "firefox"
-                ? await firefox.launch({ firefoxUserPrefs: { "webgl.enable-webgl2": false } })
+                ? await firefox.launch(measured ? {} : { firefoxUserPrefs: { "webgl.enable-webgl2": false } })
                 : await chromium.launch({
                       args: [
                           "--enable-gpu",
@@ -36,7 +37,8 @@ const sharp: typeof import("sharp") = require("sharp")
                 view: [22.62, 114.05, 0, first, 0, 0].join(","),
                 sun: "9",
                 cloud: "off",
-                nightDetail: "city",
+                nightDetail: measured ? "facilities" : "city",
+                ...(measured ? { nightImagery: "radiance" } : {}),
                 mapbox_token: await mapboxToken()
             }).toString()
             let gate: Promise<void> | undefined, release: () => void

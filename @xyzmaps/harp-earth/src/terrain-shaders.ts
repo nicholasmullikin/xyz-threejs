@@ -366,13 +366,20 @@ ${localShadowsModule.glsl}
  lit+=orbitalGlint(radial,normalize(cameraKm-worldKm),earthUv(radial),direct);
  #endif
  float night=nightWeight(surface)*lightsEnabled,signal=0.;
+ vec3 budget=vec3(-1.);
+ float pixelMetres=1000.*max(length(dFdx(worldKm)),length(dFdy(worldKm)));
  if(night>0.){
   signal=citySignal(surface);
-  float pixelMetres=1000.*max(length(dFdx(worldKm)),length(dFdy(worldKm)));
-  lit+=night*citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight);
+  #ifdef EARTH_LOCAL_LIGHTS
+  if(nightRadiance>0. && regionalNight>0.){
+   budget=districtEmission(radial,signal,pixelMetres,distance);
+   lit*=1.-.9*night*smoothstep(2.,18.,pixelMetres);
+  }
+  #endif
+  lit+=night*(budget.x>=0.?budget:citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight));
  }
  #ifdef EARTH_STYLIZED_ROADS
- addRoadLights(lit,tileUv*roadUv.xy+roadUv.zw,signal,night,max(0.,length(cameraKm)-planetRadius),regionalNight,distance);
+ addRoadLights(lit,tileUv*roadUv.xy+roadUv.zw,signal,night,max(0.,length(cameraKm)-planetRadius),regionalNight,distance,albedo,budget,pixelMetres);
  #endif
  #if defined(EARTH_MAPPED_WATER) && defined(EARTH_AERIAL_ATLAS)
  lit=waterLight(lit,photographicColor,radial,direct,day,night);

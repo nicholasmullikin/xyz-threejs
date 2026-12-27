@@ -89,7 +89,8 @@ export function create(
         budget.rasterMiB <= 48
     );
     const water = MappedWater.mappedWater(THREE, map, waterModel === "coastal", params.get("imagery") === "naip");
-    const cityDetail = params.get("nightDetail") === "city";
+    const facilities = params.get("nightDetail") === "facilities" && params.get("backdrop") !== "1";
+    const cityDetail = facilities || params.get("nightDetail") === "city";
     const lamps = StreetLights.streetLights(
         THREE,
         map,
@@ -100,7 +101,7 @@ export function create(
         cityDetail
     );
     const roads = Roads.createRoads(THREE, map, sky, environment,
-        cityDetail ? elevation.terrainHeight : undefined);
+        cityDetail ? elevation.terrainHeight : undefined, facilities);
     const cloudProbe = ["clouds","planar","coastal"].includes(waterModel ?? "") && map.renderer.capabilities.maxTextures >= 16
         ? WaterReflections.cloudProbe(THREE,map,sky,environment) : undefined;
     const planarProbe = ["planar","coastal"].includes(waterModel ?? "") && cloudProbe

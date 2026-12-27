@@ -16,24 +16,27 @@ function targetIsDark(target: GeoCoordinates, sun: import("three").Vector3) {
     const lat=target.latitude*Math.PI/180, lon=target.longitude*Math.PI/180, c=Math.cos(lat);
     return c*Math.cos(lon)*sun.x+c*Math.sin(lon)*sun.y+Math.sin(lat)*sun.z < .025;
 }
-function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, environment: Environment, prototypeHeight?: import("./render-types").TerrainHeight) {
+function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView, sky: Sky, environment: Environment, prototypeHeight?: import("./render-types").TerrainHeight, facilityMode=false) {
+    const radiance = facilityMode && environment.uniforms.nightRadiance?.value === 1;
     const supported = map.renderer.capabilities.maxTextures >= 9 && typeof Worker !== "undefined";
     const detail = prototypeHeight && regionalLightMeshModule.default.regionalLightMesh(THREE,map,environment,prototypeHeight);
     const view=detail && nightViewModule.default.nightView(THREE,map);
-    const cache = new Map<string, RoadResult>(), pendingWorker = new Map<number, { resolve: (value: RoadResult) => void; reject: (reason: unknown) => void }>(), boundMaterials = new Map<import("three").ShaderMaterial, { listener: () => void; key: import("@xyzmaps/harp-geoutils").TileKey; roadSlots?: number }>(), stats = { bridgeLights:0, buildingLights:0, roadLights:0, regionalTilesReady:0, lightView: undefined as Record<string, number> | undefined, prototype: !!detail, enabled:false, active:false, supported, requests:0, uploads:0, failures:0, features:0, cache:0 };
+    const cache = new Map<string, RoadResult>(), pendingWorker = new Map<number, { resolve: (value: RoadResult) => void; reject: (reason: unknown) => void }>(), boundMaterials = new Map<import("three").ShaderMaterial, { listener: () => void; key: import("@xyzmaps/harp-geoutils").TileKey; roadSlots?: number }>(), stats = { facilityMode, facilityLights:0, facilitiesEnabled:facilityMode, bridgeLights:0, buildingLights:0, roadLights:0, regionalTilesReady:0, lightView: undefined as Record<string, number> | undefined, prototype: !!detail, enabled:false, active:false, supported, requests:0, uploads:0, failures:0, features:0, cache:0 };
     let disposed=false, worker: Worker | undefined, controller: AbortController | undefined, metadata: string, metadataPromise: Promise<string> | undefined, generation=0, atlas: {texture: import("three").DataTexture; z: number; x: number; y: number; cols: number; rows: number; fine: boolean} | undefined, desired: string | undefined, serial=0, timer: ReturnType<typeof setTimeout> | 0=0, retryAfter=0;
     const roadFade = { value: 0 };
+    const roadGain = { value: new THREE.Vector2(1,1) };
     const roadScale = { value: new THREE.Vector4(1,1,0,0) };
     const previousRoadUv = { value: new THREE.Vector4() };
     const nearRoadUv = { value: new THREE.Vector4() };
     const nearRoadScale = { value: new THREE.Vector3() };
-    const shared = { roadFade, roadScale, previousRoadUv, nearRoadUv, nearRoadScale };
+    const facilityGain = { value:new THREE.Vector2() };
+    const shared = { facilityGain, roadFade, roadGain, roadScale, previousRoadUv, nearRoadUv, nearRoadScale };
     if (sky.uniforms.fallbackRoadUv) Object.assign(sky.uniforms,shared);
     let candidate: string | undefined, candidateAt=0, inFlight=false, lastFade=0;
     function stop(clearCache=false) {
         detail?.clear();
         roadFade.value=0;
-        stats.regionalTilesReady=0;
+        stats.regionalTilesReady=stats.facilityLights=0;
         stats.bridgeLights=stats.buildingLights=stats.roadLights=0;
         candidate=undefined; inFlight=false;
         generation++;
@@ -104,7 +107,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         if (signal.aborted) throw new Error("Road request cancelled");
         const id=++serial, result=await new Promise<RoadResult>((resolve,reject)=>{
             pendingWorker.set(id,{resolve,reject});
-            try { getWorker().postMessage({id,buffer,tile:withPoints ? {z,x,y} : undefined} satisfies RoadRequest,[buffer]); }
+            try { getWorker().postMessage({id,buffer,radiance,facilityTile:facilityMode?{z,x,y}:undefined,tile:withPoints ? {z,x,y} : undefined} satisfies RoadRequest,[buffer]); }
             catch (error) { pendingWorker.delete(id); reject(error); }
         });
         if (signal.aborted) throw new Error("Road request cancelled");
@@ -127,6 +130,13 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         }
         const result=new Array<RoadResult>(jobs.length); let next=0, failed=false;
         const order=jobs.map((_,i)=>i);
+        // Pair outgoing and incoming points on resolution changes. Keep first
+        // load and same-level pans progressive even if one tile is slow.
+        const changingLevel = atlas && atlas.z !== z;
+        function accept(i: number) {
+            const {points, appearance} = result[i];
+            if (points && appearance) detail?.accept(jobs[i],{points, appearance},z);
+        }
         if(detail){
             // Show the target tile first. Keep the atlas in geographic order.
             const n=2**z, focusX=focus.x+n*Math.round((x-focus.x)/n);
@@ -135,7 +145,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 (jobs[i].x-focusX)**2+(jobs[i].y-focus.y)**2;
             order.sort((a,b)=>distance(a)-distance(b));
             stats.lightView={...plan,total:jobs.length};
-            detail.select(jobs,z);
+            if (!changingLevel) detail.select(jobs,z);
             stats.regionalTilesReady=0;
         }
         try {
@@ -145,8 +155,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
                     try { result[i]=await tile(p.z??z,p.x,p.y,signal,withPoints); }
                     catch(error) { if(!detail)throw error; failed=true; continue; }
                     if(detail && !signal.aborted && revision===generation){
-                        const {points, appearance} = result[i];
-                        if (points && appearance) detail.accept(p,{points, appearance},z);
+                        if (!changingLevel) accept(i);
                         stats.regionalTilesReady++;
                         map.update();
                     }
@@ -154,32 +163,51 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
             }));
             if(disposed || signal.aborted || revision!==generation) return;
             if(failed)throw new Error("Regional light tile unavailable");
+            if (detail && changingLevel) {
+                detail.select(jobs,z);
+                for (let i=0;i<jobs.length;i++) accept(i);
+            }
             // Stack the outgoing mask below the new one. Keep one sampler and
             // copy only its current rows, even when it was itself a transition.
             const previous=atlas;
-            const cross=previous && previous.z!==z &&
+            const cross=previous && (previous.z!==z || (radiance && previous.fine!==local)) &&
                 (rows+previous.rows)*SIZE<=map.renderer.capabilities.maxTextureSize;
             const baseRows=rows+(cross?previous.rows:0);
             const fine=local && (baseRows+GRID)*SIZE<=map.renderer.capabilities.maxTextureSize;
             const width=SIZE*Math.max(cols,cross?previous.cols:0,fine?GRID:0);
             const height=SIZE*(baseRows+(fine?GRID:0));
-            const bytes=new Uint8Array(width*height);
+            const channels=facilityMode?4:1;
+            const bytes=new Uint8Array(width*height*channels);
             if(cross){
                 const image=previous.texture.image;
                 for(let row=0;row<SIZE*previous.rows;row++){
-                    const offset=row*image.width;
-                    bytes.set(image.data!.subarray(offset,offset+SIZE*previous.cols),(SIZE*rows+row)*width);
+                    const offset=row*image.width*channels;
+                    bytes.set(image.data!.subarray(offset,offset+SIZE*previous.cols*channels),(SIZE*rows+row)*width*channels);
                 }
             }
             let features=0;
+            stats.facilityLights=0;
             for(let i=0;i<(fine?result.length:atlasCells);i++) {
                 const localTile=i>=atlasCells, stride=localTile?GRID:cols, index=localTile?i-atlasCells:i;
                 const source=result[i].mask, ox=(index%stride)*SIZE;
                 const oy=(Math.floor(index/stride)+(localTile?baseRows:0))*SIZE;
                 if(!localTile)features+=result[i].features;
-                for(let row=0;row<SIZE;row++) bytes.set(source.subarray(row*SIZE,(row+1)*SIZE),(oy+row)*width+ox);
+                const {emission,activity}=result[i];
+                stats.facilityLights+=result[i].facilities??0;
+                for(let row=0;row<SIZE;row++){
+                    const offset=(oy+row)*width+ox;
+                    if(!facilityMode)bytes.set(source.subarray(row*SIZE,(row+1)*SIZE),offset);
+                    else for(let col=0;col<SIZE;col++){
+                        const pixel=row*SIZE+col, at=(offset+col)*4;
+                        bytes[at]=activity?.[pixel] ?? source[pixel];
+                        if(!emission)continue;
+                        bytes[at+1]=emission[pixel*3];
+                        bytes[at+2]=emission[pixel*3+1];
+                        bytes[at+3]=emission[pixel*3+2];
+                    }
+                }
             }
-            const texture=new THREE.DataTexture(bytes,width,height,THREE.RedFormat);
+            const texture=new THREE.DataTexture(bytes,width,height,facilityMode?THREE.RGBAFormat:THREE.RedFormat);
             // Filter receding road lines across the pixel footprint in oblique views.
             texture.generateMipmaps=!!detail && map.renderer.capabilities.isWebGL2;
             texture.minFilter=texture.generateMipmaps?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;
@@ -193,6 +221,9 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
                 }));
                 [stats.bridgeLights,stats.buildingLights,stats.roadLights]=counts;
             }
+            // Each mask line is one texel wide. At coarser levels it covers
+            // twice as much ground, so give each side of the blend its own gain.
+            if(detail) roadGain.value.set(Math.min(1, 2 ** (z-13)), cross ? Math.min(1, 2 ** (previous.z-13)) : 1);
             roadScale.value.set(cols*SIZE/width,rows*SIZE/height,
                 cross?previous.cols*SIZE/width:0,cross?previous.rows*SIZE/height:0);
             if(cross){
@@ -240,6 +271,12 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         const active=mode==="a" && !document.hidden && environment.uniforms.lightsEnabled.value>0 &&
             (detail || altitude>.25) && altitude<(detail?240:18) && target && (!detail || Math.abs(target.latitude)<85) && targetIsDark(target,sky.uniforms.sunDirection.value);
         if (!active) { if (desired || atlas || worker) stop(); return; }
+        if(facilityMode){
+            const sun=sky.uniforms.sunDirection.value;
+            const local=(36+target.longitude/15-Math.atan2(sun.y,sun.x)*12/Math.PI)%24;
+            const evening=Math.max(0,Math.min(1,(local-15)/3,24-local));
+            facilityGain.value.set(stats.facilitiesEnabled?1:0,evening);
+        }
         if (atlas && roadFade.value < 1) {
             const now=performance.now();
             if (lastFade) roadFade.value=Math.min(1,roadFade.value+Math.min(50,now-lastFade)/350);
@@ -256,7 +293,7 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
             detail.update(Math.min(1,Math.max(0,(.025-dot)/.145)), buildings?.renderedTiles);
         }
         // Finish the current pair before accepting a third resolution.
-        if (atlas && roadScale.value.z>0 && roadFade.value<1) return;
+        if (atlas && (radiance || roadScale.value.z>0) && roadFade.value<1) return;
         if (!detail && map.cameraIsMoving) return;
         let plan;
         if(detail && view) plan=view();
@@ -268,10 +305,19 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         // Individual light sprites have faded completely at 48 km.
         const withPoints=!!detail && altitude<48;
         const near=withPoints && plan.z<13 ? mercator(target.latitude,target.longitude,13) : undefined;
-        const local=!!near && map.targetDistance<8000;
+        // Oblique views already fetch z13 for lamps. Reuse those masks before streets resolve.
+        const local=!!near && map.targetDistance<(radiance?44000:8000);
         const key=[plan.z,plan.x,plan.y,plan.width,plan.height,withPoints,near?.x,near?.y,local].join("/");
         if (key===desired || performance.now()<retryAfter) return;
-        if(detail && map.cameraIsMoving){
+        // A dive changes the visible extent every frame. Finish an overlapping
+        // request instead of starving the first atlas until the camera stops.
+        if(radiance && inFlight && stats.lightView){
+            const {z,x,y,width,height}=stats.lightView;
+            const focus=mercator(target.latitude,target.longitude,z), n=2**z;
+            const dx=(focus.x-x+n)%n;
+            if(dx<width && focus.y>=y && focus.y<y+height)return;
+        }
+        if(!radiance && detail && map.cameraIsMoving){
             const now=performance.now();
             if(candidate!==key){candidate=key; candidateAt=now+180;}
             if(inFlight || now<candidateAt)return;
@@ -336,6 +382,12 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
     function streetMask(x: number, y: number) {
         return cache.get(`13/${(x + 8192) % 8192}/${y}/true`)?.mask;
     }
-    return { stats, update, bind, setEnabled, dispose, streetMask };
+    function setFacilities(value:boolean) {
+        if(!facilityMode || disposed)return;
+        stats.facilitiesEnabled=value;
+        facilityGain.value.x=value?1:0;
+        map.update();
+    }
+    return { stats, update, bind, setEnabled, setFacilities, dispose, streetMask };
 }
 export { createRoads, mercator, targetIsDark };
