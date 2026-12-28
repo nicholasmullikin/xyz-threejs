@@ -160,13 +160,15 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
    energy.r*=1.-.78*resolvedFixtures(localMeters);
    #endif
    float power=dot(budget,vec3(.2126,.7152,.0722));
-   vec3 detail=budget*(.038+energy.r)+power*(vec3(1.5,.66,.19)*energy.g+
+   // Let bright arterial cores run warmer than the surrounding frontage.
+   vec3 street=power*mix(vec3(1.03,.99,.96),vec3(1.6,.835,.28),smoothstep(.04,.42,energy.r));
+   vec3 detail=.038*budget+street*energy.r+power*(vec3(1.5,.66,.19)*energy.g+
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);
    // Separate compact lights where blocks are visible. In bright cores their pools overlap.
    float blocks=smoothstep(4.,23.,footprint)*(1.-smoothstep(45.,135.,footprint));
    float core=smoothstep(.34,.55,signal);
    float peak=smoothstep(.12,.95,energy.g+energy.b+energy.a);
-   vec3 highlights=detail*peak+budget*.5*energy.r*smoothstep(.12,.55,energy.r);
+   vec3 highlights=detail*peak+street*.5*energy.r*smoothstep(.12,.55,energy.r);
    detail+=blocks*mix(highlights,.17*(budget*norm-detail),core);
    lit+=night*edge*resolve*(detail/norm-budget);
    return;

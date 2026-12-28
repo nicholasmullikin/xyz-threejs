@@ -17,10 +17,10 @@ export function lampNoise(u: number, v: number) {
     return top + (bottom - top) * fy;
 }
 
-// Sodium, warm white and cool white. Keep a little fixture-level variation.
+// Sodium, warm white and cool white. Vary fixtures more than whole districts.
 export const lampColor = `
 vec3 lampColor(float district,float seed){
-    float t=district+.16*(seed-.5);
+    float t=.43+.38*(district-.5)+.52*(seed-.5);
     vec3 warm=mix(vec3(1.,.56,.22),vec3(.96,.81,.60),smoothstep(.18,.43,t));
     return mix(warm,vec3(.73,.86,1.),smoothstep(.43,.72,t));
 }`;

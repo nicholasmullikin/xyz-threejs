@@ -372,7 +372,7 @@ ${localShadowsModule.glsl}
   signal=citySignal(surface);
   #ifdef EARTH_LOCAL_LIGHTS
   if(nightRadiance>0. && regionalNight>0.){
-   budget=districtEmission(radial,signal,pixelMetres,distance);
+   budget=districtEmission(signal,pixelMetres,distance);
    lit*=1.-.9*night*smoothstep(2.,18.,pixelMetres);
   }
   #endif

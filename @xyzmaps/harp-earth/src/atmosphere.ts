@@ -185,29 +185,14 @@ vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetr
  return mix(spill,city*(1.-.34*district),orbit);
 }
 #ifdef EARTH_LOCAL_LIGHTS
-// Same wrapped Mercator cells and integer hash as districtTint on individual lamps.
-float districtTone(vec3 up){
- #if __VERSION__ >= 300
-  float z=clamp(up.z,-.99999,.99999);
-  vec2 p=vec2(.5+atan(up.y,up.x)/6.283185307,.5-log((1.+z)/(1.-z))/12.566370614)*65536.;
-  uvec2 cell=uvec2(floor(p));
-  uvec4 h=(((cell.x+uvec4(0,1,0,1))&65535u)*1597334677u)^((cell.y+uvec4(0,0,1,1))*3812015801u);
-  h=(h^(h>>16u))*2246822507u;
-  vec4 values=vec4(h^(h>>13u))/4294967296.;
-  vec2 f=fract(p);
-  return mix(mix(values.x,values.y,f.x),mix(values.z,values.w,f.x),f.y);
- #else
-  return .42;
- #endif
-}
 // Keep diffuse spill near resolved lamps and restore the orbital mean at long range.
-vec3 districtEmission(vec3 up,float signal,float footprint,float rangeKm){
+vec3 districtEmission(float signal,float footprint,float rangeKm){
  float resolve=smoothstep(1.,22.,footprint);
  float distant=smoothstep(1.,19.,rangeKm);
  // Lift faint measured streets without turning unlit ground into an emitter.
  float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.09*resolve+.076*distant);
- float cool=footprint<165. ? smoothstep(.50,.80,districtTone(up))*(1.-smoothstep(38.,165.,footprint)) : 0.;
- vec3 tone=mix(vec3(1.58,.80,.32),vec3(.71,1.04,1.23),cool);
+ // Keep the diffuse glow warm white. Only resolved lights carry local color.
+ vec3 tone=mix(vec3(1.35,.89,.53),vec3(1.58,.80,.32),smoothstep(38.,165.,footprint));
  // Compensate for unresolved lights without overexposing grazing foreground pixels.
  float scale=min(footprint,2.*rangeKm);
  float broad=smoothstep(60.,640.,scale);
@@ -390,7 +375,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
    vec3 budget=vec3(-1.);
    #ifdef EARTH_LOCAL_LIGHTS
    if(nightRadiance>0. && fallbackRegionalNight>0.){
-    budget=districtEmission(up,signal,footprint,ground.x);
+    budget=districtEmission(signal,footprint,ground.x);
     lit*=1.-.9*night*fallbackLightStrength*smoothstep(2.,18.,footprint);
    }
    #endif

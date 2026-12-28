@@ -119,6 +119,18 @@ async function main() {
       console.log("Worst regional return-frame difference", worst)
       assert.ok(rows[steps].zoom < 6 && worst < 1.25, "Regional night lighting changed with zoom direction")
 
+      // At city scale a cool fixture can stand out without tinting an entire block.
+      const blocks = await sharp(framePath(32)).extract({ left: 96, top: 60, width: 768, height: 480 })
+        .resize(48, 30).raw().toBuffer()
+      let lit = 0, blue = 0
+      for (let i = 0; i < blocks.length; i += 3) {
+        if (blocks[i + 1] < 13) continue
+        lit++
+        if (blocks[i + 2] > blocks[i]) blue++
+      }
+      console.log("Blue-dominant blocks", blue, "of", lit)
+      assert.ok(lit > 600 && blue < .025 * lit, "Missing or excessively blue harbor lighting")
+
       // The central square stays inside the night side of the globe, clear of stars.
       await page.evaluate(target => window.probe.map.lookAt({ target, distance: 20000000, tilt: 0, heading: 0 }), target)
       await page.waitForFunction(() => !window.probe.map.earth.roads.stats.active)

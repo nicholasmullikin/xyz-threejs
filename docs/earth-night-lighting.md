@@ -68,6 +68,12 @@ The 41-position Berlin descent reached 850 fixtures. Disabling and restoring the
 
 At 1280 × 720 in Berlin, two warmed desktop Chrome runs per build used 850 fixtures at 1,150 m. The median of 120 forced renders including a one-pixel GPU readback was 1.9–2.2 ms for production and 2.1–2.3 ms for the preview. An earlier preview run during streaming reached 9.7 ms. These timings exclude network latency and do not measure mobile frame rate. With a simulated 2 GiB touch device, the viewer capped fixtures at 380 and used one road sampler. Data Saver suppressed all four local VIIRS requests. No Android device was connected for this pass.
 
+### Street color follow-up
+
+The earlier preview applied a shared amber-to-blue noise field to the ground and street lighting. The revision keeps the diffuse glow warm white and varies road light with local street intensity. Mapped lamps vary more by fixture than by district. Facility categories still have their own colors. VIIRS does not measure the color of individual lamps.
+
+For frame 32 of the default harbor flight, resize the central 768 × 480 crop to 48 × 30 and count cells with green at least 13. The proportion of these cells with blue greater than red fell from 55 of 993 in the earlier preview to 4 of 997. This catches large blue patches in this view. It does not establish the true color of the harbor.
+
 ## Repeat the browser checks
 
 Serve a paired build and set the preview URL and public Mapbox token as described in [Earth renderer](earth-renderer.md). The motion threshold applies to the default camera, sun and step count. Leave the camera overrides unset for regression testing.
