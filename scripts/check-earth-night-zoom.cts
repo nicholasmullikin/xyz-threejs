@@ -3,6 +3,7 @@
 const { chromium }: typeof import("playwright") = require("playwright")
 const assert: typeof import("node:assert/strict") = require("node:assert/strict")
 const fs: typeof import("node:fs/promises") = require("node:fs/promises")
+const sharp: typeof import("sharp") = require("sharp")
 const path: typeof import("node:path") = require("node:path")
 const {
   installProbe,
@@ -61,6 +62,7 @@ async function main() {
     )
     const rows = []
     const count = measured ? 2 * steps : steps
+    const framePath = (i: number) => path.join(out, String(i).padStart(3, "0") + ".jpg")
     for (let i = 0; i <= count; i++) {
       const t = (measured ? Math.min(i, count - i) : i) / steps,
         distance = 700 * Math.pow(4500000 / 700, t)
@@ -89,7 +91,7 @@ async function main() {
       )
       rows.push({ ...row, distance })
       await page.screenshot({
-        path: path.join(out, String(i).padStart(3, "0") + ".jpg"),
+        path: framePath(i),
         type: "jpeg",
         quality: 88,
       })
@@ -101,6 +103,21 @@ async function main() {
       await page.waitForFunction(() => window.probe.map.earth.roads.stats.active &&
         window.probe.map.earth.environment.status.nightPilot?.blend === 1)
       assert.equal(await page.evaluate(() => window.probe.map.earth.environment.status.nightPilot?.failures), 0)
+    }
+    if (measured && steps === 96 && heading === 35 && startTilt === 64 && url.searchParams.get("sun") === "0.4") {
+      // Compare identical poses after capture so decoding cannot slow down the flight.
+      const pixels = (i: number) => sharp(framePath(i))
+        .extract({ left: 76, top: 64, width: 808, height: 496 }).greyscale().raw().toBuffer()
+      let worst = 0
+      for (let i = 0; i < steps; i++) {
+        if (rows[i].zoom > 9) continue
+        const [outbound, inbound] = await Promise.all([pixels(i), pixels(count - i)])
+        let diff = 0
+        for (let j = 0; j < outbound.length; j++) diff += Math.abs(outbound[j] - inbound[j])
+        worst = Math.max(worst, diff / outbound.length)
+      }
+      console.log("Worst regional return-frame difference", worst)
+      assert.ok(rows[steps].zoom < 6 && worst < 1.25, "Regional night lighting changed with zoom direction")
     }
     assert.deepEqual(errors, [])
     console.log(rows.length, "frames", rows[0], rows.at(-1))

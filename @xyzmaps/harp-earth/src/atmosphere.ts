@@ -206,7 +206,7 @@ vec3 districtEmission(vec3 up,float signal,float footprint,float rangeKm){
  float distant=smoothstep(1.,19.,rangeKm);
  // Lift faint measured streets without turning unlit ground into an emitter.
  float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.09*resolve+.076*distant);
- float cool=smoothstep(.50,.80,districtTone(up))*(1.-smoothstep(38.,165.,footprint));
+ float cool=footprint<165. ? smoothstep(.50,.80,districtTone(up))*(1.-smoothstep(38.,165.,footprint)) : 0.;
  vec3 tone=mix(vec3(1.58,.80,.32),vec3(.71,1.04,1.23),cool);
  // Compensate for unresolved lights without overexposing grazing foreground pixels.
  float scale=min(footprint,2.*rangeKm);

@@ -404,7 +404,8 @@ void main(){
   #endif
   float darkness=nightWeight(worldKm)*lightsEnabled;
   if(darkness>0.){
-   vec3 lamps=facadeLamps(cell,stableSeed,curtain,paneMask,area.x*area.y,resolved,radial,sunDirection,paneUv,footprint);
+   vec3 wallEye=vec3(dot(eye,cross(normal,radial)),dot(eye,radial),dot(eye,normal));
+   vec3 lamps=facadeLamps(cell,stableSeed,curtain,paneMask,area.x*area.y,resolved,radial,sunDirection,paneUv,footprint,wallEye);
    emission+=lamps*openWall*localLights(distance)*mix(.10,.41,smoothstep(.02,.6,citySignal(worldKm)))*darkness;
   }
  }

@@ -23,7 +23,7 @@ vec3 facadeRoom(vec2 cell,float seed,float office,vec2 paneUv,vec2 footprint){
     float shade=smoothstep(room-.04-footprint.y,room+.04+footprint.y,paneUv.y)*smoothstep(.4,.78,wing);
     return vec3(wing,room,shade);
 }
-vec3 facadeLamps(vec2 cell,float seed,float office,float pane,float paneArea,float resolved,vec3 up,vec3 sun,vec2 paneUv,vec2 footprint){
+vec3 facadeLamps(vec2 cell,float seed,float office,float pane,float paneArea,float resolved,vec3 up,vec3 sun,vec2 paneUv,vec2 footprint,vec3 wallEye){
     // The eastward component distinguishes dusk from dawn at the same solar elevation.
     vec2 east=vec2(-up.y,up.x)/max(.0001,length(up.xy));
     float evening=smoothstep(-.25,.62,-dot(sun.xy,east));
@@ -67,6 +67,23 @@ vec3 facadeLamps(vec2 cell,float seed,float office,float pane,float paneArea,flo
     // shrinks, fade the interior into its mean rather than aliasing the edge.
     float blind=1.-.68*state.z;
     float interior=blind*mix(.70,1.18,clamp(.65*paneUv.y+.35*paneUv.x,0.,1.));
+    #ifndef EARTH_MOBILE_BUILDINGS
+    // Project through the pane onto the first wall, floor or ceiling of a shallow room.
+    float closeUp=1.-smoothstep(.045,.13,max(footprint.x,footprint.y));
+    if(closeUp*on*pane>0.){
+        vec2 p=paneUv-.5;
+        vec2 ray=-wallEye.xy/max(.18,wallEye.z);
+        vec2 hit=(vec2(.86,.76)-sign(ray)*p)/max(abs(ray),vec2(.001));
+        float depth=min(.92+.66*room,min(hit.x,hit.y));
+        vec2 wall=p+ray*depth;
+        float aa=.035+max(footprint.x,footprint.y);
+        float floorShade=1.-smoothstep(-.76,-.76+aa,wall.y);
+        float side=smoothstep(.86-aa,.86,abs(wall.x));
+        vec2 light=(wall-vec2(wing-.5,.22))*vec2(1.6,1.35);
+        float bounce=.74+.82/(1.+4.*dot(light,light))-mix(.24*side,.43,floorShade);
+        interior*=mix(1.,bounce,closeUp*(1.-state.z));
+    }
+    #endif
     float average=.94*(1.-.68*(1.-room)*smoothstep(.4,.78,wing));
     on*=mix(average,interior,1.-smoothstep(.08,.4,max(footprint.x,footprint.y)));
     return mix(distant,lamp*(pane*on),resolved);

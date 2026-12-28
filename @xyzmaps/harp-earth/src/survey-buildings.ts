@@ -94,7 +94,9 @@ vec3 sampleRoof(vec3 base,sampler2D photo,vec4 tr,float weight,vec2 uv){
                     float darkness=nightWeight(worldKm)*lightsEnabled;
                     if(darkness>0. && upward>-.35){
                         float resolved=1.-smoothstep(.24,1.,max(aa.x,aa.y));
-                        emission=facadeLamps(paneCoord,seed,office,pane,.33,resolved,normalize(worldKm),surveySun,paneUv,footprint)
+                        vec3 eye=normalize(-surveyRelative);
+                        vec3 wallEye=vec3(dot(eye,cross(surveyUp,surfaceNormal)),dot(eye,surveyUp),dot(eye,surfaceNormal));
+                        emission=facadeLamps(paneCoord,seed,office,pane,.33,resolved,normalize(worldKm),surveySun,paneUv,footprint,wallEye)
                             *darkness*mix(.08,.35,smoothstep(.025,.6,citySignal(worldKm)));
                     }
                 }

@@ -81,8 +81,8 @@ float refineCitySignal(vec2 uv,float z,float base){
  if(nightOverlap.z>0.)fade*=mix(1.,nightPageWeight(nightPageUv(uv,nightOverlap.xy)),nightOverlap.z);
  if(fade>0.){
   if(nightPilotBlend>0.)pageUv.y*=.5;
-  float page=nightRadiance>0.?lightSample(nightDetailMap,pageUv).r:cityExposure(texture2D(nightDetailMap,pageUv).r);
-  base=mix(base,page,fade);
+  float page=texture2D(nightDetailMap,pageUv).r;
+  base=mix(base,nightRadiance>0. ? page : cityExposure(page),fade);
   if(nightPilotBlend>0.){
    if(nightRadiance>0.)return measuredSignal(uv,base,fade);
    float s=clamp(z,-.99999,.99999);
@@ -162,6 +162,12 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
    float power=dot(budget,vec3(.2126,.7152,.0722));
    vec3 detail=budget*(.038+energy.r)+power*(vec3(1.5,.66,.19)*energy.g+
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);
+   // Separate compact lights where blocks are visible. In bright cores their pools overlap.
+   float blocks=smoothstep(4.,23.,footprint)*(1.-smoothstep(45.,135.,footprint));
+   float core=smoothstep(.34,.55,signal);
+   float peak=smoothstep(.12,.95,energy.g+energy.b+energy.a);
+   vec3 highlights=detail*peak+budget*.5*energy.r*smoothstep(.12,.55,energy.r);
+   detail+=blocks*mix(highlights,.17*(budget*norm-detail),core);
    lit+=night*edge*resolve*(detail/norm-budget);
    return;
   }

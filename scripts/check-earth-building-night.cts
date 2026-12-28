@@ -4,10 +4,12 @@ const assert: typeof import("node:assert/strict") = require("node:assert/strict"
 const fs: typeof import("node:fs") = require("node:fs")
 const path: typeof import("node:path") = require("node:path")
 const sharp: typeof import("sharp") = require("sharp")
-const { firefox }: typeof import("playwright") = require("playwright")
+const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { browserErrors, mapboxToken, installProbe, previewURL, reportFailure } = require("./lib/earth-browser.cts")
 async function main() {
-  const browser = await firefox.launch({ firefoxUserPrefs: { "webgl.enable-webgl2": false } })
+  const measured = process.env.EARTH_NIGHT_RADIANCE === "1"
+  const browser = measured ? await chromium.launch({ args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] })
+    : await firefox.launch({ firefoxUserPrefs: { "webgl.enable-webgl2": false } })
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 850 } })
     const assets = process.env.EARTH_ASSET_DIR
@@ -27,7 +29,8 @@ async function main() {
     const page = await context.newPage(), errors = browserErrors(page)
     await installProbe(page)
     const token = await mapboxToken()
-    await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?view=40.751,-73.986,20,320,70,22&mapbox_token=${token}`)
+    const layers = measured ? "&nightDetail=facilities&nightImagery=radiance&lamps=1" : ""
+    await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?view=40.751,-73.986,20,320,70,22${layers}&mapbox_token=${token}`)
     await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })
     await page.waitForFunction(() => {
       const map = window.probe.map
@@ -59,15 +62,17 @@ async function main() {
       }
     }
     // Project many rooms and their unresolved average into adjacent halves.
-    const samples = await page.evaluate(() => {
+    const samples = await page.evaluate((measured: boolean) => {
       const { map, THREE } = window.probe
-      let source
+      let source = ""
       map.scene.traverse(object => {
           const o = object as import("three").Mesh<import("three").BufferGeometry, import("three").ShaderMaterial>
         const shader = o.material?.fragmentShader
         if (shader?.includes("float facadeHash(")) source = shader.slice(shader.indexOf("float facadeHash("), shader.indexOf("void main(){", shader.indexOf("float facadeHash(")))
       })
       if (!source) throw Error("missing building shader")
+      const depth = source.includes("vec3 wallEye")
+      if (measured && !depth) throw Error("missing close room shader")
       const renderer = map.renderer, target = new THREE.WebGLRenderTarget(512, 256)
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
         vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
@@ -76,7 +81,12 @@ async function main() {
             vec2 cell=gl_FragCoord.xy;
             float office=step(128.,cell.y), evening=step(64.,mod(cell.y,128.));
             vec3 sun=vec3(0.,1.-2.*evening,0.);
-            vec3 rgb=facadeLamps(cell,.48,office,1.,1.,step(cell.x,256.),vec3(1.,0.,0.),sun,vec2(.5),vec2(cell.x<256. ? .5 : 8.));
+            vec3 rgb=facadeLamps(cell,.48,office,1.,1.,step(cell.x,256.),vec3(1.,0.,0.),sun,vec2(.5),vec2(cell.x<256. ? .5 : 8.)${depth ? ",vec3(0.,0.,1.)" : ""});
+            ${depth ? `
+            vec2 pixel=vec2(cell.x<256. ? .025 : 8.);
+            rgb.r=facadeLamps(cell,.48,office,1.,1.,step(cell.x,256.),vec3(1.,0.,0.),sun,vec2(.5),pixel,vec3(0.,0.,1.)).g;
+            rgb.b=facadeLamps(cell,.48,office,1.,1.,step(cell.x,256.),vec3(1.,0.,0.),sun,vec2(.5),pixel,vec3(.6,.4,.7)).g;
+            ` : ""}
             gl_FragColor=vec4(rgb,1.);
           }`
       }))
@@ -91,6 +101,15 @@ async function main() {
         renderer.setRenderTarget(before)
         target.dispose(); mesh.geometry.dispose(); mesh.material.dispose()
       }
+      if (depth) {
+        let changed = 0
+        for (let i = 0; i < bytes.length; i += 4) {
+          if (bytes[i] === bytes[i + 2]) continue
+          if ((i / 4) % 512 >= 256) throw Error("view-dependent light in unresolved rooms")
+          changed++
+        }
+        if (changed < 1000) throw Error("missing interior lighting variation")
+      }
       return Array.from({ length: 4 }, (_, band) => {
         let sum = 0, lo = 255, hi = 0
         for (let i = band * 512 * 64; i < (band + 1) * 512 * 64; i++) {
@@ -100,7 +119,7 @@ async function main() {
         }
         return [sum / (256 * 64), lo, hi]
       })
-    })
+    }, measured)
     console.log("Room mean and distant green range", samples)
     for (const [mean, min, max] of samples) {
       assert.ok(mean > 3 && Math.abs(mean - min) < 5, "unresolved wall changed emission")
@@ -109,7 +128,7 @@ async function main() {
     assert.equal(errors.length, 0, errors.join("\n"))
     assert.ok(bright > 2000 && bright < 150000, `expected lit and dark window pixels, got ${bright}`)
     assert.ok(transitions < 18000, `window panes show pixel noise: ${transitions} transitions`)
-    console.log(`WebGL1 night panes: ${bright} bright pixels, ${transitions} transitions`)
+    console.log(`WebGL${measured ? 2 : 1} night panes: ${bright} bright pixels, ${transitions} transitions`)
   } finally {
     await browser.close()
   }
