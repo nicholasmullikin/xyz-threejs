@@ -128,6 +128,31 @@ To reproduce, center the 854 × 480 frame at 52.516° N, 13.383° E with a 38 m 
 
 The scheduler comparison used four runs per build with 300 update requests at each of 1.15, 21.619, 400 and 27,000 km. Both logged 4,768 completed frame intervals, no skips and a median of 16.7 ms in every case on this machine. Repeating all 55 stills used for the photo study after this change gave a maximum per-image mean absolute difference below 0.001 of one channel level.
 
+## City contrast experiment
+
+The preview study compares production 931d4517, the earlier preview 978ee2ff and two changes to the same road shader. The high contrast build has input hash beginning `886751fd`. To reproduce it from 978ee2ff, change the city detail gain in `@xyzmaps/harp-earth/src/night-emission.ts` from `.29-.18*urban+.74*smoothstep(.21,.81,source)` to `.15-.17*urban+2.32*smoothstep(.16,.66,source)`. Gentle changes just the original .74 to 1.55, tested with a WebGL 2 shader override. Both keep the existing camera depth envelope, atlas reads and hosting requirements. The release uses Gentle. High contrast remains an experiment.
+
+Five sweeps covered 380 settings and 7,410 retained frames including controls, using 19 camera views. These explored street and facility cores, satellite intensity, surrounding street density, local contrast and tint. We used the same 18 ISS check locations as the previous study. The widths share photographs and these locations have been seen in earlier experiments. Treat the differences as regression evidence.
+
+Each cell reports the median absolute difference from the reference in 0–255 display levels. Matched highlights multiply each render's RGB channels by the reference mean divided by the render mean, cap at 255, then take the 99.5th percentile of brightness.
+
+| Reference and measure | Production | Previous preview | Gentle | High contrast |
+| --- | ---: | ---: | ---: | ---: |
+| ISS 14 km highlights | 104.25 | 71.62 | 64.05 | 44.19 |
+| ISS 14 km matched highlights | 38.12 | 36.66 | 33.76 | 24.32 |
+| ISS 28 km highlights | 103.59 | 61.82 | 53.58 | 48.67 |
+| ISS 28 km matched highlights | 32.57 | 34.49 | 30.64 | 35.50 |
+| SDGSAT-1 image layer matched highlights | 23.46 | 25.43 | 18.67 | 31.49 |
+| SDGSAT-1 filtered layer matched highlights | 27.90 | 42.76 | 37.00 | 22.35 |
+
+Gentle gave the most consistent results against the previous preview. Unadjusted highlights moved closer to the photograph at 16 of 18 locations at each width. After matching exposure this held for 12 locations at 28 km and nine at 14 km. Layout correlations dipped from 0.913 to 0.912 at 28 km and from 0.858 to 0.849 at 14 km. The median fill between lights was 0.644 for the six satellite references, 0.570 for the earlier preview, 0.542 for Gentle and 0.444 for high contrast. The two satellite layers rank the treatments differently.
+
+For high contrast, the 30-pose display test gave a median 2.2% change in mean brightness and 9.1% in highlights. Four 38-frame pans had a mean pixel error below 0.04 levels for a one-pixel shift. One forced redraw at 32 km over Riyadh produced a black rectangle. The repeat was complete. We repeated the unstable captures before scoring. Ordinary stops at 28.7, 32 and 33.6 km showed no comparable loss across 120 stops each in the previous and high contrast builds. The test flags 30-pixel blocks that drop below one tenth of their typical brightness when the typical value exceeds 14.
+
+The Gentle build’s compiled input hash begins `ae898469`. The shader override and nine settled compiled captures agreed to within 0.001 level of mean absolute channel difference per image. The default 193-frame flight had a worst regional return difference of 0.30, compared with 0.62 in a repeat of the previous preview. This check is sensitive to streaming. The street atlas transition peaked at 6.8% in Chromium and 13.3% in Firefox. Four 38-frame pans returned to the starting pixels and averaged less than 0.04 levels of error after a one-pixel shift. At 16 km over Paris and Riyadh, four comparisons between 854 × 480 and 3416 × 1920 gave a median 0.8% change in mean brightness. Highlights still varied by about 16% at 74°.
+
+One forced redraw in New Orleans also showed a dark rectangle. A second draw and a fresh capture were complete. The same check found no lost blocks over 120 ordinary camera stops in New Orleans with Gentle. The cause during forced rendering remains unresolved.
+
 ## Repeat the browser checks
 
 Serve a paired build and set the preview URL and public Mapbox token as described in [Earth renderer](earth-renderer.md). The motion threshold applies to the default camera, sun and step count. Leave the camera overrides unset for regression testing.

@@ -172,7 +172,7 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);
    // Keep the brightest sources visible through the overlapping pools of light.
    float source=energy.r+.72*(energy.g+energy.b+energy.a);
-   detail*=1.+blocks*(.29-.18*urban+.74*smoothstep(.21,.81,source));
+   detail*=1.+blocks*(.29-.18*urban+1.55*smoothstep(.21,.81,source));
    lit+=night*edge*resolve*(detail/norm-budget.rgb);
    return;
   }
