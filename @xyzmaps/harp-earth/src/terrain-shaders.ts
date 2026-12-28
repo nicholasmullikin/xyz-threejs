@@ -366,17 +366,19 @@ ${localShadowsModule.glsl}
  lit+=orbitalGlint(radial,normalize(cameraKm-worldKm),earthUv(radial),direct);
  #endif
  float night=nightWeight(surface)*lightsEnabled,signal=0.;
- vec3 budget=vec3(-1.);
+ vec4 budget=vec4(-1.);
  float pixelMetres=1000.*max(length(dFdx(worldKm)),length(dFdy(worldKm)));
  if(night>0.){
   signal=citySignal(surface);
   #ifdef EARTH_LOCAL_LIGHTS
   if(nightRadiance>0. && regionalNight>0.){
-   budget=districtEmission(signal,pixelMetres,distance);
-   lit*=1.-.9*night*smoothstep(2.,18.,pixelMetres);
+   // Use camera depth for exposure so the edges of a level surface do not brighten.
+   float lightDepth=-(viewMatrix*vec4(delta,0.)).z;
+   budget=districtEmission(signal,pixelMetres,lightDepth);
+   lit*=1.-.9*night*smoothstep(1.3,12.,lightDepth);
   }
   #endif
-  lit+=night*(budget.x>=0.?budget:citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight));
+  lit+=night*(budget.x>=0.?budget.rgb:citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,pixelMetres,regionalNight));
  }
  #ifdef EARTH_STYLIZED_ROADS
  addRoadLights(lit,tileUv*roadUv.xy+roadUv.zw,signal,night,max(0.,length(cameraKm)-planetRadius),regionalNight,distance,albedo,budget,pixelMetres);

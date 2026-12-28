@@ -47,8 +47,13 @@ async function main() {
           if (!map.renderer.capabilities.isWebGL2) return
           const gl = map.renderer.getContext() as WebGL2RenderingContext
           const wait = gl.clientWaitSync
-          let polls = 0
+          const flush = gl.flush
+          let polls = 0, submissions = 0
           try {
+            gl.flush = function () {
+              submissions++
+              flush.call(this)
+            }
             gl.clientWaitSync = function (sync: WebGLSync, flags: number, timeout: number) {
               if (timeout !== 0) throw Error("Blocking GPU wait")
               polls++
@@ -63,14 +68,16 @@ async function main() {
             const start = performance.now()
             while (map.frameNumber === frame + queued && performance.now() - start < 2500)
               await new Promise(requestAnimationFrame)
-            return { polls, queued, resumed: map.frameNumber > frame + queued }
+            return { polls, queued, submissions, resumed: map.frameNumber > frame + queued }
           } finally {
+            gl.flush = flush
             gl.clientWaitSync = wait
           }
         })
         if (result) {
           assert.ok(result.polls > 0 && result.queued <= 2, "limit pending frames")
           assert.ok(result.resumed, "a stale fence cannot prevent redraw")
+          assert.ok(result.submissions > result.queued, "submit the resumed frame before going idle")
         }
       }
       await page.keyboard.press("2")

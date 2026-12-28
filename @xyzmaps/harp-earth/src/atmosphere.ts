@@ -185,21 +185,24 @@ vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetr
  return mix(spill,city*(1.-.34*district),orbit);
 }
 #ifdef EARTH_LOCAL_LIGHTS
-// Keep diffuse spill near resolved lamps and restore the orbital mean at long range.
-vec3 districtEmission(float signal,float footprint,float rangeKm){
- float resolve=smoothstep(1.,22.,footprint);
- float distant=smoothstep(1.,19.,rangeKm);
+// RGB carries the diffuse light. Alpha shares the city-scale blend with the road atlas.
+vec4 districtEmission(float signal,float footprint,float depthKm){
+ float distant=smoothstep(.8,16.5,depthKm);
  // Lift faint measured streets without turning unlit ground into an emitter.
- float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.09*resolve+.076*distant);
+ float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.166*distant);
  // Keep the diffuse glow warm white. Only resolved lights carry local color.
  vec3 tone=mix(vec3(1.35,.89,.53),vec3(1.58,.80,.32),smoothstep(38.,165.,footprint));
  // Compensate for unresolved lights without overexposing grazing foreground pixels.
- float scale=min(footprint,2.*rangeKm);
+ float scale=min(footprint,2.*depthKm);
  float broad=smoothstep(60.,640.,scale);
+ // Retain some city exposure while the vector atlas loads or changes level.
+ float city=smoothstep(2.5,11.,depthKm)*(1.-smoothstep(30.,90.,depthKm));
+ tone=mix(tone,vec3(1.1,.97,.86),city*smoothstep(.14,.49,signal));
  tone=mix(tone,vec3(1.32,.94,.56),broad*(.32+.68*smoothstep(.12,.62,signal)));
  // Orbital mipmaps average square-root intensities, dimming sparse cities most.
  float sparse=smoothstep(3000.,16700.,scale)*(1.-smoothstep(.16,.47,signal));
- return tone*flux*(1.+.54*broad+1.05*smoothstep(2200.,8000.,scale)+3.1*sparse);
+ float gain=1.+.78*city+.54*broad+1.05*smoothstep(2200.,8000.,scale)+3.1*sparse;
+ return vec4(tone*flux*gain,city);
 }
 #endif
 vec3 aerialPerspective(vec3 origin,vec3 dir,float distance,out vec3 transmission){
@@ -372,14 +375,15 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
    signal=cityExposure(signal);
    #endif
    float footprint=1000.*max(length(dFdx(point)),length(dFdy(point)));
-   vec3 budget=vec3(-1.);
+   vec4 budget=vec4(-1.);
    #ifdef EARTH_LOCAL_LIGHTS
    if(nightRadiance>0. && fallbackRegionalNight>0.){
-    budget=districtEmission(signal,footprint,ground.x);
-    lit*=1.-.9*night*fallbackLightStrength*smoothstep(2.,18.,footprint);
+    float lightDepth=-ground.x*dot(dir,cameraRotation[2]);
+    budget=districtEmission(signal,footprint,lightDepth);
+    lit*=1.-.9*night*fallbackLightStrength*smoothstep(1.3,12.,lightDepth);
    }
    #endif
-   lit+=(budget.x>=0.?budget:citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
+   lit+=(budget.x>=0.?budget.rgb:citySurfaceEmission(albedo,signal,length(cameraKm)-planetRadius,
         footprint,fallbackRegionalNight))*night*fallbackLightStrength;
    #ifdef EARTH_LOCAL_LIGHTS
    if(fallbackRoadUv.z>0. && abs(up.z)<.99627208){

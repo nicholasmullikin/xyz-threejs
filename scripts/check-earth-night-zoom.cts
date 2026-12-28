@@ -7,6 +7,7 @@ const sharp: typeof import("sharp") = require("sharp")
 const path: typeof import("node:path") = require("node:path")
 const {
   installProbe,
+  settleImagery,
   mapboxToken,
   browserErrors,
   reportFailure,
@@ -140,6 +141,22 @@ async function main() {
       const highlights = center.filter(value => value >= 30).length
       console.log("Orbital highlight pixels", highlights)
       assert.ok(highlights >= 100 && highlights <= 600, "Orbital city lights faded out or overexposed")
+
+      // Hold the camera still as the drawing buffer changes, as on a high-DPI display.
+      await page.evaluate(target => window.probe.map.lookAt({ target, distance: 16000, tilt: 0, heading: 0 }), target)
+      await page.waitForFunction(() => window.probe.map.earth.roads.stats.active &&
+        window.probe.map.earth.environment.status.nightPilot?.blend === 1)
+      const brightness = async (ratio: number) => {
+        await page.evaluate((ratio: number) => { window.probe.map.pixelRatio = ratio }, ratio)
+        await settleImagery(page)
+        assert.equal(await page.evaluate(() => window.probe.map.renderer.getContext().drawingBufferWidth), 960 * ratio)
+        const patch = await sharp(await page.screenshot())
+          .extract({ left: 96, top: 60, width: 768, height: 480 }).greyscale().raw().toBuffer()
+        return patch.reduce((sum, value) => sum + value, 0) / patch.length
+      }
+      const normal = await brightness(1), dense = await brightness(3)
+      console.log("Harbor brightness at 1x and 3x", normal, dense)
+      assert.ok(normal > 10 && Math.abs(dense / normal - 1) < .12, "Night exposure changed with display density")
     }
     assert.deepEqual(errors, [])
     console.log(rows.length, "frames", rows[0], rows.at(-1))

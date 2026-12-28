@@ -3412,6 +3412,8 @@ export class MapView extends EventDispatcher {
         if (gl && !this.disposed && !gl.isContextLost()) {
             const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
             if (fence) {
+                // Submit the fence and its draws even when the camera stops on this frame.
+                gl.flush();
                 this.m_frameFences.push(fence);
             }
         }

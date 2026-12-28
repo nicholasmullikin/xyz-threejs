@@ -135,11 +135,12 @@ uniform vec2 roadGain, facilityGain;
 uniform vec4 previousRoadUv,nearRoadUv;
 uniform vec3 nearRoadScale;
 ${spline}
-void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,float height,float regionalNight,float gain,float detailGain,vec3 budget,float footprint){
+void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,float height,float regionalNight,float gain,float detailGain,vec4 budget,float footprint){
  vec2 roadEdge=min(roadCoord,1.-roadCoord);
  if(night>0. && min(roadEdge.x,roadEdge.y)>0.){
   float local=mix(smoothstep(.25,1.,height)*(1.-smoothstep(12.,18.,height)),1.-smoothstep(18.,65.,height),regionalNight);
-  float edge=smoothstep(0.,.02,min(roadEdge.x,roadEdge.y));
+  // On a fast pullback the old atlas can fit entirely inside the view.
+  float edge=smoothstep(0.,budget.x>=0. ? .14 : .02,min(roadEdge.x,roadEdge.y));
   vec4 atlas=budget.x>=0.?lightSample(roadAtlas,uv):texture2D(roadAtlas,uv);
   // Replace the unresolved component as the projected footprint shrinks.
   // The area average sets a bounded correction for density before tone mapping.
@@ -155,22 +156,24 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
    // Spread unresolved street cores into the existing filtered neighborhood sample.
    vec4 energy=mix(atlas,bloom,.30+.48*smoothstep(32.,95.,footprint))*weights;
    float norm=clamp(.077+dot(mean,weights),.115,1.25);
+   // In bright districts the pools around streets overlap. Preserve individual facility colors.
+   float blocks=budget.a,urban=smoothstep(.14,.49,signal);
+   energy.r=mix(energy.r,mean.r,blocks*(.17+.37*urban));
    #ifdef EARTH_MAPPED_LAMPS
    // Replace only the local street component. Facilities and unserved blocks keep their light.
    energy.r*=1.-.78*resolvedFixtures(localMeters);
    #endif
-   float power=dot(budget,vec3(.2126,.7152,.0722));
+   float power=dot(budget.rgb,vec3(.2126,.7152,.0722));
    // Let bright arterial cores run warmer than the surrounding frontage.
-   vec3 street=power*mix(vec3(1.03,.99,.96),vec3(1.6,.835,.28),smoothstep(.04,.42,energy.r));
-   vec3 detail=.038*budget+street*energy.r+power*(vec3(1.5,.66,.19)*energy.g+
+   vec3 tint=mix(vec3(1.03,.99,.96),vec3(1.6,.835,.28),smoothstep(.04,.42,energy.r));
+   tint+=blocks*mix(vec3(.44,-.07,-.48),vec3(-.26,.09,.20),urban);
+   vec3 street=power*max(tint,vec3(.06));
+   vec3 detail=.038*budget.rgb+street*energy.r+power*(vec3(1.5,.66,.19)*energy.g+
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);
-   // Separate compact lights where blocks are visible. In bright cores their pools overlap.
-   float blocks=smoothstep(4.,23.,footprint)*(1.-smoothstep(45.,135.,footprint));
-   float core=smoothstep(.34,.55,signal);
-   float peak=smoothstep(.12,.95,energy.g+energy.b+energy.a);
-   vec3 highlights=detail*peak+street*.5*energy.r*smoothstep(.12,.55,energy.r);
-   detail+=blocks*mix(highlights,.17*(budget*norm-detail),core);
-   lit+=night*edge*resolve*(detail/norm-budget);
+   // Keep the brightest sources visible through the overlapping pools of light.
+   float source=energy.r+.72*(energy.g+energy.b+energy.a);
+   detail*=1.+blocks*(.29-.18*urban+.74*smoothstep(.21,.81,source));
+   lit+=night*edge*resolve*(detail/norm-budget.rgb);
    return;
   }
   float road=atlas.r;
@@ -195,7 +198,7 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
   }
  }
 }
-void addRoadLights(inout vec3 lit,vec2 roadCoord,float signal,float night,float height,float regionalNight,float rangeKm,vec3 albedo,vec3 budget,float footprint){
+void addRoadLights(inout vec3 lit,vec2 roadCoord,float signal,float night,float height,float regionalNight,float rangeKm,vec3 albedo,vec4 budget,float footprint){
  float surface=smoothstep(.02,.31,dot(albedo,vec3(.2126,.7152,.0722)));
  float detailGain=mix(.08+.43*surface,.58+.60*surface,smoothstep(.7,9.,rangeKm));
  vec2 gain=roadGain;
