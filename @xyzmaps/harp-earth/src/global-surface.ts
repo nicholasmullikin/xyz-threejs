@@ -139,6 +139,9 @@ function createGlobalSurface(THREE: typeof import("../three"), loader: ReturnTyp
         },
         setChanged(callback: () => void) { changed = callback; },
         retry,
+        get atTarget() {
+            return displayed > 0 && displayed >= wanted;
+        },
         get ready() {
             return displayed > 0;
         },

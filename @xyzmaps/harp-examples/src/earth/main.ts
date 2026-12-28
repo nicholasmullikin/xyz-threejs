@@ -89,6 +89,31 @@ export async function main() {
         map.lookAt(pose);
         if (closeOpening) require("./opening-ground.ts").revealGround(map, active!.getDataSourceByName("terrain"), pose);
     }
+    // Same-origin hosts can explicitly request a single measurement window.
+    const engine = () => active?.earth ?? orbit;
+    let firstGlobeMs: number | null = null, texturedMs: number | null = null;
+    const milestones = () => {
+        if (canvas.style.opacity === "0") return;
+        firstGlobeMs ??= Math.round(performance.now());
+        if (flight?.playing || !engine()?.textured) return;
+        texturedMs = Math.round(performance.now());
+        map.removeEventListener(MapViewEventNames.AfterRender, milestones);
+    };
+    map.addEventListener(MapViewEventNames.AfterRender, milestones);
+    const startBenchmark = (event: Event) => {
+        const accept: unknown = (event as CustomEvent<unknown>).detail;
+        if (typeof accept !== "function") return;
+        const finish = engine()?.performance.startBenchmark(() => !!flight?.playing || firstGlobeMs === null);
+        if (finish) accept(() => {
+            const result = finish();
+            if (!result) return;
+            const opening = performance.getEntriesByName("earth-opening-sphere")[0];
+            return { ...result, firstGlobeMs: opening ? Math.round(opening.startTime) : firstGlobeMs, texturedMs };
+        });
+    };
+    window.addEventListener("earth-benchmark", startBenchmark);
+    map.addEventListener(MapViewEventNames.Dispose, () => window.removeEventListener("earth-benchmark", startBenchmark));
+    window.frameElement?.dispatchEvent(new Event("earth-benchmark-ready"));
     if (!backdrop) flight?.play(setSunHour);
     if (backdrop) {
         setControls = attachBackdrop(map, controls, () => flight?.stop(), () => {

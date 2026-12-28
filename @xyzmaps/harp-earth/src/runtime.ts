@@ -285,6 +285,7 @@ export function create(
             pages: imagery.debugPages, state: imagery.getTerrainState, configure: imagery.setDiagnostic
         },
         performance: profiler,
+        get textured() { return imagery.textured; },
         reflectionStats: {model:waterModel,deep:deepWater?.stats,clouds:cloudProbe?.stats, shore:planarProbe?.stats},
         stats: imagery.stats,
         shadows,

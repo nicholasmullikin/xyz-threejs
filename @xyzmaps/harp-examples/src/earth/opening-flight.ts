@@ -56,6 +56,7 @@ export function openingFlight(map: FlightView, fixedSun: boolean) {
         enableInput,
         advance,
         initialHour,
+        get playing() { return !cancelled; },
         play(setSunHour: (hour: number) => void) {
             if (cancelled) return;
             let last = performance.now();

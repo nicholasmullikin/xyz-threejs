@@ -19,6 +19,7 @@ interface TimerAPI {
     disjoint(): boolean;
 }
 import type { MapViewEventNames } from "@xyzmaps/harp-mapview";
+import { benchmark } from "./benchmark.ts";
 import { constrainedMobile } from "./device-budgets.ts";
 import * as frameCadenceModule from "./frame-cadence.ts";
 /* Bounded, asynchronous timing. No synchronous GPU readback or polling loop. */
@@ -35,6 +36,8 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         gpuSample = 0,
         started = 0,
         depth = 0;
+    let session: ReturnType<typeof benchmark> | undefined;
+    let firstFrame = 0;
     function initialize() {
         const ext = gl.getExtension(
             renderer.capabilities.isWebGL2
@@ -83,6 +86,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
             if (!timer.available(item.query)) return true;
             const ms = timer.result(item.query) / 1e6;
             record(gpu, item.name, ms);
+            if (item.frame >= firstFrame) session?.gpu(item.name, ms);
             completed.set(item.frame, (completed.get(item.frame) || 0) + ms);
             timer.remove(item.query);
             return false;
@@ -90,13 +94,15 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         for (const [id, total] of completed) {
             if (pending.some(item => item.frame === id)) continue;
             record(gpu, "frame", total);
+            if (id >= firstFrame) session?.gpu("frame", total);
             gpuSample++;
             completed.delete(id);
         }
     }
     const original = renderer.render;
     function render(scene: import("three").Object3D, camera: import("three").Camera) {
-        if (disposed || depth || frame % 6 !== 0) return original.call(renderer, scene, camera);
+        if (session && scene === map.scene) session.scene();
+        if (disposed || depth || (!session && frame % 6 !== 0)) return original.call(renderer, scene, camera);
         const pass: unknown = scene.userData.earthPass;
         const name = typeof pass === "string" && pass ? pass : "scene";
         const query =
@@ -114,7 +120,9 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
                 pending.push({ query, name, frame });
             }
             depth--;
-            record(cpu, name, performance.now() - start);
+            const ms = performance.now() - start;
+            if (frame % 6 === 0) record(cpu, name, ms);
+            session?.cpu(name, ms);
         }
     }
     const begin = () => {
@@ -123,7 +131,10 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         started = performance.now();
     };
     const end = () => {
-        if (frame % 6 === 0) record(cpu, "frame", performance.now() - started);
+        if (!session && frame % 6 !== 0) return;
+        const ms = performance.now() - started;
+        if (frame % 6 === 0) record(cpu, "frame", ms);
+        session?.frame(ms);
     };
     const lost = () => {
         pending = [];
@@ -154,6 +165,17 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         );
     }
     return {
+        startBenchmark(startup: () => boolean) {
+            if (disposed || session) return;
+            const current = session = benchmark(map, startup);
+            firstFrame = frame + 1;
+            return () => {
+                if (session !== current) return;
+                session = undefined;
+                current.dispose();
+                return current.result();
+            };
+        },
         snapshot: () => ({
             gpuSupported: !!api,
             pending: pending.length,
@@ -184,6 +206,8 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
         dispose() {
             if (disposed) return;
             disposed = true;
+            session?.dispose();
+            session = undefined;
             if (renderer.render === render) renderer.render = original;
             map.removeEventListener("render" as MapViewEventNames, begin);
             map.removeEventListener("didrender" as MapViewEventNames, end);

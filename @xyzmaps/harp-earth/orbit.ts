@@ -48,6 +48,7 @@ export function beginOrbit(map: MapView | OrbitView, token: string, backdrop = f
     map.update();
     return {
         performance: profiler,
+        get textured() { return surface.atTarget; },
         environment,
         setSunHour: planet.setSunHour,
         takeOver(target: MapView) {

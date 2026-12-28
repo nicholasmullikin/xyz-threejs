@@ -1306,6 +1306,10 @@ function createImagery(THREE: typeof import("../three"), map: import("@xyzmaps/h
             if (lifetime.disposed || mode !== "a") return surface.empty;
             return surface.get(tileKey, activeStates, refinement.plan.samples || [], cache, limit);
         },
+        get textured() {
+            return globalSurface.atTarget && !stats.fading && !pending.size && !queue.size &&
+                (map.zoomLevel < 6.5 || (activeStates.length > 0 && !stats.untextured));
+        },
         get ready() {
             return globalSurface.ready;
         },

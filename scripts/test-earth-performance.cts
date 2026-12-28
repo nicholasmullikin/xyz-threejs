@@ -382,3 +382,44 @@ test("a constrained phone scales the first gesture and paces idle wind without G
   tick!()
   assert.equal(map.frameNumber, 3)
 })
+
+test("benchmark distinguishes uploaded texels from allocation and compressed bytes", () => {
+  const { uploadBytes } = load("benchmark") as typeof import("../@xyzmaps/harp-earth/src/benchmark.ts")
+  const rgba = 0x1908, byte = 0x1401
+  assert.equal(uploadBytes("texImage2D", [0,0,rgba,8,4,0,rgba,byte,null]), 0)
+  assert.equal(uploadBytes("texImage2D", [0,0,rgba,rgba,byte,{width:8,height:4}]), 128)
+  assert.equal(uploadBytes("texSubImage2D", [0,0,1,1,8,4,rgba,byte,new Uint8Array(128)]), 128)
+  assert.equal(uploadBytes("texImage3D", [0,0,rgba,8,4,2,0,rgba,0x140b,new Uint16Array(256)]), 512)
+  assert.equal(uploadBytes("compressedTexImage2D", [0,0,1,8,4,0,new Uint8Array(16)]), 16)
+})
+test("a manual session isolates samples and restores the context even on disposal", () => {
+  const listeners = new Map()
+  const upload = () => {}
+  const gl = {getExtension: () => null, texImage2D: upload, drawingBufferWidth: 400, drawingBufferHeight: 260}
+  const renderer = { getContext: () => gl, capabilities: {}, render() {}, getRenderTarget:()=>null,
+    info:{render:{triangles:12}} }
+  const matrix = {clone:()=>({equals:()=>true,copy() {}})}
+  const scene = {userData:{}}
+  const p = createProfiler({scene,renderer,camera:{matrixWorld:matrix},mapView:undefined,canvas:new EventTarget(),
+    addEventListener:(k:string,f:()=>void)=>listeners.set(k,f),removeEventListener:()=>{}})
+  const run = p.startBenchmark(()=>false)
+  assert.notEqual(gl.texImage2D,upload)
+  assert.equal(p.startBenchmark(()=>true),undefined)
+  for(let i=0;i<3;i++){
+    listeners.get("render")()
+    Reflect.apply(renderer.render, renderer, [scene,{}])
+    listeners.get("didrender")()
+  }
+  const result = run()
+  assert.equal(result.width,400)
+  assert.equal(result.frames,3)
+  assert.equal(result.triangles,12)
+  assert.equal(result.gpuMs,null)
+  assert.equal(result.movingMs,null)
+  assert.equal(gl.texImage2D,upload)
+  assert.equal(run(),undefined)
+  const second = p.startBenchmark(()=>true)
+  p.dispose()
+  assert.equal(gl.texImage2D,upload)
+  assert.equal(second(),undefined)
+})

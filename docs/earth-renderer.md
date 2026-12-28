@@ -276,3 +276,19 @@ Run `yarn typecheck` from the root before building. CI checks the workspace in s
 Strict mode permits explicit `any`. `yarn test:maps` checks every file in the root TypeScript project for those annotations, including tests and declarations. Values from untyped dependencies and JSON still need validation at the point of use.
 
 `yarn lint:earth` rejects unsafe calls, assignments, member access, arguments and returns in Earth renderer sources. Keep network responses typed as `unknown` until validated.
+
+## Manual benchmark
+
+A same-origin host can listen on its iframe for `earth-benchmark-ready`, then dispatch a
+`CustomEvent("earth-benchmark", {detail: accept})` on the iframe window. For an existing
+scene dispatch directly. The callback receives a one-use function. Call it at the end
+of the sample or on cancellation to release the measurement hooks. The profiler rejects
+overlapping sessions and also cleans up when the map is disposed. It does no networking.
+
+`map.earth.performance.startBenchmark(isStarting)` is the underlying API. Frame intervals
+use completed draws. GPU samples use the existing asynchronous timer queries and can be
+absent. Cloud volume and resolve costs refer to executions of those passes, which can
+be skipped when reusing history or drawing orbital coverage directly. Texture bytes
+estimate submitted pixels. Link readiness is the first observed completion at frame
+cadence when parallel shader compilation is available. The example adds first globe
+and settled imagery times measured from the iframe navigation.
