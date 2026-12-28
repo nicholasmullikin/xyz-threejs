@@ -32,6 +32,19 @@ At Riyadh, a straight-down view centered on 24.6954397, 46.7283287 with a 610 m 
 | 820 km | 57.5 | 56.6 | 4.1 | 16.1 |
 | 1,300 km | 57.2 | 55.7 | 4.3 | 15.1 |
 
+### Whole globe
+
+A further pass addressed the dimming of isolated cities when the GPU averages square-root intensities in the overview mipmaps. Both terrain and fallback shaders now lift weak signals as the projected pixel size grows from 3 to 16.7 km. The correction vanishes at a signal of 0.47 and above. It adds no texture reads.
+
+At 20,000 km, the table shows the 99.9th percentile of display brightness in the inner 95% of the apparent globe radius. Each view used the 854 × 480 camera above with a 40° vertical field of view, clouds disabled and a straight-down view. The Los Angeles Harbor target was 33.749, −118.27 with sun hour 0.4. These are comparison targets for readability, not calibrated luminance.
+
+| Target | Production | First preview | Corrected |
+| --- | ---: | ---: | ---: |
+| Los Angeles Harbor | 31.2 | 21.4 | 36.3 |
+| Riyadh | 34.9 | 21.3 | 36.3 |
+
+The default browser flight also captures a separate 960 × 600 still at 20,000 km over the harbor. In the central 280 × 280 square, it requires 100–600 pixels at or above grayscale level 30. The first preview had only 38.
+
 ### City photographs
 
 Each north-up NASA ISS crop spans 28 km except Las Vegas, which spans 14 km. The virtual camera approximates the footprint. Compare local contrast by removing seven pixels on each side of an 854 × 480 image and dividing the remainder into 30 × 30 pixel blocks. Compute brightness as 0.299 R + 0.587 G + 0.114 B. Keep the same blocks in all three images, selecting those above the median block brightness of the photograph. Report the median within-block standard deviation divided by the block mean plus 0.01, as a percentage.

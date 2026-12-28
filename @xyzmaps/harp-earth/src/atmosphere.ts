@@ -212,7 +212,9 @@ vec3 districtEmission(vec3 up,float signal,float footprint,float rangeKm){
  float scale=min(footprint,2.*rangeKm);
  float broad=smoothstep(60.,640.,scale);
  tone=mix(tone,vec3(1.32,.94,.56),broad*(.32+.68*smoothstep(.12,.62,signal)));
- return tone*flux*(1.+.54*broad+1.05*smoothstep(2200.,8000.,scale));
+ // Orbital mipmaps average square-root intensities, dimming sparse cities most.
+ float sparse=smoothstep(3000.,16700.,scale)*(1.-smoothstep(.16,.47,signal));
+ return tone*flux*(1.+.54*broad+1.05*smoothstep(2200.,8000.,scale)+3.1*sparse);
 }
 #endif
 vec3 aerialPerspective(vec3 origin,vec3 dir,float distance,out vec3 transmission){

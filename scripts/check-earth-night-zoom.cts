@@ -118,6 +118,16 @@ async function main() {
       }
       console.log("Worst regional return-frame difference", worst)
       assert.ok(rows[steps].zoom < 6 && worst < 1.25, "Regional night lighting changed with zoom direction")
+
+      // The central square stays inside the night side of the globe, clear of stars.
+      await page.evaluate(target => window.probe.map.lookAt({ target, distance: 20000000, tilt: 0, heading: 0 }), target)
+      await page.waitForFunction(() => !window.probe.map.earth.roads.stats.active)
+      const globe = await page.screenshot({ path: path.join(out, "globe.png") })
+      const center = await sharp(globe).extract({ left: 340, top: 160, width: 280, height: 280 })
+        .greyscale().raw().toBuffer()
+      const highlights = center.filter(value => value >= 30).length
+      console.log("Orbital highlight pixels", highlights)
+      assert.ok(highlights >= 100 && highlights <= 600, "Orbital city lights faded out or overexposed")
     }
     assert.deepEqual(errors, [])
     console.log(rows.length, "frames", rows[0], rows.at(-1))
