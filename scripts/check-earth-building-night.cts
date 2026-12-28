@@ -8,7 +8,9 @@ const { chromium, firefox }: typeof import("playwright") = require("playwright")
 const { browserErrors, mapboxToken, installProbe, previewURL, reportFailure } = require("./lib/earth-browser.cts")
 async function main() {
   const measured = process.env.EARTH_NIGHT_RADIANCE === "1"
-  const browser = measured ? await chromium.launch({ args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] })
+  const browser = measured ? await chromium.launch(process.env.EARTH_USE_CHROME === "1"
+    ? { channel: "chrome", args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] }
+    : { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] })
     : await firefox.launch({ firefoxUserPrefs: { "webgl.enable-webgl2": false } })
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 850 } })
@@ -31,7 +33,7 @@ async function main() {
     const token = await mapboxToken()
     const layers = measured ? "&nightDetail=facilities&nightImagery=radiance&lamps=1" : ""
     await page.goto(`${previewURL}/harp/rendering_globe-atmosphere.html?view=40.751,-73.986,20,320,70,22${layers}&mapbox_token=${token}`)
-    await page.waitForFunction(() => window.probe?.map.earth.environment.status.noiseReady, null, { timeout: 60000 })
+    await page.waitForFunction(() => window.probe?.map.earth.environment.status.nightReady, null, { timeout: 60000 })
     await page.waitForFunction(() => {
       const map = window.probe.map
       const entry = map.visibleTileSet.dataSourceTileList.find((e: { dataSource: { name: string } }) => e.dataSource.name === "buildings")
