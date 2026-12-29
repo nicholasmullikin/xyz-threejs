@@ -26,7 +26,8 @@ function cameraPose(value: string | null) {
         altitude < -500 ||
         altitude > 9000 ||
         distance < 20 ||
-        distance > 40000000 ||
+        // Slant range can exceed the 40,000 km photo altitude. Allow the opening orbit.
+        distance > 62500000 ||
         tilt < 0 ||
         tilt > 89
     )

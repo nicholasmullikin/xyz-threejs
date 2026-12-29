@@ -162,6 +162,12 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
   assert.ok(fitted && fitted.format === "full")
   const radius = fitted.focalMm * 1080 / 24 * Math.tan(Math.asin(6378137 / frame.distance))
   assert.ok(Math.abs(radius - (view.disc?.[2] ?? 433)) < 6, view.name + " limb radius " + radius)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined })
+  })
+  await page.getByRole("button", { name: "Copy camera link" }).click()
+  const shared = new URL(await page.getByLabel("Camera link", { exact: true }).inputValue())
+  assert.ok(shared.searchParams.has("view") && shared.searchParams.has("lens"))
   await page.getByText("Match exposure").click()
   await page.getByText(/Matched midtones/).waitFor({timeout: 5000})
   await page.getByText("Undo calibration").click()
