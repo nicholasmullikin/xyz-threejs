@@ -292,3 +292,15 @@ be skipped when reusing history or drawing orbital coverage directly. Texture by
 estimate submitted pixels. Link readiness is the first observed completion at frame
 cadence when parallel shader compilation is available. The example adds first globe
 and settled imagery times measured from the iframe navigation.
+
+After the opening finishes, the full viewer also accepts `earth-benchmark-flight`.
+Its callback receives `(finish, advance)`. Disable iframe input and call
+`advance(elapsedMs)` from zero through 10,000 ms using a single monotonic clock.
+Call `finish()` even on cancellation to restore the camera, then restore input.
+If the viewer cannot start the flight it leaves the callback uncalled.
+
+The profiler tracks the main scene target at draw completion. Scale durations
+are relative to the drawing buffer and exclude time before the first completed
+draw. Without GPU timings, navigation probes a lower resolution using successive
+Earth draws. It rolls back a reduction that fails to improve median frame
+interval by more than 10 percent. A stationary view uses full resolution.
