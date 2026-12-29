@@ -26,3 +26,22 @@ test("EPIC projection uses each photograph's fitted disc", () => {
     1537597, [541, 539, 411])
   assert.equal(reference[(540 * 1080 + 540) * 3], 255)
 })
+
+test("ISS registrations cover the comparison window in original JPEG coordinates", () => {
+  const views: typeof import("../@xyzmaps/harp-examples/src/earth/astronauts.json") =
+    require("../@xyzmaps/harp-examples/src/earth/astronauts.json")
+  assert.equal(new Set(views.map(v => v.id)).size, views.length)
+  for (const view of views) {
+    assert.match(view.id, /^ISS\d{3}-E-\d+$/)
+    assert.ok(Number.isFinite(Date.parse(view.utc)))
+    if (!view.matrix) continue
+    assert.ok(view.error <= 180 && view.km > 0)
+    const [a,b,c,d,e,f] = view.matrix
+    for (const x of [-1,1]) for (const y of [-1,1]) {
+      const east = x * view.km * 500 - e, south = y * view.km * 500 * 480 / 854 - f
+      const u = (d * east - c * south) / (a * d - b * c)
+      const v = (a * south - b * east) / (a * d - b * c)
+      assert.ok(u >= 0 && u < 4256 && v >= 0 && v < 2832, view.id)
+    }
+  }
+})

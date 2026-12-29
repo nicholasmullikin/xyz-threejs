@@ -128,9 +128,9 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
   await page.getByText("Undo calibration").click()
   assert.equal(references.length, 0, "The gallery should load on demand")
   await page.evaluate(() => window.probe.map.earth.setSunHour(0))
-  await page.getByRole("button", { name: "Compare NASA photos" }).click()
+  await page.getByRole("button", { name: "Compare photographs" }).click()
   const gallery = page.getByRole("dialog")
-  await gallery.getByLabel("NASA photograph").selectOption(view.id)
+  await gallery.getByLabel("Reference photograph").selectOption(view.id)
   const photo = gallery.locator("img")
   await photo.waitFor()
   const live = await photo.evaluate((img: HTMLImageElement) => {
@@ -149,6 +149,35 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
   const split = gallery.getByRole("slider")
   await split.press("End")
   assert.equal(await split.inputValue(), "100")
+  if (view.id === views[0].id) {
+    // No external network in this test. Exercise the on-demand path and a failed download.
+    const picker = gallery.getByLabel("Reference photograph")
+    const paris = "https://eol.jsc.nasa.gov/DatabaseImages/ESC/large/ISS030/ISS030-E-217775.JPG"
+    await page.route(paris, async route => {
+      const body = await sharp({create: {width: 4256, height: 2832, channels: 3, background: "black"}}).jpeg().toBuffer()
+      await route.fulfill({body, contentType: "image/jpeg"})
+    })
+    await picker.selectOption("ISS030-E-217775")
+    await gallery.getByText(/Median landmark error/).waitFor()
+    assert.equal(await photo.getAttribute("src"), paris)
+    const projected = await photo.evaluate((image: HTMLImageElement) => {
+      const {map} = window.probe
+      map.renderSync()
+      const matrix = new DOMMatrix(getComputedStyle(image).transform)
+      const point = matrix.transformPoint(new DOMPoint(2117, 1734))
+      const meters = map.targetDistance / map.focalLength
+      return [point.x * meters, point.y * meters, map.earth.environment.uniforms.cloudsEnabled.value]
+    })
+    // Paris landmark 4, measured east and south from the city center.
+    assert.ok(Math.hypot(projected[0] + 6208, projected[1] + 835) < 120)
+    assert.equal(projected[2], 0)
+    await picker.selectOption("ISS030-E-237358")
+    await gallery.getByText(/Photo unavailable/).waitFor()
+    assert.ok(await split.isDisabled())
+    await picker.selectOption(view.id)
+    await photo.waitFor()
+    assert.ok(await split.isEnabled())
+  }
   await gallery.getByRole("button", { name: "Done" }).click()
   await gallery.waitFor({ state: "detached" })
   assert.deepEqual(await page.evaluate(() => window.probe.map.earth.lens.current), fitted)

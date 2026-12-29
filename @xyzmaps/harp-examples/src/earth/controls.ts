@@ -1,4 +1,3 @@
-import { compareEpic } from "./epic";
 import { calibrationControls } from "./calibration";
 import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
 import { cameraPose, lensParam } from "@xyzmaps/harp-earth";
@@ -216,10 +215,17 @@ function createControls({
     }
     const camera = makePanel("Camera", "camera");
     const gallery = section(camera, "Photo comparison");
-    button(gallery, "Compare NASA photos", () => {
-        compareEpic(root, { map, lens, setObservationTime, getMode, setMode });
+    const browse = button(gallery, "Compare photographs", async () => {
+        if (browse.hasAttribute("aria-busy")) return;
+        browse.setAttribute("aria-busy", "true");
+        const galleryModule = await import(/* webpackChunkName: "earth-photos" */ "./photo-gallery")
+            .catch(() => undefined);
+        browse.removeAttribute("aria-busy");
+        if (!galleryModule) galleryHint.textContent = "Could not open the gallery. Reload to try again.";
+        else if (!map.disposed && active === "Camera")
+            galleryModule.comparePhotos(root, { map, lens, setObservationTime, getMode, setMode, environment });
     });
-    element("small", gallery, "", "Six matched views of Earth from DSCOVR.");
+    const galleryHint = element("small", gallery, "", "Earth by day, city lights from the ISS and a balloon flight. Night photos load from NASA and AirPano when selected.");
     const optics = section(camera, "Lens");
     const format = select(optics, "Sensor and projection", [
         ["map", "Map default"], ["full", "Full frame · 36 × 24 mm"],

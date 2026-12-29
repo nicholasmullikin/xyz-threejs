@@ -41,7 +41,12 @@ export default `
 #earth-controls .earth-epic{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:none;background:transparent;color:inherit;pointer-events:auto;overflow:hidden}
 .earth-epic::backdrop{background:transparent}
 .earth-epic .epic-photo{position:absolute;inset:0;display:grid;place-items:center;clip-path:inset(0 calc(100% - var(--split)) 0 0);background:black}
-.earth-epic:has(input:disabled) :is(.epic-photo,.epic-divider){display:none}
+.earth-epic:has(input:disabled) .epic-divider,.earth-epic:has(img[hidden]) .epic-photo{display:none}
+.earth-epic .registered{position:absolute;left:50%;top:50%;transform-origin:0 0;max-width:none}
+.earth-epic .balloon{width:100%;height:100%;object-fit:cover}
+.earth-epic .original{width:100%;height:100%;position:absolute;object-fit:contain;padding:55px 0 130px}
+#earth-controls .earth-epic select{min-width:0;max-width:228px}
+.earth-epic .credit{margin-left:8px}
 .earth-epic .epic-divider{position:absolute;left:var(--split);top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:36px;height:36px;background:var(--surface);border-radius:50%;border:1px solid var(--accent);font-size:20px}
 .earth-epic .epic-divider::before,.earth-epic .epic-divider::after{content:"";position:absolute;bottom:100%;width:1px;height:50vh;background:#fff;box-shadow:0 0 4px #000}
 .earth-epic .epic-divider::after{top:100%}
