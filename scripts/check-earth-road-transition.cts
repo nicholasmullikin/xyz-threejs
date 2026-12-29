@@ -76,7 +76,7 @@ const measured = process.env.EARTH_NIGHT_RADIANCE === "1"
                     window.framesAtSwap.push([
                         performance.now(),
                         m.earth.roads.stats.uploads,
-                        m.canvas.toDataURL("image/png")
+                        window.captureEarthFrame("image/png")
                     ])
                     if (window.framesAtSwap.length < 36) requestAnimationFrame(tick)
                 }

@@ -37,6 +37,13 @@ async function installProbe(page: import("playwright").Page) {
   await page.addInitScript(() =>
     window.addEventListener("earth-ready", event => {
       window.probe = event.detail
+      window.captureEarthFrame = (type, quality) => {
+        const { map } = window.probe
+        // Chromium's OpenGL backend can export incomplete tiles on immediate readback.
+        // Submit only at capture time so ordinary frames keep their asynchronous pipeline.
+        map.renderer.getContext().flush()
+        return map.canvas.toDataURL(type, quality)
+      }
     }),
   )
 }

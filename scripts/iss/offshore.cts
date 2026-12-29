@@ -41,7 +41,7 @@ module.exports = function installOffshore(samples: number[][]) {
   const render = window.pose
   window.pose = (pose: number[][]) => {
     render(pose)
-    window.beforeOffshore = map.canvas.toDataURL('image/jpeg',.96)
+    window.beforeOffshore = window.captureEarthFrame('image/jpeg',.96)
     const renderer = map.renderer
     const clear = renderer.autoClear
     renderer.autoClear = false

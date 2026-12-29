@@ -54,7 +54,7 @@ async function captureStill(page: import("playwright").Page, filename: string) {
           clearTimeout(timeout)
           map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview/events").MapViewEventNames, painted)
           try {
-            resolve(map.canvas.toDataURL("image/jpeg", 0.88))
+            resolve(window.captureEarthFrame("image/jpeg", 0.88))
           } catch (error) {
             reject(error)
           }

@@ -120,6 +120,12 @@ async function main() {
       console.log("Worst regional return-frame difference", worst)
       assert.ok(rows[steps].zoom < 6 && worst < 1.25, "Regional night lighting changed with zoom direction")
 
+      // At 419 km range the basin should retain highlights without becoming one white patch.
+      const basin = (await pixels(70)).sort()
+      const high = basin[Math.floor(basin.length * .995)]
+      console.log("LA basin p99.5", high)
+      assert.ok(high >= 90 && high <= 205, "Orbital highlights lost or washed out")
+
       // At city scale a cool fixture can stand out without tinting an entire block.
       const blocks = await sharp(framePath(32)).extract({ left: 96, top: 60, width: 768, height: 480 })
         .resize(48, 30).raw().toBuffer()
@@ -154,7 +160,23 @@ async function main() {
           .extract({ left: 96, top: 60, width: 768, height: 480 }).greyscale().raw().toBuffer()
         return patch.reduce((sum, value) => sum + value, 0) / patch.length
       }
-      const normal = await brightness(1), dense = await brightness(3)
+      const normal = await brightness(1)
+      // Immediate exports of a settled view must not intermittently drop whole tiles.
+      const snapshots = await page.evaluate(() => {
+        const time = performance.now()
+        return Array.from({ length: 6 }, () => {
+          window.probe.map.renderSync(time)
+          return window.captureEarthFrame().split(",")[1]
+        })
+      })
+      const decode = (png: string) => sharp(Buffer.from(png, "base64")).greyscale().raw().toBuffer()
+      const first = await decode(snapshots[0])
+      for (const snapshot of snapshots.slice(1)) {
+        const next = await decode(snapshot)
+        const changed = next.reduce((n, v, i) => n + Number(Math.abs(first[i] - v) > 16), 0)
+        assert.ok(changed < first.length * .002, "Unstable night frame export")
+      }
+      const dense = await brightness(3)
       console.log("Harbor brightness at 1x and 3x", normal, dense)
       assert.ok(normal > 10 && Math.abs(dense / normal - 1) < .12, "Night exposure changed with display density")
     }

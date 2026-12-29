@@ -268,7 +268,7 @@ async function main() {
           }
           const t = (now - start) / 1000
           if (shots.length < shotTimes.length && t >= shotTimes[shots.length])
-            shots.push({ t, distance: m.targetDistance, png: m.canvas.toDataURL().split(",")[1] })
+            shots.push({ t, distance: m.targetDistance, png: window.captureEarthFrame().split(",")[1] })
           frames.push({
             ms: now - previous,
             t,

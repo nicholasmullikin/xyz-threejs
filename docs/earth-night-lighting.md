@@ -151,7 +151,59 @@ For high contrast, the 30-pose display test gave a median 2.2% change in mean br
 
 The Gentle build’s compiled input hash begins `ae898469`. The shader override and nine settled compiled captures agreed to within 0.001 level of mean absolute channel difference per image. The default 193-frame flight had a worst regional return difference of 0.30, compared with 0.62 in a repeat of the previous preview. This check is sensitive to streaming. The street atlas transition peaked at 6.8% in Chromium and 13.3% in Firefox. Four 38-frame pans returned to the starting pixels and averaged less than 0.04 levels of error after a one-pixel shift. At 16 km over Paris and Riyadh, four comparisons between 854 × 480 and 3416 × 1920 gave a median 0.8% change in mean brightness. Highlights still varied by about 16% at 74°.
 
-One forced redraw in New Orleans also showed a dark rectangle. A second draw and a fresh capture were complete. The same check found no lost blocks over 120 ordinary camera stops in New Orleans with Gentle. The cause during forced rendering remains unresolved.
+One forced redraw in New Orleans also showed a dark rectangle. A second draw and a fresh capture were complete. The same check found no lost blocks over 120 ordinary camera stops in New Orleans with Gentle. The December 29 study reproduced a similar failure on immediate canvas export.
+
+## December 29 source study
+
+The baseline is production revision `04f412f3`, input hash `745eb4d2fe7f64c02870dc950ee03f82ebb9bf90d9d49ef3fac37f7fefe8f074`. All 5,082 local asset digests matched the deployed manifest. The private working set is in `dist/night-study-1229`. Keep the original photographs, flight recordings, credentials and GeoTIFFs out of the example bundle.
+
+### Where additional data helps
+
+We registered [Cities at Night release 0](https://zenodo.org/records/7686421) images to a local north-up plane. Each accepted crop has at least six ground controls, a median residual of at most 180 m, at least 70% of controls within 400 m and sufficient light to measure. There were 221 usable photos. We fitted on 161, reserved 49 areas at least 75 km from every training view and one another, and excluded 11 nearby repeats.
+
+We sampled [VIIRS annual lights](https://zenodo.org/records/17294744), [JRC built area](https://registry.opendata.aws/ghs-built-s/), [building height](https://registry.opendata.aws/ghs-built-h/), population, land and building volume. We applied the raster scale metadata before comparing years. In these files the multiplier changes from 1 to 10 in 2022. The model uses square roots of light, area and volume, logarithms of population and height, and untransformed land area. For each scene we averaged cells before transformation and standardized each field separately. A ridge fit with penalty 0.03 gave each scene equal weight. The comparison measures spatial correlation within each photo, so it cannot estimate exposure.
+
+| Source | Median r at 100 m | 500 m | 1 km |
+| --- | ---: | ---: | ---: |
+| 2012 lights | 0.705 | 0.854 | 0.904 |
+| 2024 lights | 0.650 | 0.778 | 0.839 |
+| 2012 lights with population | 0.708 | 0.853 | 0.900 |
+| 2012 lights with urban form | 0.741 | 0.869 | 0.917 |
+
+Urban form improved correlation in 35 of 49 areas on the 100 m grid. The alignment error can exceed that cell width. The satellite observations are coarser than the grid, and the historical photos favor earlier light maps. Use modern imagery as an independent check before selecting a vintage. These scores describe offline predictors. The live renderer still needs separate testing.
+
+The OpenFreeMap sample contained 951 z12 and 2,030 z14 tiles. None of the 847,940 motorway, trunk, primary, secondary, tertiary or minor line features had a `lit` attribute. These counts include repeated and clipped geometry. In the raw OSM extracts, 1,753 of 2,565 primary ways in Minsk had `lit=yes`, compared with 35 of 9,277 in Iowa. Missing tags give no direct evidence of darkness.
+
+### Baseline checks
+
+After recapturing the baseline, the 193-frame harbor flight had a worst paired regional difference of 0.183 gray levels. In Riyadh the median gray was 65 in the renderer and 38 in the photo, with p99.5 of 160 and 109. In Fargo the direction reversed, with medians of 6 and 32. A single global brightness correction would hurt at least one of those views.
+
+Eight Swiss views were independently checked against the winter 2023–24 [Weber and Ginzler SDGSAT-1 GLI mosaic](https://www.envidat.ch/metadata/sdgsat-1-night-time-lights-mosaic-for-switzerland), derived from CBAS imagery. The private evaluation compares display gray to the square root of mean RGB radiance, excluding cells with fewer than three observations in any band. After recapture, median spatial correlations were 0.840 at 200 m, 0.902 at 500 m and 0.940 at 1 km. The preview matched these values to three decimals. This check measures layout only. Retain the source attribution and redistribution terms with the data.
+
+### December 29 preview
+
+The preview used revision `3478a8f8` plus the changes to `atmosphere.ts`, `night-emission.ts` and `terrain-shaders.ts` in `@xyzmaps/harp-earth/src`. The private study saved this diff as `light6.patch`. The input hash begins `f1d56c311692`. The example and the pinned WebGL 1 fallback use the same assets as before. No new imagery, requests or texture samples are needed for the lighting change.
+
+Immediate exports after a synchronous draw showed intermittent dark rectangles on Chrome with ANGLE OpenGL. In Riyadh, six of ten exports were affected. The shared browser capture helper now flushes queued WebGL commands before export. Ten consecutive exports per city agreed in six cities on this machine. The production frame loop is unchanged. For the 71 paired views we used ANGLE Vulkan, checked six fixed-camera draws for stability and required the road atlas to finish loading.
+
+The measured-light path now raises exposure earlier on approach, compensates for oblique viewing angles and moves unresolved highlights toward warm white from orbit. Both the terrain and the underlying globe use the same response. At city scale, dense street lighting has a warmer tint. A trial that also blurred street cores raised median detail error from 1.02 to 1.51 in the 49 separate areas, so the preview retains the previous street filter.
+
+On 22 development photographs, median absolute tint error fell from 13.86 to 11.07. On the 49 geographically separate views it fell from 9.72 to 9.27, improving on 36. Median highlight error stayed at 57 gray levels and detail error stayed near 1.02. These areas informed the decision to drop extra smoothing, so they are no longer a blind test. Riyadh remains too bright. The 30 × 17 layout correlation changed very little.
+
+During the 193-frame Los Angeles round trip, peak mean return-frame error at regional zooms was 0.451 levels versus 0.183 in production, within the 1.25 limit. At frame 70 (419 km range), p99.5 rose from 45 to 154. The 20,000 km check counted 243 highlight pixels in both builds. Mean harbor brightness at 1× and 3× was 34.86 and 34.88. With six consecutive PNG exports, the zoom test also checks that fewer than 0.2% of pixels move by more than 16 gray levels.
+
+The two builds replayed 597 matched camera poses. The table reports median absolute error against the reference for each metric, production → preview. Highlights use p99.5 on a 0–255 scale. Tint is the brightness-weighted blue minus red difference normalized by RGB total, scaled by 100. Detail is mean absolute difference from a Gaussian-blurred image. Layout measures total variation of normalized light in a smoothed 16 × 8 grid. Lower errors are better. Cameras are approximate and adjacent video frames are correlated.
+
+| Reference | Frames | Highlights | Tint | Detail | Layout |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ISS over China | 120 | 167.1 → 63.0 | 14.1 → 3.9 | 4.01 → 2.75 | 0.164 → 0.139 |
+| ISS over Luzon | 120 | 30.6 → 22.0 | 7.8 → 1.9 | 0.71 → 0.52 | 0.208 → 0.206 |
+| Los Angeles approach | 356 | 139.0 → 113.9 | 14.8 → 21.2 | 8.99 → 7.02 | 0.298 → 0.272 |
+| Moscow | 1 | 107 → 107 | 6.4 → 1.6 | 16.75 → 16.65 | 0.130 → 0.123 |
+
+The Los Angeles approach is still too dark and became more amber. A separate test of brighter, more neutral street cores on every tenth frame lowered tint error from 21.2 to 16.7 but worsened layout from 0.266 to 0.280. The test stayed out of the preview. At street scale the existing pane and lamp models are unchanged.
+
+A separate fixed-camera experiment repacked the same fine light tiles into 1,024-pixel windows covering 18° and 9° instead of 45°. The narrower windows preserved more detail along the coast southeast of Los Angeles. Tokyo changed little. This experiment stays out of the viewer pending checks of page churn, transfer size and crossfades during a pan.
 
 ## Repeat the browser checks
 

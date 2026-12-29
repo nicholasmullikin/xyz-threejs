@@ -197,7 +197,7 @@ async function captureReference([level, col, row]: number[]) {
   return [0, 1, 2, 3].map(mode => {
     for (const mat of materials) mat.uniforms.photoMode.value = mode
     map.renderSync(time)
-    return map.canvas.toDataURL().split(",")[1]
+    return window.captureEarthFrame().split(",")[1]
   })
 }
 

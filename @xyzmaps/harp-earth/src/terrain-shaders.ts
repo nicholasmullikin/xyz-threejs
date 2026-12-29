@@ -374,7 +374,7 @@ ${localShadowsModule.glsl}
   if(nightRadiance>0. && regionalNight>0.){
    // Use camera depth for exposure so the edges of a level surface do not brighten.
    float lightDepth=-(viewMatrix*vec4(delta,0.)).z;
-   budget=districtEmission(signal,pixelMetres,lightDepth);
+   budget=districtEmission(signal,pixelMetres,lightDepth,-dot(radial,delta)/max(distance,.00001));
    lit*=1.-.9*night*smoothstep(1.3,12.,lightDepth);
   }
   #endif

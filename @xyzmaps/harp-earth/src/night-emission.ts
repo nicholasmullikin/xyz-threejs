@@ -166,7 +166,7 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
    float power=dot(budget.rgb,vec3(.2126,.7152,.0722));
    // Let bright arterial cores run warmer than the surrounding frontage.
    vec3 tint=mix(vec3(1.03,.99,.96),vec3(1.6,.835,.28),smoothstep(.04,.42,energy.r));
-   tint+=blocks*mix(vec3(.44,-.07,-.48),vec3(-.26,.09,.20),urban);
+   tint+=blocks*mix(vec3(.44,-.07,-.48),vec3(.10,.01,-.15),urban);
    vec3 street=power*max(tint,vec3(.06));
    vec3 detail=.038*budget.rgb+street*energy.r+power*(vec3(1.5,.66,.19)*energy.g+
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);

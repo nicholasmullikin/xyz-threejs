@@ -77,7 +77,7 @@ function readRenderedFrame({ fullSize, pose }: { fullSize: boolean; pose?: numbe
           altitude: map.camera.position.length() - 6378137,
           sample,
           image: fullSize
-            ? source.toDataURL("image/png").split(",")[1]
+            ? window.captureEarthFrame("image/png").split(",")[1]
             : undefined,
         })
       } catch (error) {

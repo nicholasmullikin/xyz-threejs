@@ -186,8 +186,8 @@ vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetr
 }
 #ifdef EARTH_LOCAL_LIGHTS
 // RGB carries the diffuse light. Alpha shares the city-scale blend with the road atlas.
-vec4 districtEmission(float signal,float footprint,float depthKm){
- float distant=smoothstep(.8,16.5,depthKm);
+vec4 districtEmission(float signal,float footprint,float depthKm,float viewCosine){
+ float distant=smoothstep(.65,8.5,depthKm);
  // Lift faint measured streets without turning unlit ground into an emitter.
  float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.166*distant);
  // Keep the diffuse glow warm white. Only resolved lights carry local color.
@@ -202,6 +202,12 @@ vec4 districtEmission(float signal,float footprint,float depthKm){
  // Orbital mipmaps average square-root intensities, dimming sparse cities most.
  float sparse=smoothstep(3000.,16700.,scale)*(1.-smoothstep(.16,.47,signal));
  float gain=1.+.78*city+.54*broad+1.05*smoothstep(2200.,8000.,scale)+3.1*sparse;
+ // Oblique views compress many more lights into each pixel than nadir views.
+ float oblique=1.-smoothstep(.25,.90,viewCosine);
+ float aerial=smoothstep(.5,3.,depthKm)*(1.-distant);
+ float orbital=smoothstep(35.,310.,depthKm)*(1.-smoothstep(1100.,4500.,depthKm));
+ tone=mix(tone,vec3(1.17,.965,.74),.88*orbital);
+ gain*=1.+2.8*aerial*oblique+orbital*mix(4.,24.,oblique)*smoothstep(.012,.075,signal);
  return vec4(tone*flux*gain,city);
 }
 #endif
@@ -379,7 +385,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
    #ifdef EARTH_LOCAL_LIGHTS
    if(nightRadiance>0. && fallbackRegionalNight>0.){
     float lightDepth=-ground.x*dot(dir,cameraRotation[2]);
-    budget=districtEmission(signal,footprint,lightDepth);
+    budget=districtEmission(signal,footprint,lightDepth,-dot(up,dir));
     lit*=1.-.9*night*fallbackLightStrength*smoothstep(1.3,12.,lightDepth);
    }
    #endif

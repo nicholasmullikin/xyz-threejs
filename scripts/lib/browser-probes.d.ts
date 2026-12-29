@@ -64,6 +64,7 @@ interface Window {
     picks: number;
     pose(pose: number[][]): void;
     probe: EarthProbe;
+    captureEarthFrame(type?: string, quality?: number): string;
     projectGestureAnchor(): { x: number; y: number; zoom: number };
     releaseRasterDecodes(): void;
     renderComparison(reference: boolean): number;

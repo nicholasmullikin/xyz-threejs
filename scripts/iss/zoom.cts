@@ -35,7 +35,7 @@ async function main() {
         await new Promise(requestAnimationFrame)
         map.renderSync()
         return { h: (map.camera.position.length() - 6378137) / 1000, z: map.zoomLevel,
-          key: map.earth.environment.status.nightPage, data: map.canvas.toDataURL() }
+          key: map.earth.environment.status.nightPage, data: window.captureEarthFrame() }
       }, distance)
       assert.ok(Math.abs(row.h - distance / 1000) < 1)
       await fs.writeFile(dir + "/" + i + ".png", Buffer.from(data.split(",")[1], "base64"))

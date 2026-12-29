@@ -63,7 +63,7 @@ async function main() {
       const frame = await page.evaluate(({pose, lossless}: {pose: number[][]; lossless: boolean}) => {
         window.pose(pose)
         const m=window.probe.map
-        return { before: window.beforeOffshore, data: m.canvas.toDataURL(lossless ? "image/png" : "image/jpeg", .96), zoom:m.zoomLevel, light:m.earth.environment.status.nightPage, focal:m.focalLength,
+        return { before: window.beforeOffshore, data: window.captureEarthFrame(lossless ? "image/png" : "image/jpeg", .96), zoom:m.zoomLevel, light:m.earth.environment.status.nightPage, focal:m.focalLength,
           position:m.camera.position.toArray(), size:[m.canvas.width,m.canvas.height] }
       }, {pose: poses[i], lossless})
       if (i%100===0) console.log(i,frame.zoom,frame.light,frame.focal,frame.size,frame.position)
