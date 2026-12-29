@@ -29,8 +29,9 @@ function stage(modern: string, legacy: string, output: string) {
       if (hash(bytes) !== digest) throw Error("Changed asset " + name)
       let target = name
       if (fallback && /\.bundle\.js(?:\.LICENSE\.txt)?$|^rendering_globe-atmosphere_bundle\.js$/.test(name)) continue
-      // The host constructs both URLs with the current embed helper.
-      if (fallback && name === "resources/earth/embed.js" && Object.hasOwn(current.assets, name)) continue
+      // Gatsby uses the current URL parser and opening preview. Each renderer embeds its own preview.
+      if (fallback && (name === "resources/earth/embed.js" || name === "resources/earth/opening-preview.js")
+          && Object.hasOwn(current.assets, name)) continue
       if (fallback && name === "resources/earth/credits.html" && Object.hasOwn(current.assets, name)) {
         const credits = fs.readFileSync(path.join(modern, name), "utf8")
         if (!credits.startsWith(bytes.toString().split("</html>")[0]))
