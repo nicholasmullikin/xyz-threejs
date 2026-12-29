@@ -327,6 +327,10 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         "scripts/build-tree-crowns.py",
         "scripts/encode-bc7.c",
         "scripts/build-earth-environment.cts",
+        "scripts/lib/earth-photo-diff.cts",
+        ...require("../@xyzmaps/harp-examples/src/earth/epic.json").views.map(
+            ({ id }: { id: string }) => "scripts/fixtures/epic/epic_1b_" + id + ".jpg"
+        ),
         "scripts/build-atmosphere-lut.cts",
         "scripts/multiple-scattering.cts",
         "@xyzmaps/harp-examples/src/earth/embed.cts",

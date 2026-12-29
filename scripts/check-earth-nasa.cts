@@ -14,66 +14,16 @@ const sharp: typeof import("sharp") = require("sharp")
 const { solarUtc } = require("./lib/earth-source.cts").load("ephemeris")
 const { align, compare } = require("./lib/earth-photo-diff.cts")
 const output = path.resolve(process.argv[2] || "/tmp/earth-nasa")
-const views = [
-  {
-    name: "Africa",
-    baseline: 37.35,
-    id: "20151031093647",
-    utc: "09:31:58",
-    lat: -5.310059,
-    lon: 24.748535,
-    km: 1452314,
-  },
-  {
-    name: "Americas",
-    baseline: 34.71,
-    id: "20151031164859",
-    utc: "16:44:10",
-    lat: -5.412598,
-    lon: -83.283691,
-    km: 1451569,
-  },
-  {
-    name: "Asia",
-    baseline: 32.09,
-    id: "20151031022436",
-    utc: "02:19:47",
-    lat: -5.229492,
-    lon: 132.736816,
-    km: 1453070,
-  },
-  {
-    name: "Indian",
-    baseline: 36.98,
-    id: "20160320074842",
-    utc: "07:43:54",
-    lat: -4.313965,
-    lon: 57.971191,
-    km: 1537597,
-    disc: [541, 539, 411],
-  },
-  {
-    name: "Pacific",
-    baseline: 30.81,
-    id: "20230621210132",
-    utc: "20:56:42",
-    lat: 19.665527,
-    lon: -145.50293,
-    km: 1522056,
-    disc: [543, 538, 414],
-  },
-  {
-    name: "Europe",
-    baseline: 33.84,
-    id: "20230621100657",
-    utc: "10:02:08",
-    lat: 19.731445,
-    lon: 18.105469,
-    km: 1523602,
-    disc: [543, 538, 414],
-  },
-]
-async function capture(browser: import("playwright").Browser, view: (typeof views)[number] & {date?: string}) {
+const epic: typeof import("../@xyzmaps/harp-examples/src/earth/epic.json") =
+  require("../@xyzmaps/harp-examples/src/earth/epic.json")
+const baseline: Record<string, number> = {
+  Africa: 37.35, Americas: 34.71, Asia: 32.09, Indian: 36.98, Pacific: 30.81, Europe: 33.84
+}
+const views = epic.views.map(view => ({
+  ...view, baseline: baseline[view.name],
+  date: view.id.slice(0, 8).replace(/(....)(..)(..)/, "$1-$2-$3"),
+}))
+async function capture(browser: import("playwright").Browser, view: (typeof views)[number]) {
   const page = await browser.newPage({
     viewport: { width: 1080, height: 1080 },
   })
@@ -91,11 +41,15 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
   const url = new URL("/harp/rendering_globe-atmosphere.html", previewURL)
   url.searchParams.set(
     "view",
-    [view.lat, view.lon, 0, 40000000, 0, 0].join(","),
+    [view.lat, view.lon, 0, epic.distance, 0, 0].join(","),
   )
   url.searchParams.set("sun", String(hour))
   // Reproduce the existing 18° square crop on a 24 mm high sensor.
-  url.searchParams.set("lens", "full," + 12 / Math.tan(Math.PI / 20))
+  url.searchParams.set("lens", "full," + 12 / Math.tan(epic.fov * Math.PI / 360))
+  const references: string[] = []
+  page.on("request", request => {
+    if (request.url().includes("/resources/earth/epic/")) references.push(request.url())
+  })
   await page.context().route("**/*", (route: import("playwright").Route) => {
     const request = new URL(route.request().url())
     if (request.origin !== url.origin) return route.abort()
@@ -150,6 +104,7 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
       focal: map.focalLength,
       distance: map.camera.position.length(),
       target: map.target,
+      sun: map.earth.sun.toArray(),
     }
   })
   // Use the original photo for the limb fit, independent of the resampled comparison.
@@ -161,7 +116,7 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
   const fitted = await page.evaluate(() => window.probe.map.earth.lens.current)
   assert.ok(fitted && fitted.format === "full")
   const radius = fitted.focalMm * 1080 / 24 * Math.tan(Math.asin(6378137 / frame.distance))
-  assert.ok(Math.abs(radius - (view.disc?.[2] ?? 433)) < 6, view.name + " limb radius " + radius)
+  assert.ok(Math.abs(radius - view.disc[2]) < 6, view.name + " limb radius " + radius)
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined })
   })
@@ -171,6 +126,32 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
   await page.getByText("Match exposure").click()
   await page.getByText(/Matched midtones/).waitFor({timeout: 5000})
   await page.getByText("Undo calibration").click()
+  assert.equal(references.length, 0, "The gallery should load on demand")
+  await page.evaluate(() => window.probe.map.earth.setSunHour(0))
+  await page.getByRole("button", { name: "Compare NASA photos" }).click()
+  const gallery = page.getByRole("dialog")
+  await gallery.getByLabel("NASA photograph").selectOption(view.id)
+  const photo = gallery.locator("img")
+  await photo.waitFor()
+  const live = await photo.evaluate((img: HTMLImageElement) => {
+    const { map } = window.probe
+    map.renderSync()
+    return {
+      src: img.src, width: img.getBoundingClientRect().width, focal: map.focalLength,
+      lat: map.target.latitude, lon: map.target.longitude, sun: map.earth.sun.toArray(),
+    }
+  })
+  assert.ok(live.src.endsWith("/" + view.id + ".webp"))
+  assert.ok(references.length <= 2, "Only selected images should be requested")
+  assert.ok(Math.abs(live.lat - view.lat) < 0.01 && Math.abs(live.lon - view.lon) < 0.01)
+  assert.ok(Math.abs(live.width * frame.focal / 1080 - live.focal) < 1)
+  assert.ok(live.sun.every((v, i) => Math.abs(v - frame.sun[i]) < 0.0001), "Observation time mismatch")
+  const split = gallery.getByRole("slider")
+  await split.press("End")
+  assert.equal(await split.inputValue(), "100")
+  await gallery.getByRole("button", { name: "Done" }).click()
+  await gallery.waitFor({ state: "detached" })
+  assert.deepEqual(await page.evaluate(() => window.probe.map.earth.lens.current), fitted)
   await page.close()
   assert.deepEqual(errors, [])
   assert.ok(
@@ -197,7 +178,6 @@ async function main() {
   try {
     const results = []
     for (const view of views) {
-      Object.assign(view, {date: view.id.slice(0, 8).replace(/(....)(..)(..)/, "$1-$2-$3")})
       const frame = await capture(browser, view)
       const raw = { width: 1080, height: 1080, channels: 3 } as const
       const photo = await sharp(

@@ -25,6 +25,24 @@ function filterPolarClouds(data: Uint8Array, width: number, height: number) {
     }
 }
 
+async function buildReferences(destination: string) {
+    const epic: typeof import("../@xyzmaps/harp-examples/src/earth/epic.json") =
+        require("../@xyzmaps/harp-examples/src/earth/epic.json");
+    const { align }: import("./lib/earth-photo-diff.cts").PhotoDiff = require("./lib/earth-photo-diff.cts");
+    const frame = { distance: epic.distance + 6378137, focal: 540 / Math.tan(epic.fov * Math.PI / 360) };
+    await fs.mkdir(destination, { recursive: true });
+    for (const view of epic.views) {
+        const source = path.join(__dirname, "fixtures/epic/epic_1b_" + view.id + ".jpg");
+        const { data, info } = await sharp(source).raw().toBuffer({ resolveWithObject: true });
+        if (info.width !== 1080 || info.height !== 1080 || info.channels !== 3)
+            throw Error("Unexpected EPIC dimensions " + view.id);
+        const [cx, cy, radius] = view.disc;
+        const { reference } = align(data, frame, view.km, [cx, cy, radius]);
+        await sharp(reference, { raw: { width: 1080, height: 1080, channels: 3 } })
+            .webp({ quality: 94 }).toFile(path.join(destination, view.id + ".webp"));
+    }
+}
+
 async function build(source: string, destination: string) {
     const night = path.join(source, "night-lights.jpg");
     const output = path.join(destination, "night");
@@ -63,6 +81,7 @@ async function build(source: string, destination: string) {
         .webp({ lossless: true, effort: 6 })
         .toFile(path.join(destination, "cloud-noise.webp"));
     await writeWindows(output, data, info.width);
+    await buildReferences(path.join(destination, "epic"));
     await buildRadiance(path.join(source, "radiance"), path.join(output, "radiance"));
 }
 

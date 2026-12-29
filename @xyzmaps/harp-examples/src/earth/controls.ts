@@ -1,3 +1,4 @@
+import { compareEpic } from "./epic";
 import { calibrationControls } from "./calibration";
 import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
 import { cameraPose, lensParam } from "@xyzmaps/harp-earth";
@@ -8,6 +9,7 @@ function createControls({
     openMoon,
     map,
     setSunHour,
+    setObservationTime,
     environment,
     buildings,
     roads,
@@ -213,6 +215,11 @@ function createControls({
         return el;
     }
     const camera = makePanel("Camera", "camera");
+    const gallery = section(camera, "Photo comparison");
+    button(gallery, "Compare NASA photos", () => {
+        compareEpic(root, { map, lens, setObservationTime, getMode, setMode });
+    });
+    element("small", gallery, "", "Six matched views of Earth from DSCOVR.");
     const optics = section(camera, "Lens");
     const format = select(optics, "Sensor and projection", [
         ["map", "Map default"], ["full", "Full frame · 36 × 24 mm"],

@@ -45,6 +45,8 @@ export interface EarthControlsContext {
     openMoon(): void;
     setSunHour(hour: number): void;
     getSunHour(): number;
+    /** Temporarily hold the sky at a photograph's UTC timestamp (ms). Omit to resume. */
+    setObservationTime(utc?: number): void;
     setMode(mode: EarthMode): void;
     getMode(): EarthMode;
     togglePlaying(): boolean;
@@ -161,6 +163,7 @@ export function create(
     const elevationProvider = Object.assign(elevation.elevationProvider, { getPanAltitude: buildings.getPanAltitude });
     let disposed = false,
         playing = false,
+        observing = false,
         mode: EarthMode = "a",
         sunHour = planet.getSunHour(),
         lastTime = performance.now(),
@@ -207,6 +210,14 @@ export function create(
         roads,
         setOceanRelief: imagery.setOceanRelief,
         getSunHour: () => sunHour,
+        setObservationTime(utc) {
+            observing = utc !== undefined;
+            if (utc === undefined) setSunHour(sunHour);
+            else {
+                sky.setTime(utc);
+                map.update();
+            }
+        },
         togglePlaying() {
             playing = !playing;
             lastTime = performance.now();
@@ -219,7 +230,7 @@ export function create(
         update(entries: ReadonlyArray<DataSourceTileList>) {
             if (disposed) return;
             const now = performance.now();
-            if (playing && !document.hidden)
+            if (playing && !observing && !document.hidden)
                 setSunHour((sunHour + Math.min(now - lastTime, 100) / 30000) % 24);
             const elapsed = Math.max(0, Math.min(100, now - lastTime));
             lastTime = now;
@@ -260,7 +271,7 @@ export function create(
                     preview.fade
                 );
             else fallbackPage.value.w = 0;
-            if (playing && !document.hidden) map.update();
+            if (playing && !observing && !document.hidden) map.update();
         },
         dispose() {
             if (disposed) return;

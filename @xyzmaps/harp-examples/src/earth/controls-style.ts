@@ -37,6 +37,23 @@ export default `
 #earth-controls .earth-matching select{width:auto;max-width:100%}
 #earth-controls .earth-matching button:disabled{opacity:.45;cursor:default}
 #earth-controls .earth-matching i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#152321;color:var(--accent);border:1px solid currentColor;width:20px;height:20px;text-align:center;pointer-events:none}
+#earth-controls:has(.earth-epic[open])>:not(.earth-epic),body:has(.earth-epic[open]) #earth-navigation{visibility:hidden}
+#earth-controls .earth-epic{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:none;background:transparent;color:inherit;pointer-events:auto;overflow:hidden}
+.earth-epic::backdrop{background:transparent}
+.earth-epic .epic-photo{position:absolute;inset:0;display:grid;place-items:center;clip-path:inset(0 calc(100% - var(--split)) 0 0);background:black}
+.earth-epic:has(input:disabled) :is(.epic-photo,.epic-divider){display:none}
+.earth-epic .epic-divider{position:absolute;left:var(--split);top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:36px;height:36px;background:var(--surface);border-radius:50%;border:1px solid var(--accent);font-size:20px}
+.earth-epic .epic-divider::before,.earth-epic .epic-divider::after{content:"";position:absolute;bottom:100%;width:1px;height:50vh;background:#fff;box-shadow:0 0 4px #000}
+.earth-epic .epic-divider::after{top:100%}
+.earth-epic:has(input:focus-visible) .epic-divider{outline:3px solid var(--accent)}
+#earth-controls .earth-epic input[type=range]{position:absolute;inset:0;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:none}
+.earth-epic header{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;pointer-events:none}
+.earth-epic header span,.earth-epic footer{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:7px 12px}
+.earth-epic footer{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);width:max-content;max-width:96%;text-align:center}
+.earth-epic footer div{display:flex;gap:8px;margin-bottom:4px}
+.earth-epic a{color:var(--accent);font-size:12px}
+.earth-epic small{display:block}
+@media(min-aspect-ratio:3/2){.earth-epic footer{left:12px;transform:none;bottom:10px}}
 #earth-controls .earth-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 #earth-panel-camera small{display:block;margin-top:10px}
 #earth-panel-camera .earth-camera-value{margin:10px 0 0}

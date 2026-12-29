@@ -1,5 +1,9 @@
 # Earth photo comparison
 
+In the WebGL 2 viewer, open **Camera → Compare NASA photos**. Choose a region and drag the split or use the slider’s arrow, Home and End keys. The left side shows a reprojected photograph, and the right side renders Earth at the observation time with simulated weather. Done or Escape restores the previous view. The timestamp links to the original NASA JPEG.
+
+The [catalog](../../../@xyzmaps/harp-examples/src/earth/epic.json) drives both the comparison and the offline regression test. The build projects the originals with the same `align` function as the test and compresses the results as WebP. The browser requests only the selected view. To add a reference, verify the measured disc and UTC metadata, inspect the comparison report and record a reviewed error baseline in `scripts/check-earth-nasa.cts`.
+
 Run `yarn build:earth` and `yarn test:maps:nasa` from the repository root. Open `/tmp/earth-nasa/index.html` in a browser. Pass an output directory to retain a separate run. By default Playwright serves the renderer from `dist/earth/`. Set `EARTH_PREVIEW_URL` to use a running preview instead. Other origins are blocked.
 
 The original natural-color JPEGs are from NASA EPIC aboard NOAA's DSCOVR spacecraft. The [NASA EPIC API](https://epic.gsfc.nasa.gov/about/api) supplies the UTC observation time, centroid and satellite positions. Distance is the length of the J2000 position vector in kilometers. The image identifier differs from the observation time.
