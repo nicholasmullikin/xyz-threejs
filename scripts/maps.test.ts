@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import * as earthThree from "@xyzmaps/harp-earth/three";
 import { GeoCoordinates, isGeoCoordinatesLike, sphereProjection, TileKey, webMercatorTilingScheme } from "@xyzmaps/harp-geoutils";
+import { CameraUtils } from "@xyzmaps/harp-mapview/lib/CameraUtils";
 import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
 import { ConcurrentDecoderFacade, DataSource, MapView, MapViewEventNames, MapViewUtils, TileLoaderState, VisibleTileSet } from "@xyzmaps/harp-mapview";
 import { PNGTileDecoder } from "@xyzmaps/harp-terrain-datasource/src/png/tile-decoder.ts";
@@ -44,6 +45,16 @@ test("Earth exports every Three.js member used by its rendering modules", () => 
         assert.notEqual(Reflect.get(earthThree, name), undefined, "Missing THREE." + name);
         assert.equal(Reflect.get(earthThree, name), Reflect.get(THREE, name));
     }
+});
+
+test("only lens mode permits telephoto FOVs on both axes", () => {
+    const camera = new THREE.PerspectiveCamera(40, 0.5);
+    const radians = THREE.MathUtils.degToRad;
+    CameraUtils.setVerticalFov(camera, radians(2), 800);
+    assert.ok(Math.abs(CameraUtils.getHorizontalFov(camera) - radians(10)) < 1e-10);
+    CameraUtils.setVerticalFov(camera, radians(2), 800, radians(0.01));
+    assert.ok(Math.abs(camera.fov - 2) < 1e-10);
+    assert.ok(Math.abs(CameraUtils.getFocalLength(camera)! - 400 / Math.tan(radians(1))) < 1e-8);
 });
 
 test("orbit camera matches MapView at the same pose and releases its renderer once", () => {

@@ -23,11 +23,14 @@ import { create as createBuildings } from "./buildings.ts";
 import { createElevation } from "./elevation.ts";
 import { createImagery } from "./imagery.ts";
 import { createPlanet } from "./planet.ts";
+import { createPhotoCamera } from "./photo-camera";
+import { parseLens } from "./lens";
 
 export type EarthRuntime = ReturnType<typeof create>;
 
 export type EarthMode = "a" | "c" | "reference";
 export interface EarthControlsContext {
+    lens: ReturnType<typeof createPhotoCamera>;
     map: MapView;
     source: EarthTerrainDataSource;
     buildings: ReturnType<typeof createBuildings>;
@@ -179,12 +182,15 @@ export function create(
         setSunHour((12 + (-112.15 - pose.target.longitude) / 15 + 24) % 24);
     else setSunHour(sunHour);
     map.beforeCameraUpdate = elevation.protectCamera;
+    const lens = createPhotoCamera(THREE, map);
+    if (pose && params.get("backdrop") !== "1") lens.set(parseLens(params.get("lens")));
     function setMode(value: EarthMode) {
         mode = value;
         imagery.setMode(value);
         controls?.syncMode(value);
     }
     controls = createControls?.({
+        lens,
         openMoon: sky.openMoon,
         source,
         getMode: () => mode,
@@ -209,6 +215,7 @@ export function create(
     });
     if (params.get("layer") === "relief") setMode("c");
     const runtime = {
+        lens,
         update(entries: ReadonlyArray<DataSourceTileList>) {
             if (disposed) return;
             const now = performance.now();
@@ -264,6 +271,7 @@ export function create(
             navigationQuality.dispose();
             profiler.dispose();
             controls?.dispose();
+            lens.dispose();
             cloudShadows?.dispose();
             survey.dispose();
             shadows.dispose();

@@ -62,7 +62,8 @@ import {
     DEFAULT_FOV_CALCULATION,
     FovCalculation,
     MAX_FOV_DEG,
-    MIN_FOV_DEG
+    MIN_FOV_DEG,
+    MIN_LENS_FOV_DEG
 } from "./FovCalculation";
 import { FrustumIntersection } from "./FrustumIntersection";
 import { overlayOnElevation } from "./geometry/overlayOnElevation";
@@ -1015,7 +1016,7 @@ export class MapView extends EventDispatcher {
                 : this.m_options.fovCalculation;
         this.m_options.fovCalculation.fov = THREE.MathUtils.clamp(
             this.m_options.fovCalculation!.fov,
-            MIN_FOV_DEG,
+            this.m_options.fovCalculation.type === "lens" ? MIN_LENS_FOV_DEG : MIN_FOV_DEG,
             MAX_FOV_DEG
         );
         // Initialization of mCamera and mVisibleTiles
@@ -2057,6 +2058,10 @@ export class MapView extends EventDispatcher {
      */
     get dataSources(): DataSource[] {
         return this.m_tileDataSources;
+    }
+
+    get fovCalculation(): Readonly<FovCalculation> {
+        return this.m_options.fovCalculation!;
     }
 
     /**
@@ -3954,8 +3959,9 @@ export class MapView extends EventDispatcher {
     private setFovOnCamera(fovCalculation: FovCalculation, height: number) {
         const fovRad = THREE.MathUtils.degToRad(fovCalculation.fov);
 
-        if (fovCalculation.type === "fixed") {
-            CameraUtils.setVerticalFov(this.m_camera, fovRad, height);
+        if (fovCalculation.type !== "dynamic") {
+            const min = fovCalculation.type === "lens" ? MIN_LENS_FOV_DEG : MIN_FOV_DEG;
+            CameraUtils.setVerticalFov(this.m_camera, fovRad, height, THREE.MathUtils.degToRad(min));
             return;
         }
 

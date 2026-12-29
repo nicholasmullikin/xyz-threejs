@@ -94,6 +94,8 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
     [view.lat, view.lon, 0, 40000000, 0, 0].join(","),
   )
   url.searchParams.set("sun", String(hour))
+  // Reproduce the existing 18° square crop on a 24 mm high sensor.
+  url.searchParams.set("lens", "full," + 12 / Math.tan(Math.PI / 20))
   await page.context().route("**/*", (route: import("playwright").Route) => {
     const request = new URL(route.request().url())
     if (request.origin !== url.origin) return route.abort()
@@ -110,7 +112,8 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
     const { map } = window.probe
     map.pixelRatio = 1
     map.resize(1080, 1080)
-    map.setFovCalculation({ type: "fixed", fov: 18 })
+    if (!map.earth.lens.current || Math.abs(map.camera.fov - 18) > 1e-6)
+      throw new Error("Photo lens did not reproduce the comparison field of view")
     map.update()
   })
   await page.waitForFunction(
@@ -121,8 +124,7 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
         status.cloudReady &&
         status.noiseReady &&
         status.nightReady &&
-        map.earth.stats.pending === 0 &&
-        map.earth.stats.fading === 0 &&
+        map.earth.textured &&
         map.visibleTileSet.dataSourceTileList.some(
           (s: import("@xyzmaps/harp-mapview").DataSourceTileList) => s.dataSource.name === "terrain" && s.allVisibleTileLoaded,
         )
@@ -140,6 +142,9 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
     env.uniforms.cloudTime.value = 0
     // Warm the temporal cloud history and copy before WebGL clears the frame.
     for (let i = 0; i < 16; i++) map.renderSync()
+    // Finish the GPU work before Chromium snapshots a non-preserved drawing buffer.
+    const gl = map.renderer.getContext()
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
     return {
       png: map.canvas.toDataURL(),
       focal: map.focalLength,
@@ -147,6 +152,19 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
       target: map.target,
     }
   })
+  // Use the original photo for the limb fit, independent of the resampled comparison.
+  await page.getByRole("button", { name: "Camera", exact: true }).click()
+  await page.getByLabel("Local reference photo").setInputFiles(
+    path.join(__dirname, "fixtures/epic/epic_1b_" + view.id + ".jpg"),
+  )
+  await page.getByText("Fit whole globe").click()
+  const fitted = await page.evaluate(() => window.probe.map.earth.lens.current)
+  assert.ok(fitted && fitted.format === "full")
+  const radius = fitted.focalMm * 1080 / 24 * Math.tan(Math.asin(6378137 / frame.distance))
+  assert.ok(Math.abs(radius - (view.disc?.[2] ?? 433)) < 6, view.name + " limb radius " + radius)
+  await page.getByText("Match exposure").click()
+  await page.getByText(/Matched midtones/).waitFor({timeout: 5000})
+  await page.getByText("Undo calibration").click()
   await page.close()
   assert.deepEqual(errors, [])
   assert.ok(

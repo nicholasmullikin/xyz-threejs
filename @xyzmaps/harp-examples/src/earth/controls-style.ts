@@ -27,6 +27,24 @@ export default `
 #earth-controls select{display:block;width:100%;padding:8px 10px;background-color:#202a31;color:#edf2f4}
 #earth-controls .earth-field+.earth-field{margin-top:12px}
 #earth-controls .earth-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#earth-controls .earth-calibrate{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#earth-controls .earth-calibrate button{padding:6px 8px;font-size:12px}
+#earth-controls .earth-calibrate small{margin:2px 0}
+#earth-controls.earth-picking>:not(.earth-matching,.earth-photo){visibility:hidden}
+#earth-controls .earth-matching{position:absolute;inset:0;pointer-events:auto;cursor:crosshair;z-index:5;touch-action:none}
+#earth-controls .earth-matching>div{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;background:var(--surface);border-radius:12px;padding:8px;width:max-content;max-width:96%;cursor:auto}
+#earth-controls .earth-matching small{width:100%;text-align:center;color:var(--accent);font-size:13px}
+#earth-controls .earth-matching select{width:auto;max-width:100%}
+#earth-controls .earth-matching button:disabled{opacity:.45;cursor:default}
+#earth-controls .earth-matching i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#152321;color:var(--accent);border:1px solid currentColor;width:20px;height:20px;text-align:center;pointer-events:none}
+#earth-controls .earth-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+#earth-panel-camera small{display:block;margin-top:10px}
+#earth-panel-camera .earth-camera-value{margin:10px 0 0}
+#earth-panel-camera input{max-width:100%}
+#earth-panel-camera input[type=number]{width:92px;padding:7px;border:1px solid var(--line);border-radius:6px;background:#202a31;color:#edf2f4}
+#earth-panel-camera input::file-selector-button{background:#263339;border:1px solid var(--line);padding:7px 10px;border-radius:6px;color:inherit;cursor:pointer}
+#earth-panel-camera input:invalid{border-color:#f29d89}
+@media(max-width:650px){#earth-controls .earth-bar button[aria-controls] span{display:none}#earth-controls .earth-bar button[aria-controls]{padding:7px}}
 #earth-controls .earth-switch-row+.earth-switch-row{margin-top:12px}
 #earth-controls .earth-switch{padding:0;min-height:28px;height:28px;width:46px;border-radius:20px;position:relative;background:#4b555c;border:0;flex-shrink:0}
 #earth-controls .earth-switch::after{content:'';width:20px;height:20px;position:absolute;left:4px;top:4px;border-radius:50%;background:#e7edef;transition:transform .15s}

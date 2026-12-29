@@ -69,15 +69,16 @@ function setCameraParams(
     ppalPoint: Vector2Like,
     focalLength: number,
     viewportHeight: number,
-    verticalFov: number
+    verticalFov: number,
+    minFov = MIN_FOV_RAD
 ): void {
     const viewportWidth = viewportHeight * camera.aspect;
     let hFov = computeFov(focalLength, ppalPoint.x, viewportWidth);
 
-    if (hFov < MIN_FOV_RAD || hFov > MAX_FOV_RAD) {
+    if (hFov < minFov || hFov > MAX_FOV_RAD) {
         // Invalid horizontal fov, clamp and compute again focal length and vertical fov.
-        hFov = THREE.MathUtils.clamp(hFov, MIN_FOV_RAD, MAX_FOV_RAD);
-        const focalLength = computeFocalLengthFromFov(hFov, viewportWidth, ppalPoint.x);
+        hFov = THREE.MathUtils.clamp(hFov, minFov, MAX_FOV_RAD);
+        focalLength = computeFocalLengthFromFov(hFov, viewportWidth, ppalPoint.x);
         verticalFov = computeFov(focalLength, ppalPoint.y, viewportHeight);
     }
 
@@ -232,20 +233,21 @@ export namespace CameraUtils {
      *
      * @param camera
      * @param verticalFov - Vertical field of view in radians. It'll be clamped to
-     *                      [{@link MIN_FOV_RAD}, {@link MAX_FOV_RAD}].
+     *                      [minFov, {@link MAX_FOV_RAD}].
      * @param viewportHeight - Viewport height in pixels, used to compute focal length.
      * @returns The new camera's vertical fov in radians.
      */
     export function setVerticalFov(
         camera: THREE.PerspectiveCamera,
         verticalFov: number,
-        viewportHeight: number
+        viewportHeight: number,
+        minFov = MIN_FOV_RAD
     ): number {
-        verticalFov = THREE.MathUtils.clamp(verticalFov, MIN_FOV_RAD, MAX_FOV_RAD);
+        verticalFov = THREE.MathUtils.clamp(verticalFov, minFov, MAX_FOV_RAD);
         const ppalPoint = getPrincipalPoint(camera);
         const focalLength = computeFocalLengthFromFov(verticalFov, viewportHeight, ppalPoint.y);
 
-        setCameraParams(camera, ppalPoint, focalLength, viewportHeight, verticalFov);
+        setCameraParams(camera, ppalPoint, focalLength, viewportHeight, verticalFov, minFov);
 
         // vertical fov might change in setCameraParams due to horizontal fov restrictions.
         return getVerticalFov(camera);

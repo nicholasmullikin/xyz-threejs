@@ -3,7 +3,7 @@ export {
     AddEquation, AdditiveBlending, AlwaysStencilFunc, BackSide, Box3, BufferAttribute,
     BufferGeometry, Camera, CanvasTexture, ClampToEdgeWrapping, Color, CompressedTexture,
     CustomBlending, Data3DTexture, DataTexture, DepthTexture, DoubleSide, DynamicDrawUsage,
-    EqualStencilFunc, Float32BufferAttribute, FrontSide, InstancedBufferAttribute,
+    EqualStencilFunc, FramebufferTexture, Float32BufferAttribute, FrontSide, InstancedBufferAttribute,
     InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBufferAttribute,
     LinearFilter, LinearMipmapLinearFilter, Material, MathUtils, Matrix3, Matrix4,
     Mesh, NoBlending, NormalBlending, NotEqualStencilFunc, OneFactor, OrthographicCamera,

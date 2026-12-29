@@ -1,6 +1,10 @@
+import { calibrationControls } from "./calibration";
+import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
+import { cameraPose, lensParam } from "@xyzmaps/harp-earth";
 import * as comparisonModule from "./comparison.ts";
 import * as controlsStyleModule from "./controls-style.ts";
 function createControls({
+    lens,
     openMoon,
     map,
     setSunHour,
@@ -29,6 +33,7 @@ function createControls({
         explore: '<path d="m16 8-2 6-6 2 2-6Z"/><circle cx="12" cy="12" r="9"/>',
         environment:
             '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+        camera: '<path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>',
         close: '<path d="m6 6 12 12M6 18 18 6"/>',
         expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
         collapse: '<path d="M3 8h5V3m8 0v5h5M8 21v-5H3m13 5v-5h5"/>',
@@ -91,6 +96,7 @@ function createControls({
                 }
                 closePanel();
                 active = name;
+                if (name === "Camera") syncLens();
                 drawer.hidden = false;
                 trigger.setAttribute("aria-expanded", "true");
             },
@@ -101,6 +107,8 @@ function createControls({
         drawer.hidden = true;
         drawer.setAttribute("role", "region");
         drawer.setAttribute("aria-label", name);
+        trigger.setAttribute("aria-label", name);
+        trigger.title = name;
         trigger.setAttribute("aria-controls", drawer.id);
         trigger.setAttribute("aria-expanded", "false");
         const heading = element("div", drawer, "earth-heading");
@@ -145,7 +153,7 @@ function createControls({
     }
     destination("Campus Point", "Santa Barbara, California", () => {
         // The reference coordinates locate the eye, while harp lookAt takes a ground target.
-        map.setFovCalculation({ type: "fixed", fov: 35 });
+        if (!lens.current) map.setFovCalculation({ type: "fixed", fov: 35 });
         map.lookAt({
             target: { latitude: 34.40521, longitude: -119.84416, altitude: 0 },
             distance: 475,
@@ -204,6 +212,138 @@ function createControls({
         el.onchange = () => change(el.value);
         return el;
     }
+    const camera = makePanel("Camera", "camera");
+    const optics = section(camera, "Lens");
+    const format = select(optics, "Sensor and projection", [
+        ["map", "Map default"], ["full", "Full frame · 36 × 24 mm"],
+        ["aps", "APS-C · 23.6 × 15.7 mm"], ["mft", "Micro Four Thirds"],
+        ["iss", "ISS video · fitted wide angle"]
+    ], () => { updateLens(); syncLens(); });
+    function numeric(label: string, min: number, max: number, initial: number) {
+        const row = element("label", optics, "earth-row earth-camera-value", label);
+        const input = element("input", row);
+        input.type = "number";
+        input.min = String(min);
+        input.max = String(max);
+        input.step = "any";
+        input.required = true;
+        input.valueAsNumber = initial;
+        input.oninput = updateLens;
+        input.onblur = () => { if (!input.validity.valid) syncLens(); };
+        return input;
+    }
+    const focal = numeric("Focal length (mm)", 8, 1200, 35);
+    const radial = numeric("Radial correction", -0.18, 0.18, 0);
+    const roll = numeric("Roll (°)", -180, 180, 0);
+    const ev = numeric("Exposure (EV)", -4, 4, 0);
+    const fov = element("small", optics);
+    function readout() {
+        const p = lens.projection;
+        fov.textContent = p
+            ? `Field of view · ${p.horizontal.toFixed(2)}° × ${p.vertical.toFixed(2)}°${p.cropped ? " · limited by roll" : ""}`
+            : "Choose a sensor to match a photograph.";
+    }
+    function syncLens() {
+        const value = lens.current;
+        format.value = value?.format ?? "map";
+        radial.parentElement!.hidden = focal.parentElement!.hidden = !value || value.format === "iss";
+        roll.parentElement!.hidden = ev.parentElement!.hidden = !value;
+        if (value && value.format !== "iss") focal.valueAsNumber = value.focalMm;
+        else if (!focal.validity.valid) focal.valueAsNumber = 35;
+        radial.valueAsNumber = value && value.format !== "iss" ? value.radial ?? 0 : 0;
+        roll.valueAsNumber = value?.roll ?? 0;
+        ev.valueAsNumber = value?.ev ?? 0;
+        readout();
+    }
+    function updateLens() {
+        const sensor = format.value;
+        if (sensor === "map") lens.set();
+        else {
+            if (![roll, ev, ...(sensor === "iss" ? [] : [focal, radial])].every(i => i.validity.valid)) return;
+            const settings = { roll: roll.valueAsNumber, ev: ev.valueAsNumber };
+            if (sensor === "iss") lens.set({ format: sensor, ...settings });
+            else if (sensor === "full" || sensor === "aps" || sensor === "mft")
+                lens.set({ format: sensor, focalMm: focal.valueAsNumber, radial: radial.valueAsNumber, ...settings });
+        }
+        readout();
+    }
+    syncLens();
+    map.addEventListener(MapViewEventNames.Resize, readout);
+
+    const match = section(camera, "Reference photo");
+    const photo = element("img", root, "earth-photo");
+    photo.alt = "";
+    root.prepend(photo);
+    photo.hidden = true;
+    const file = element("input", match);
+    file.type = "file";
+    file.accept = "image/jpeg,image/png,image/webp";
+    file.setAttribute("aria-label", "Local reference photo");
+    const mix = element("input", match);
+    mix.type = "range";
+    mix.setAttribute("aria-label", "Photo opacity");
+    const remove = button(match, "Remove photo", clearPhoto);
+    const notice = element("small", match);
+    const calibration = calibrationControls({ map, lens }, root, match, photo, syncLens);
+    function clearPhoto() {
+        photo.onload = photo.onerror = null;
+        if (photo.src) URL.revokeObjectURL(photo.src);
+        photo.removeAttribute("src");
+        photo.hidden = remove.hidden = mix.hidden = true;
+        calibration.reset();
+        file.value = "";
+        notice.textContent = "Stays on this device. The photo and sensor are center-cropped to fill the window.";
+    }
+    clearPhoto();
+    mix.oninput = () => { photo.style.opacity = String(mix.valueAsNumber / 100); };
+    file.onchange = () => {
+        const selected = file.files?.[0];
+        if (!selected) return;
+        photo.hidden = true;
+        calibration.reset();
+        if (photo.src) URL.revokeObjectURL(photo.src);
+        photo.onload = () => {
+            mix.value = "50";
+            photo.style.opacity = ".5";
+            photo.hidden = remove.hidden = mix.hidden = false;
+            calibration.reset();
+            notice.textContent = `${photo.naturalWidth} × ${photo.naturalHeight} · Adjust opacity to compare.`;
+        };
+        photo.onerror = () => { clearPhoto(); notice.textContent = "Could not open this image."; };
+        photo.src = URL.createObjectURL(selected);
+    };
+    const cameraActions = section(camera, "Reproduce this shot");
+    const link = element("input", cameraActions);
+    link.readOnly = link.hidden = true;
+    link.setAttribute("aria-label", "Camera link");
+    const feedback = element("small", cameraActions);
+    feedback.setAttribute("role", "status");
+    button(cameraActions, "Copy camera link", async () => {
+        link.hidden = true;
+        const { latitude, longitude, altitude } = map.target;
+        const pose = [latitude, longitude, altitude ?? 0, map.targetDistance, map.tilt, map.heading].join(",");
+        if (!cameraPose(pose)) {
+            feedback.textContent = "This view is outside the shareable camera range.";
+            return;
+        }
+        const host = document.referrer && new URL(document.referrer);
+        const path = host && host.origin === location.origin && /^\/blog\/earth\/?$/.test(host.pathname)
+            ? host.pathname : location.pathname;
+        const url = new URL(path, location.origin);
+        url.searchParams.set("view", pose);
+        url.searchParams.set("sun", String(getSunHour()));
+        if (lens.current) url.searchParams.set("lens", lensParam(lens.current));
+        try {
+            await navigator.clipboard.writeText(url.href);
+            feedback.textContent = "Copied pose, lens and solar time.";
+        } catch {
+            feedback.textContent = "Select and copy this link.";
+            link.value = url.href;
+            link.hidden = false;
+            link.select();
+        }
+    });
+    cameraActions.append(feedback);
     const cities = select(
         section(explore, "Cities"),
         "Visit a city",
@@ -420,7 +560,7 @@ function createControls({
         forecastLabel.hidden = !label;
     };
     forecastLabel.hidden = true;
-    map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, refreshSun);
+    map.addEventListener(MapViewEventNames.AfterRender, refreshSun);
     updateSun(getSunHour());
     const credits = document.createElement("details");
     credits.id = "earth-credits";
@@ -430,7 +570,7 @@ function createControls({
     surveyCredit.target="_blank";surveyCredit.rel="noopener";
     let lastSurvey="";
     const syncSurveyCredit=()=>{const credit=survey.stats.visible?survey.stats.credit:"";if(lastSurvey===credit)return;lastSurvey=credit;surveyCredit.textContent=lastSurvey?" · "+lastSurvey:"";surveyCredit.href=survey.stats.url;};
-    map.addEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames,syncSurveyCredit);
+    map.addEventListener(MapViewEventNames.AfterRender,syncSurveyCredit);
     const terrainCredits = element("span", credits.querySelector("summary"));
     function updateTerrainCredits() {
         terrainCredits.replaceChildren();
@@ -462,10 +602,13 @@ function createControls({
             document.removeEventListener("fullscreenchange", updateFullscreen);
             document.removeEventListener("pointerdown", dismiss);
             document.removeEventListener("keydown", keydown);
-            map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames, refreshSun);
+            map.removeEventListener(MapViewEventNames.AfterRender, refreshSun);
+            map.removeEventListener(MapViewEventNames.Resize, readout);
+            clearPhoto();
+            calibration.dispose();
             comparison.dispose();
             root.remove();
-            map.removeEventListener("didrender" as import("@xyzmaps/harp-mapview").MapViewEventNames,syncSurveyCredit);
+            map.removeEventListener(MapViewEventNames.AfterRender,syncSurveyCredit);
             credits.remove();
             style.remove();
         }

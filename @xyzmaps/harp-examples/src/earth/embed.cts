@@ -56,6 +56,9 @@ function earthDemoUrl({
     }
     const view = shared.get("view");
     if (view) params.set("view", view);
+    const lens = shared.get("lens");
+    if (view && !backdrop && lens && lens.length <= 120 && /^(full|aps|mft|iss)[0-9e.,+-]*$/.test(lens))
+        params.set("lens", lens);
     if (googleMapsKey) params.set("google_maps_key", googleMapsKey);
     if (backdrop) params.set("backdrop", "1");
     return "rendering_globe-atmosphere.html?" + params;

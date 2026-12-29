@@ -12,7 +12,7 @@ import * as THREE from "three";
  */
 export interface FovCalculation {
     /**
-     * How to interpret the [[fov]], can be either `fixed` or `dynamic`.
+     * `lens` behaves like `fixed` but allows narrow photographic fields of view.
      *
      * `fixed` means that the FOV is fixed regardless of the [[viewportHeight]], such that shrinking
      * the height causes the map to shrink to keep the content in view. The benefit is that,
@@ -27,7 +27,7 @@ export interface FovCalculation {
      * however the tradeoff is that changing from a small to a big height will cause the fov to
      * change a lot, and thus introduce distortion.
      */
-    type: "fixed" | "dynamic";
+    type: "fixed" | "dynamic" | "lens";
 
     /**
      * Vertical field of view in degrees.
@@ -44,6 +44,7 @@ export interface FovCalculation {
 
 export const DEFAULT_FOV_CALCULATION: FovCalculation = { type: "dynamic", fov: 40 };
 export const MIN_FOV_DEG = 10;
+export const MIN_LENS_FOV_DEG = 0.01;
 export const MAX_FOV_DEG = 140;
 export const MIN_FOV_RAD = THREE.MathUtils.degToRad(MIN_FOV_DEG);
 export const MAX_FOV_RAD = THREE.MathUtils.degToRad(MAX_FOV_DEG);
