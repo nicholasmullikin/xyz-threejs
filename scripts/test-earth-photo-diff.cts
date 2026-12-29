@@ -45,3 +45,21 @@ test("ISS registrations cover the comparison window in original JPEG coordinates
     }
   }
 })
+
+test("Every paired city keeps a mapped landmark close to the center of its crop", () => {
+  const views: typeof import("../@xyzmaps/harp-examples/src/earth/astronauts.json") =
+    require("../@xyzmaps/harp-examples/src/earth/astronauts.json")
+  const checks: Record<string, number[]> = require("./fixtures/epic/iss-landmarks.json")
+  const meters = 6378137 * Math.PI / 180
+  assert.equal(views.filter(view => view.matrix).length, Object.keys(checks).length)
+  for (const view of views) {
+    if (!view.matrix) continue
+    const [x, y, lon, lat] = checks[view.id]
+    const east = (lon - view.lon) * meters * Math.cos(view.lat * Math.PI / 180)
+    const south = (view.lat - lat) * meters
+    const [a, b, c, d, e, f] = view.matrix
+    const error = Math.hypot(a * x + c * y + e - east, b * x + d * y + f - south)
+    assert.ok(error < 250, view.id + " displaced landmark")
+    assert.ok(Math.abs(east) < view.km * 300 && Math.abs(south) < view.km * 170, view.id + " missed city")
+  }
+})

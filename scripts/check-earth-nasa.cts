@@ -165,11 +165,16 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
       map.renderSync()
       const matrix = new DOMMatrix(getComputedStyle(image).transform)
       const point = matrix.transformPoint(new DOMPoint(2117, 1734))
-      const meters = map.targetDistance / map.focalLength
-      return [point.x * meters, point.y * meters, map.earth.environment.uniforms.cloudsEnabled.value]
+      // Paris landmark 4 in the original control-point file.
+      const landmark = map.projection.projectPoint(
+        { latitude: 48.863719, longitude: 2.301413, altitude: map.target.altitude },
+        new window.probe.THREE.Vector3(),
+      ).project(map.camera)
+      return [point.x - landmark.x * map.canvas.clientWidth / 2,
+        point.y + landmark.y * map.canvas.clientHeight / 2,
+        map.earth.environment.uniforms.cloudsEnabled.value]
     })
-    // Paris landmark 4, measured east and south from the city center.
-    assert.ok(Math.hypot(projected[0] + 6208, projected[1] + 835) < 120)
+    assert.ok(Math.hypot(projected[0], projected[1]) < 5, "Paris landmark missed the live camera")
     assert.equal(projected[2], 0)
     await picker.selectOption("ISS030-E-237358")
     await gallery.getByText(/Photo unavailable/).waitFor()
