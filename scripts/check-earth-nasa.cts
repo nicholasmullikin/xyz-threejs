@@ -153,7 +153,8 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
     // No external network in this test. Exercise the on-demand path and a failed download.
     const picker = gallery.getByLabel("Reference photograph")
     const paris = "https://eol.jsc.nasa.gov/DatabaseImages/ESC/large/ISS030/ISS030-E-217775.JPG"
-    await page.route(paris, async route => {
+    const tahiti = "https://eol.jsc.nasa.gov/DatabaseImages/ESC/large/ISS030/ISS030-E-183777.JPG"
+    await page.route(url => url.href === paris || url.href === tahiti, async route => {
       const body = await sharp({create: {width: 4256, height: 2832, channels: 3, background: "black"}}).jpeg().toBuffer()
       await route.fulfill({body, contentType: "image/jpeg"})
     })
@@ -176,6 +177,26 @@ async function capture(browser: import("playwright").Browser, view: (typeof view
     })
     assert.ok(Math.hypot(projected[0], projected[1]) < 5, "Paris landmark missed the live camera")
     assert.equal(projected[2], 0)
+    await picker.selectOption("ISS030-E-183777")
+    await photo.waitFor()
+    const [flat, ridge] = await photo.evaluate((image: HTMLImageElement) => {
+      const {map} = window.probe
+      const provider = map.elevationProvider
+      if (!provider) throw new Error("Missing elevation provider")
+      try {
+        // The coastline stays at sea level when the central ridge loads.
+        return [0, 325].map(height => {
+          map.setElevationProvider({...provider, getCameraTarget: camera =>
+            camera.position.clone().setLength(6378137 + height)})
+          map.renderSync()
+          return { altitude: map.target.altitude ?? 0, scale: new DOMMatrix(getComputedStyle(image).transform).a }
+        })
+      } finally {
+        map.setElevationProvider(provider)
+      }
+    })
+    assert.ok(Math.abs(ridge.altitude - flat.altitude - 325) < 1)
+    assert.ok(Math.abs(ridge.scale / flat.scale - 1) < 0.001, "Ridge stretched coastal lights")
     await picker.selectOption("ISS030-E-237358")
     await gallery.getByText(/Photo unavailable/).waitFor()
     assert.ok(await split.isDisabled())

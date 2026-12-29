@@ -71,7 +71,10 @@ export function comparePhotos(root: HTMLElement,
     let lastScale = 0;
     function projectCity() {
         if (!city?.matrix || image.hidden || map.targetDistance <= 0) return;
-        const scale = map.focalLength / map.targetDistance;
+        // A hillside at the center can sit hundreds of meters above the lights.
+        const relief = city.lightAltitude === undefined ? 0 :
+            Math.max(0, (map.target.altitude ?? 0) - city.lightAltitude);
+        const scale = map.focalLength / (map.targetDistance + relief);
         if (Math.abs(scale - lastScale) < scale * 0.0001) return;
         lastScale = scale;
         image.style.transform = "matrix(" + city.matrix.map(v => v * scale).join(",") + ")";
