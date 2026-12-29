@@ -120,6 +120,15 @@ async function main() {
       console.log("Worst regional return-frame difference", worst)
       assert.ok(rows[steps].zoom < 6 && worst < 1.25, "Regional night lighting changed with zoom direction")
 
+      // Track resolved street cores at 4.4–5.2 km without depending on one tile arrival.
+      const streets = await Promise.all([20, 21, 22].map(async i => {
+        const patch = (await pixels(i)).sort()
+        return patch[Math.floor(patch.length * .995)]
+      }))
+      const harbor = streets.sort((a, b) => a - b)[1]
+      console.log("Harbor p99.5", harbor)
+      assert.ok(harbor >= 143 && harbor <= 190, "Harbor street lights too dim or washed out")
+
       // At 419 km range the basin should retain highlights without becoming one white patch.
       const basin = (await pixels(70)).sort()
       const high = basin[Math.floor(basin.length * .995)]

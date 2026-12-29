@@ -205,6 +205,22 @@ The Los Angeles approach is still too dark and became more amber. A separate tes
 
 A separate fixed-camera experiment repacked the same fine light tiles into 1,024-pixel windows covering 18° and 9° instead of 45°. The narrower windows preserved more detail along the coast southeast of Los Angeles. Tokyo changed little. This experiment stays out of the viewer pending checks of page churn, transfer size and crossfades during a pan.
 
+### December 29 low-altitude follow-up
+
+The reference build is `7a059348` (site 1.13.0). The low-altitude change uses the existing measured light field to shade roofs, strengthens windows as they become smaller than a pixel and reduces the amber cast of urban streets below 10 km. Roof shading adds a night-map lookup with local refinement on the lit side of the night mask. The street change applies to both the terrain and the underlying globe. It introduces no new files or network requests in the viewer.
+
+Median absolute errors over the same 356 Los Angeles frames with mapped lamps enabled follow. The last column measures the difference in spatial distribution. These are display-space comparisons with an approximate camera path, so they describe this approach only.
+
+| Version | Median gray | Highlights | Coverage | Tint | Detail | Layout |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.13.0 | 18.5 | 113.9 | 14.7 | 21.2 | 7.02 | 0.272 |
+| More neutral | 11.0 | 86.0 | 11.8 | 12.8 | 4.84 | 0.248 |
+| Selected | 11.0 | 90.4 | 12.1 | 15.3 | 4.89 | 0.249 |
+
+The more neutral trial scored better on this flight but lost warm street colors and clipped more bright pixels in dense cities. With mapped lamps off, every fourth frame (89 pairs) gave highlight error 114 → 91 and tint error 21.2 → 15.2 for the selected version. The approach still lacks the brightest pools of light in the footage.
+
+Chrome with ANGLE OpenGL on the Linux NVIDIA test machine occasionally lost ground lighting for one frame during rapid zooms in both the reference and the candidate. The effect was visible even with normal browser screenshots. The fixed-frame export check alone cannot detect it.
+
 ## Repeat the browser checks
 
 Serve a paired build and set the preview URL and public Mapbox token as described in [Earth renderer](earth-renderer.md). The motion threshold applies to the default camera, sun and step count. Leave the camera overrides unset for regression testing.

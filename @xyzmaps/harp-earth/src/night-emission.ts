@@ -167,12 +167,16 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
    // Let bright arterial cores run warmer than the surrounding frontage.
    vec3 tint=mix(vec3(1.03,.99,.96),vec3(1.6,.835,.28),smoothstep(.04,.42,energy.r));
    tint+=blocks*mix(vec3(.44,-.07,-.48),vec3(.10,.01,-.15),urban);
+   // Separate pale urban street lamps from the warmer unresolved district glow.
+   float nearField=1.-smoothstep(2.,10.,height);
+   tint=mix(tint,vec3(1.),nearField*(.35+.43*urban));
    vec3 street=power*max(tint,vec3(.06));
    vec3 detail=.038*budget.rgb+street*energy.r+power*(vec3(1.5,.66,.19)*energy.g+
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);
    // Keep the brightest sources visible through the overlapping pools of light.
    float source=energy.r+.72*(energy.g+energy.b+energy.a);
    detail*=1.+blocks*(.29-.18*urban+1.55*smoothstep(.21,.81,source));
+   detail*=1.+nearField*(1.-.85*urban+.85*smoothstep(.1,.6,energy.g+energy.b+energy.a));
    lit+=night*edge*resolve*(detail/norm-budget.rgb);
    return;
   }

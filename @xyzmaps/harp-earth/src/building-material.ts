@@ -307,6 +307,14 @@ void main(){
   // A near-vertical roof face occupies very few aerial texels. Preserve the
   // mapped roofing color as the photographic footprint becomes foreshortened.
   if(facadeUv.y< -1.5)albedo=mix(albedo,mappedTint,.28+.62*(1.-clamp(dot(radial,normal),0.,1.)));
+  #ifdef EARTH_LOCAL_LIGHTS
+  // Dim roofs reflect the neighborhood light seen from above.
+  float bounce=lightsEnabled*nightWeight(worldKm)*nightRadiance*smoothstep(.5,3.,distance);
+  if(bounce>0.){
+   float signal=citySignal(worldKm);
+   emission+=vec3(1.12,.97,.83)*bounce*signal*signal*(.005+.036*albedo);
+  }
+  #endif
  }else if(family>2.5){
   // Religious and structural parts often have solid masonry drums. Their
   // actual roof and wall geometry supplies the silhouette.
@@ -406,6 +414,10 @@ void main(){
   if(darkness>0.){
    vec3 wallEye=vec3(dot(eye,cross(normal,radial)),dot(eye,radial),dot(eye,normal));
    vec3 lamps=facadeLamps(cell,stableSeed,curtain,paneMask,area.x*area.y,resolved,radial,sunDirection,paneUv,footprint,wallEye);
+   #ifdef EARTH_LOCAL_LIGHTS
+   // Compensate as individual panes shrink below a pixel.
+   lamps*=1.+nightRadiance*2.6*smoothstep(.4,2.,distance);
+   #endif
    emission+=lamps*openWall*localLights(distance)*mix(.10,.41,smoothstep(.02,.6,citySignal(worldKm)))*darkness;
   }
  }
