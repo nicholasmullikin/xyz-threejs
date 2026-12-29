@@ -1,4 +1,12 @@
 import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
+// Extend the 240 km road fade only for views below both 160 m per pixel
+// and 160 km of vertical span. A higher display resolution alone cannot trigger it.
+export function roadDetailHeight(altitudeKm: number, distanceM: number, focalPx: number, projectionY: number) {
+    const metresPerPixel = distanceM / focalPx;
+    const spanKm = 0.002 * distanceM / projectionY;
+    return Math.min(altitudeKm, 240 * Math.max(metresPerPixel / 160, spanKm / 160));
+}
+
 // Bound the detailed light atlas by the visible ground. Rows above the limb
 // contribute their far endpoint so the footprint also covers rays just below it.
 function atlasForGround(samples: GeoCoordinates[], longitude: number) {
@@ -70,4 +78,4 @@ function nightView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-
     };
 }
 export { atlasForGround, nightView };
-export default { nightView };
+export default { nightView, roadDetailHeight };

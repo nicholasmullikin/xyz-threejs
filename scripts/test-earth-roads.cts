@@ -175,6 +175,24 @@ test("regional land use preserves holes and interior industrial parcels",async()
   assert.equal(at(.2,.2),1);assert.equal(at(.3,.3),3);assert.equal(at(.5,.5),1)
 })
 
+test("orbital road detail requires both a narrow field and enough screen pixels",()=>{
+  const { roadDetailHeight }=load("night-view")
+  const view=(km: number,fov: number,height: number,range=km)=>{
+    const projectionY=1/Math.tan(fov*Math.PI/360)
+    return roadDetailHeight(km,range*1000,projectionY*height/2,projectionY)
+  }
+  assert.equal(view(8,40,586),8)
+  assert.equal(view(410,40,2160),410)
+  assert.ok(view(410,7,586)<145)
+  assert.ok(view(410,7,240)>240)
+  assert.ok(view(410,7,586,900)>240)
+  // A fixed lens should keep the same blend as the camera crosses 240 km.
+  assert.ok(Math.abs(view(239.9,7,586)-view(240.1,7,586))<.2)
+  const ramp=[6,8,10,12,14,16,20].map(fov=>view(410,fov,586))
+  assert.ok(ramp.some(x=>x>145 && x<235))
+  assert.deepEqual(ramp,[...ramp].sort((a,b)=>a-b))
+})
+
 test("night atlas includes every sampled edge across the date line within its tile budget",()=>{
   const {atlasForGround}=load("night-view")
   for(const samples of [

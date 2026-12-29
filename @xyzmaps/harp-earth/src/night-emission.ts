@@ -129,7 +129,7 @@ const roads = `
 ${fixtureShader}
 #endif
 uniform sampler2D roadAtlas;
-uniform float roadFade;
+uniform float roadFade, roadReach;
 uniform vec4 roadScale;
 uniform vec2 roadGain, facilityGain;
 uniform vec4 previousRoadUv,nearRoadUv;
@@ -145,7 +145,7 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
   // Replace the unresolved component as the projected footprint shrinks.
   // The area average sets a bounded correction for density before tone mapping.
   if(budget.x>=0.){
-   float resolve=(1.-smoothstep(30.,240.,footprint))*(1.-smoothstep(145.,235.,height));
+   float resolve=(1.-smoothstep(30.,240.,footprint))*roadReach;
    vec4 mean=atlas, bloom=atlas;
    #if __VERSION__ >= 300
     float level=clamp(log2(16.*gain),0.,4.);
@@ -175,6 +175,12 @@ void roadLayer(inout vec3 lit,vec2 roadCoord,vec2 uv,float signal,float night,fl
                vec3(.82,1.07,1.24)*energy.b+vec3(1.18,.98,.76)*energy.a);
    // Keep the brightest sources visible through the overlapping pools of light.
    float source=energy.r+.72*(energy.g+energy.b+energy.a);
+   // At orbital scale the mapped lines are mostly arterials. Keep a textured
+   // neighborhood component, especially where smaller streets are absent.
+   float orbit=smoothstep(145.,350.,height);
+   float core=smoothstep(.10,.53,source);
+   detail*=1.+orbit*(.78*core-.25);
+   detail+=orbit*urban*budget.rgb*norm*.23*detailGain*detailGain;
    detail*=1.+blocks*(.29-.18*urban+1.55*smoothstep(.21,.81,source));
    detail*=1.+nearField*(1.-.85*urban+.85*smoothstep(.1,.6,energy.g+energy.b+energy.a));
    lit+=night*edge*resolve*(detail/norm-budget.rgb);

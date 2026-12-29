@@ -58,6 +58,7 @@ const fragment = `precision highp float;
  uniform vec4 roadUv;
  ${nightEmissionModule.roads}
  #endif
+ uniform mat4 inverseProjection;
  ${EarthAtmosphere.glsl}
  #ifdef EARTH_AERIAL_ATLAS
  ${aerialViewModule.coordinates}
@@ -374,7 +375,7 @@ ${localShadowsModule.glsl}
   if(nightRadiance>0. && regionalNight>0.){
    // Use camera depth for exposure so the edges of a level surface do not brighten.
    float lightDepth=-(viewMatrix*vec4(delta,0.)).z;
-   budget=districtEmission(signal,pixelMetres,lightDepth,-dot(radial,delta)/max(distance,.00001));
+   budget=districtEmission(signal,pixelMetres,lightDepth,-dot(radial,delta)/max(distance,.00001),inverseProjection[1][1]);
    lit*=1.-.9*night*smoothstep(1.3,12.,lightDepth);
   }
   #endif

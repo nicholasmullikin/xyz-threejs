@@ -30,12 +30,14 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
     const nearRoadUv = { value: new THREE.Vector4() };
     const nearRoadScale = { value: new THREE.Vector3() };
     const facilityGain = { value:new THREE.Vector2() };
-    const shared = { facilityGain, roadFade, roadGain, roadScale, previousRoadUv, nearRoadUv, nearRoadScale };
+    const roadReach = { value: 1 };
+    const shared = { roadReach, facilityGain, roadFade, roadGain, roadScale, previousRoadUv, nearRoadUv, nearRoadScale };
     if (sky.uniforms.fallbackRoadUv) Object.assign(sky.uniforms,shared);
     let candidate: string | undefined, candidateAt=0, inFlight=false, lastFade=0;
     function stop(clearCache=false) {
         detail?.clear();
         roadFade.value=0;
+        stats.lightView=undefined;
         stats.regionalTilesReady=stats.facilityLights=0;
         stats.bridgeLights=stats.buildingLights=stats.roadLights=0;
         candidate=undefined; inFlight=false;
@@ -268,9 +270,13 @@ function createRoads(THREE: typeof import("../three"), map: import("@xyzmaps/har
         // Disabled is the default and must not inspect camera/target each frame.
         if (!stats.enabled || !supported) return;
         const target=map.target, altitude=map.camera.position.length()/1000-6378.137;
+        const detailHeight=radiance && detail && altitude>145 && !globalThis.navigator?.connection?.saveData
+            ? nightViewModule.default.roadDetailHeight(altitude,map.targetDistance,map.focalLength,map.camera.projectionMatrix.elements[5])
+            : altitude;
         const active=mode==="a" && !document.hidden && environment.uniforms.lightsEnabled.value>0 &&
-            (detail || altitude>.25) && altitude<(detail?240:18) && target && (!detail || Math.abs(target.latitude)<85) && targetIsDark(target,sky.uniforms.sunDirection.value);
+            (detail || altitude>.25) && detailHeight<(detail?240:18) && target && (!detail || Math.abs(target.latitude)<85) && targetIsDark(target,sky.uniforms.sunDirection.value);
         if (!active) { if (desired || atlas || worker) stop(); return; }
+        roadReach.value=1-THREE.MathUtils.smoothstep(detailHeight,145,235);
         if(facilityMode){
             const sun=sky.uniforms.sunDirection.value;
             const local=(36+target.longitude/15-Math.atan2(sun.y,sun.x)*12/Math.PI)%24;
