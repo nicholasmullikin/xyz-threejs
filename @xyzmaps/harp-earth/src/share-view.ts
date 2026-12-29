@@ -23,7 +23,9 @@ function cameraPose(value: string | null) {
         latitude > 85 ||
         longitude < -180 ||
         longitude > 180 ||
-        altitude < -500 ||
+        // Ocean targets can be on the seabed. A deeper target still needs an above-water eye.
+        altitude < -12000 ||
+        (altitude < -500 && altitude + distance * Math.cos(tilt * Math.PI / 180) < 0) ||
         altitude > 9000 ||
         distance < 20 ||
         // Slant range can exceed the 40,000 km photo altitude. Allow the opening orbit.

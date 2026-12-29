@@ -964,6 +964,9 @@ test("shared cameras validate all coordinates and terrain URLs omit embedded cre
   assert.equal(cameraPose("34,-119,10,250,75,-10").heading, 350)
   assert.equal(cameraPose("-5,24,-58,40000349.82,0.59,-44").distance, 40000349.82)
   assert.equal(cameraPose("34,-119,0,62500001,0,0"), undefined)
+  assert.ok(cameraPose("-5,-83,-2258,40002494,0.53,-42"))
+  assert.equal(cameraPose("-5,-83,-2258,2300,60,0"), undefined)
+  assert.equal(cameraPose("-5,-83,-12001,40000000,0,0"), undefined)
   for (const value of [
     "",
     "34,-119,10,250,75",
