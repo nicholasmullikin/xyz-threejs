@@ -48,7 +48,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 const mean = (values: number[]) =>
     values.length ? round(values.reduce((a, b) => a + b, 0) / values.length) : null;
 
-export function benchmark(map: MapView | OrbitView, startup: () => boolean) {
+export function benchmark(map: MapView | OrbitView, startup: () => boolean, gpuTimer: boolean) {
     const gl = map.renderer.getContext();
     const parallel = gl.getExtension("KHR_parallel_shader_compile");
     const linking = new Map<WebGLProgram, number>();
@@ -109,7 +109,21 @@ export function benchmark(map: MapView | OrbitView, startup: () => boolean) {
         tiles = 0,
         triangles = 0,
         width = 0,
-        height = 0;
+        height = 0,
+        minWidth = 0,
+        minHeight = 0,
+        maxWidth = 0,
+        maxHeight = 0,
+        changes = 0;
+    const scales = { nativeMs: 0, scale80Ms: 0, scale65Ms: 0, scale50Ms: 0, otherScaleMs: 0 };
+    let scale: keyof typeof scales | undefined;
+    let sceneWidth = 0,
+        sceneHeight = 0,
+        displayed = start;
+    function account(now: number) {
+        if (scale) scales[scale] += now - displayed;
+        displayed = now;
+    }
     const cpu: number[] = [],
         gpu: number[] = [],
         clouds: number[] = [],
@@ -118,11 +132,38 @@ export function benchmark(map: MapView | OrbitView, startup: () => boolean) {
     const cloudCpu: number[] = [],
         resolveCpu: number[] = [];
     const previous = map.camera.matrixWorld.clone();
+    function resolution(now: number, w: number, h: number) {
+        if (!w || !h) return;
+        account(now);
+        if (width && (w !== width || h !== height)) changes++;
+        width = w;
+        height = h;
+        if (!minWidth || w * h < minWidth * minHeight) {
+            minWidth = w;
+            minHeight = h;
+        }
+        if (w * h > maxWidth * maxHeight) {
+            maxWidth = w;
+            maxHeight = h;
+        }
+        const matches = (ratio: number) =>
+            Math.abs(w - gl.drawingBufferWidth * ratio) <= 1 &&
+            Math.abs(h - gl.drawingBufferHeight * ratio) <= 1;
+        scale = matches(1)
+            ? "nativeMs"
+            : matches(0.8)
+              ? "scale80Ms"
+              : matches(0.65)
+                ? "scale65Ms"
+                : matches(0.5)
+                  ? "scale50Ms"
+                  : "otherScaleMs";
+    }
     return {
         scene() {
             const target = map.renderer.getRenderTarget();
-            width = target?.width ?? gl.drawingBufferWidth;
-            height = target?.height ?? gl.drawingBufferHeight;
+            sceneWidth = target?.width ?? gl.drawingBufferWidth;
+            sceneHeight = target?.height ?? gl.drawingBufferHeight;
         },
         cpu(name: string, ms: number) {
             if (name === "cloudVolume") cloudCpu.push(ms);
@@ -135,6 +176,7 @@ export function benchmark(map: MapView | OrbitView, startup: () => boolean) {
         },
         frame(ms: number) {
             const now = performance.now();
+            resolution(now, sceneWidth, sceneHeight);
             // Completion is an upper bound at frame cadence. LINK_STATUS could stall the pipeline.
             if (parallel)
                 for (const [program, submitted] of linking) {
@@ -160,7 +202,11 @@ export function benchmark(map: MapView | OrbitView, startup: () => boolean) {
             for (const undo of restore) undo();
         },
         result() {
-            const elapsed = performance.now() - start;
+            const now = performance.now();
+            account(now);
+            const elapsed = now - start;
+            for (const key of Object.keys(scales) as (keyof typeof scales)[])
+                scales[key] = Math.round(scales[key]);
             const gaps = Object.values(phases)
                 .flat()
                 .sort((a, b) => a - b);
@@ -192,6 +238,17 @@ export function benchmark(map: MapView | OrbitView, startup: () => boolean) {
                 shaders,
                 tiles: frames ? Math.round(tiles / frames) : null,
                 triangles: frames ? Math.round(triangles / frames) : null,
+                webgl: map.renderer.capabilities.isWebGL2 ? 2 : 1,
+                gpuTimer: Number(gpuTimer),
+                parallelCompile: Number(!!parallel),
+                bufferWidth: gl.drawingBufferWidth,
+                bufferHeight: gl.drawingBufferHeight,
+                minWidth: minWidth || null,
+                minHeight: minHeight || null,
+                maxWidth: maxWidth || null,
+                maxHeight: maxHeight || null,
+                changes,
+                ...scales,
                 width: width || null,
                 height: height || null
             };

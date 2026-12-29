@@ -167,7 +167,7 @@ function createProfiler(map: import("@xyzmaps/harp-mapview").MapView | import("@
     return {
         startBenchmark(startup: () => boolean) {
             if (disposed || session) return;
-            const current = session = benchmark(map, startup);
+            const current = session = benchmark(map, startup, !!api);
             firstFrame = frame + 1;
             return () => {
                 if (session !== current) return;
@@ -288,41 +288,33 @@ function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, p
         fast = 0,
         previousMovement = -Infinity;
     const cadence = frameCadenceModule.createFrameCadence();
-    let raf: number | undefined, previousTick: number | undefined, lastFrame: number | undefined;
+    let lastDraw: number | undefined;
     function stopCadence() {
-        if (raf !== undefined) cancelAnimationFrame(raf);
-        raf = previousTick = lastFrame = undefined;
+        lastDraw = undefined;
         level = cadence.reset(level);
-    }
-    function tick(now: number) {
-        raf = undefined;
-        if (!map.cameraIsMoving || document.hidden) {
-            stopCadence();
-            return;
-        }
-        // A user pausing between input events is not a slow renderer.
-        if (previousTick !== undefined && lastFrame !== map.frameNumber)
-            level = cadence.observe(now, now - previousTick, level, scales.length - 1);
-        previousTick = now;
-        lastFrame = map.frameNumber;
-        raf = requestAnimationFrame(tick);
     }
     function observe(now: number) {
         if (!map.cameraIsMoving || document.hidden) {
-            if (raf !== undefined) stopCadence();
+            if (lastDraw !== undefined) stopCadence();
             if (map.dynamicPixelRatio !== undefined) map.dynamicPixelRatio = undefined;
             slow = fast = 0;
             return;
         }
-        if (now - previousMovement > 15000) level = initialLevel;
+        if (now - previousMovement > 15000) {
+            stopCadence();
+            level = initialLevel;
+        }
         previousMovement = now;
         const ms = profiler.gpuFrameMs();
         // A supported timer can stop delivering results or repeatedly report disjoint.
         if (ms === undefined || (profiler.gpuSample === lastSample && now - lastTiming > 1500)) {
             slow = fast = 0;
-            if (raf === undefined) raf = requestAnimationFrame(tick);
+            // AfterRender runs once per Earth draw, even when the browser ticks faster.
+            if (lastDraw !== undefined)
+                level = cadence.observe(now, now - lastDraw, level, scales.length - 1);
+            lastDraw = now;
         } else if (profiler.gpuSample !== lastSample) {
-            if (raf !== undefined) stopCadence();
+            if (lastDraw !== undefined) stopCadence();
             lastTiming = now;
             lastSample = profiler.gpuSample;
             slow = ms > 21 ? slow + 1 : 0;

@@ -228,8 +228,11 @@ test("navigation without GPU timers keeps a lower resolution only when frame del
   assert.equal(level, 0, "constant refresh or CPU bottleneck restores native resolution")
   sample(150, 33)
   assert.equal(level, 0, "cooldown prevents repeated trials")
-  control.reset()
-  sample(18, 40)
+  level = control.reset(level)
+  sample(16, 40)
+  assert.equal(level, 0, "short gestures retain the failed trial cooldown")
+  t += 7000
+  sample(8, 40)
   assert.equal(level, 1)
   sample(28, 23)
   assert.equal(level, 1, "faster delivery preserves the improvement")
@@ -288,44 +291,39 @@ test("one expensive GPU query cannot reduce background quality", () => {
   assert.equal(quality.level, 2, "CPU pressure alone is sufficient")
 })
 
-test("navigation uses cadence when supported GPU timers stall, then releases it", () => {
+test("completed draws drive fallback when GPU timers stall, and returning timers cancel trials", t => {
   const { createNavigationQuality } = load("performance")
-  const saved = ["document", "requestAnimationFrame", "cancelAnimationFrame"].map(
-    key => [key, (global as Record<string, unknown>)[key]] as const,
-  )
-  let callback
-  ;(global as Record<string, unknown>).document = { hidden: false }
-  global.requestAnimationFrame = fn => { callback = fn; return 1 }
-  global.cancelAnimationFrame = () => { callback = undefined }
-  try {
-    const map: {pixelRatio: number; cameraIsMoving: boolean; frameNumber: number; dynamicPixelRatio?: number} = { pixelRatio: 1, cameraIsMoving: true, frameNumber: 0 }
-    const profiler = { gpuSupported: true, gpuSample: 1, gpuFrameMs: (): number | undefined => 30 }
-    const nav = createNavigationQuality(map, profiler)
-    nav.observe(0)
-    nav.observe(1200)
-    assert.equal(callback, undefined)
-    for (let i = 0; i < 18; i++) {
-      const now = 1600 + 50 * i
-      map.frameNumber++
-      nav.observe(now)
-      callback!(now)
-    }
-    assert.equal(map.dynamicPixelRatio, 0.8)
-    profiler.gpuSample++
-    nav.observe(2600)
-    assert.equal(callback, undefined)
-    assert.equal(map.dynamicPixelRatio, undefined, "discard unfinished trial")
-    profiler.gpuFrameMs = () => undefined
-    nav.observe(2700)
-    assert.equal(typeof callback, "function")
-    nav.dispose()
-    assert.equal(callback, undefined)
-  } finally {
-    for (const [key, value] of saved) {
-      if (value === undefined) delete (global as Record<string, unknown>)[key]
-      else (global as Record<string, unknown>)[key] = value
-    }
-  }
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "document")
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { hidden: false } })
+  t.after(() => {
+    if (saved) Object.defineProperty(globalThis, "document", saved)
+    else Reflect.deleteProperty(globalThis, "document")
+  })
+  const map = { pixelRatio: 1, cameraIsMoving: true, dynamicPixelRatio: undefined }
+  const profiler = { gpuSample: 1, gpuFrameMs: (): number | undefined => 30 }
+  const nav = createNavigationQuality(map, profiler)
+  nav.observe(0)
+  nav.observe(1200)
+  for (let i = 0; i <= 8; i++) nav.observe(1600 + 40 * i)
+  assert.equal(map.dynamicPixelRatio, 0.8)
+  profiler.gpuSample++
+  nav.observe(1960)
+  assert.equal(map.dynamicPixelRatio, undefined, "discard unfinished trial")
+  profiler.gpuFrameMs = () => undefined
+  for (let i = 0; i <= 8; i++) nav.observe(2000 + 40 * i)
+  assert.equal(map.dynamicPixelRatio, 0.8)
+  nav.observe(3000)
+  assert.equal(map.dynamicPixelRatio, undefined, "a long pause interrupts the probe")
+  nav.dispose()
+})
+
+test("the guided flight holds at both ends and follows elapsed time", () => {
+  const { benchmarkPose } = require("../@xyzmaps/harp-examples/src/earth/benchmark-flight.ts")
+  assert.deepEqual(benchmarkPose(0), benchmarkPose(1000))
+  assert.equal(benchmarkPose(3000).distance, 400000)
+  assert.equal(benchmarkPose(6100).target.longitude, -122.2)
+  assert.equal(benchmarkPose(7900).tilt, 30)
+  assert.deepEqual(benchmarkPose(9000), benchmarkPose(10000))
 })
 
 test("navigation scales a capped 4K cloud target without sacrificing settled detail", () => {
@@ -392,11 +390,14 @@ test("benchmark distinguishes uploaded texels from allocation and compressed byt
   assert.equal(uploadBytes("texImage3D", [0,0,rgba,8,4,2,0,rgba,0x140b,new Uint16Array(256)]), 512)
   assert.equal(uploadBytes("compressedTexImage2D", [0,0,1,8,4,0,new Uint8Array(16)]), 16)
 })
-test("a manual session isolates samples and restores the context even on disposal", () => {
+test("a manual session isolates samples and restores the context even on disposal", t => {
+  let now = 0
+  t.mock.method(performance, "now", () => now)
+  let target: {width:number, height:number} | null = null
   const listeners = new Map()
   const upload = () => {}
   const gl = {getExtension: () => null, texImage2D: upload, drawingBufferWidth: 400, drawingBufferHeight: 260}
-  const renderer = { getContext: () => gl, capabilities: {}, render() {}, getRenderTarget:()=>null,
+  const renderer = { getContext: () => gl, capabilities: {}, render() {}, getRenderTarget:()=>target,
     info:{render:{triangles:12}} }
   const matrix = {clone:()=>({equals:()=>true,copy() {}})}
   const scene = {userData:{}}
@@ -406,12 +407,22 @@ test("a manual session isolates samples and restores the context even on disposa
   assert.notEqual(gl.texImage2D,upload)
   assert.equal(p.startBenchmark(()=>true),undefined)
   for(let i=0;i<3;i++){
+    target = i === 1 ? {width:260,height:169} : null
+    now += 20
     listeners.get("render")()
     Reflect.apply(renderer.render, renderer, [scene,{}])
     listeners.get("didrender")()
   }
+  now += 10
   const result = run()
   assert.equal(result.width,400)
+  assert.equal(result.minWidth,260)
+  assert.equal(result.maxHeight,260)
+  assert.equal(result.changes,2)
+  assert.equal(result.nativeMs,30)
+  assert.equal(result.scale65Ms,20)
+  assert.equal(result.gpuTimer,0)
+  assert.equal(result.parallelCompile,0)
   assert.equal(result.frames,3)
   assert.equal(result.triangles,12)
   assert.equal(result.gpuMs,null)

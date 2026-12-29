@@ -7,6 +7,7 @@ import { attachBackdrop } from "./demo-backdrop";
 import {
     beginOrbit, cameraPose, createOrbitView, earthPixelRatio, softwarePixelRatio, softwareRasterizer
 } from "@xyzmaps/harp-earth/orbit";
+import { benchmarkPose } from "./benchmark-flight";
 import { openingFlight } from "./opening-flight";
 
 export async function main() {
@@ -103,16 +104,26 @@ export async function main() {
     const startBenchmark = (event: Event) => {
         const accept: unknown = (event as CustomEvent<unknown>).detail;
         if (typeof accept !== "function") return;
+        const guided = event.type === "earth-benchmark-flight";
+        const view = active;
+        if (guided && (backdrop || !view?.earth || flight?.playing || canvas.style.opacity === "0")) return;
         const finish = engine()?.performance.startBenchmark(() => !!flight?.playing || firstGlobeMs === null);
-        if (finish) accept(() => {
+        if (!finish) return;
+        const saved = guided && view && {
+            target: view.target.clone(), distance: view.targetDistance, heading: view.heading, tilt: view.tilt
+        };
+        accept(() => {
             const result = finish();
+            if (saved && view && !view.disposed) view.lookAt(saved);
             if (!result) return;
             const opening = performance.getEntriesByName("earth-opening-sphere")[0];
             return { ...result, firstGlobeMs: opening ? Math.round(opening.startTime) : firstGlobeMs, texturedMs };
-        });
+        }, saved ? (ms: number) => view?.lookAt(benchmarkPose(ms)) : undefined);
     };
-    window.addEventListener("earth-benchmark", startBenchmark);
-    map.addEventListener(MapViewEventNames.Dispose, () => window.removeEventListener("earth-benchmark", startBenchmark));
+    for (const type of ["earth-benchmark", "earth-benchmark-flight"]) {
+        window.addEventListener(type, startBenchmark);
+        map.addEventListener(MapViewEventNames.Dispose, () => window.removeEventListener(type, startBenchmark));
+    }
     window.frameElement?.dispatchEvent(new Event("earth-benchmark-ready"));
     if (!backdrop) flight?.play(setSunHour);
     if (backdrop) {
