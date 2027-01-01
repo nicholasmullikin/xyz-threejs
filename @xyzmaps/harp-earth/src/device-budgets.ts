@@ -38,6 +38,20 @@ function softwareRasterizer(gl: WebGLRenderingContext | WebGL2RenderingContext) 
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
     return !!debug && surface.test(String(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)));
 }
+export function groundDefaults(
+    device: DeviceHints | undefined,
+    renderer: WebGLRenderer,
+    coarse = globalThis.matchMedia?.("(pointer: coarse)").matches
+) {
+    const { isWebGL2, maxTextures } = renderer.capabilities;
+    const link = device?.connection;
+    const conserve = link?.saveData || maxTextures < 16 || softwareRasterizer(renderer.getContext());
+    const detailed = !conserve && isWebGL2 && !coarse && deviceBudgets(device).rasterMiB > 48;
+    return {
+        reflection: conserve ? "shared" : detailed ? "coastal" : "waves",
+        lamps: detailed && (!link?.effectiveType || link.effectiveType === "4g")
+    };
+}
 function compressLocalImagery(device: DeviceHints | undefined, renderer: WebGLRenderer) {
     const link = device?.connection;
     return (device?.hardwareConcurrency ?? 0) >= 4 && !link?.saveData &&

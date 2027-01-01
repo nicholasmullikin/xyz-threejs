@@ -3,6 +3,7 @@ import type { VectorTileFeature } from "@mapbox/vector-tile";
 interface BuildingChunk {
     position: Float32Array; normal: Int16Array; uv: Float32Array; baseUv: ReturnType<typeof tileCoordinates.pack>;
     color: Uint8Array; facadeData: Uint16Array; tileUv: ReturnType<typeof tileCoordinates.pack>; index: Uint16Array;
+    fixtures?: Uint16Array;
 }
 import * as water from "./water-mask.ts";
 // OpenMapTiles building footprints -> batched globe geometry, off the render thread.
@@ -13,6 +14,8 @@ import { Color } from "three";
 import { R } from "./math.ts";
 import * as tileCoordinates from "./building-coordinates.ts";
 import * as roofShapes from "./roof-shapes.ts";
+import { siteLights, propertyKey, wallFixtures } from "./exterior-fixtures.ts";
+import { regionalLanduse, type Venue } from "./regional-landuse.ts";
 const TAU = Math.PI * 2;
 // Adjacent source IDs are often consecutive. Decorrelate finish from window spacing.
 const masonry = [[119, 102, 93], [135, 124, 112], [154, 148, 137], [117, 115, 112]];
@@ -64,11 +67,26 @@ export function parseBuildingColor(value: unknown) {
     const gray = (rgb[0] + rgb[1] + rgb[2]) / 3;
     return rgb.map(channel => Math.round(gray + (channel - gray) * 0.4));
 }
+// A merged vector feature may include disconnected towers and courtyards.
+function containsPoint(rings: Point[][], x: number, y: number) {
+    let inside=false;
+    for (const ring of rings) for (let i=0,j=ring.length-1;i<ring.length;j=i++){
+        const a=ring[i], b=ring[j];
+        if ((a.y>y)!==(b.y>y) && x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x) inside=!inside;
+    }
+    return inside;
+}
+
 export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, roofTags?: ReturnType<typeof import("./roof-tags").splitRoofTags>["tags"], includeWater=false) {
     const layers = new VectorTile(new Pbf(buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer))).layers;
     const layer=layers.building;
+    const forecourts: [number, number][] = [];
+    const venues: Venue[] = [];
+    const shops = new Array<[number, number][]>(64);
+    const landuse = z === 14 ? regionalLanduse(layers, forecourts, venues, shops) : undefined;
     const extent = layer?.extent || 4096,
         origin = world(extent / 2, extent / 2, z, x, y, extent);
+    const tileMeters = TAU * Math.hypot(origin[0], origin[1]) / 2**z;
     // Uint16 indices work on WebGL 1 even without OES_element_index_uint.
     const chunks: BuildingChunk[] = [];
     let pos: number[] = [],
@@ -78,7 +96,8 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
         colors: number[] = [],
         facades: number[] = [],
         tileUv: number[] = [],
-        index: number[] = [];
+        index: number[] = [],
+        fixtures: number[] = [];
     const flush = () => {
         if (!index.length) return;
         chunks.push({
@@ -89,7 +108,8 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
             color: new Uint8Array(colors),
             facadeData: new Uint16Array(facades),
             tileUv: tileCoordinates.pack(tileUv),
-            index: new Uint16Array(index)
+            index: new Uint16Array(index),
+            fixtures: fixtures.length ? new Uint16Array(fixtures) : undefined
         });
         pos = [];
         normals = [];
@@ -99,22 +119,23 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
         facades = [];
         tileUv = [];
         index = [];
+        fixtures = [];
     };
     const reserve = (count: number) => {
         if (pos.length / 3 + count > 65535) flush();
     };
     let count = 0, shapedRoofs = 0;
-    const vertex = (p: number[], normal: number[], wallUv: number[], center: number[], color: number[], seed: number, xy: { x: number; y: number; }, belowRoof = 0) => {
+    const vertex = (p: number[], normal: number[], wallUv: number[], center: number[], color: number[], seed: number, xy: { x: number; y: number; }, belowRoof = 0, venue = 0) => {
         pos.push(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]);
         normals.push(...normal);
         uv.push(...wallUv);
         base.push(...center);
         colors.push(...color);
-        // Decimetres below the eave share the seed slot on eight-attribute devices.
-        facades.push(seed, Math.min(65535, Math.round(belowRoof * 10)));
+        // Fourteen bits cover the 1 km height limit in decimetres. No extra vertex attribute.
+        facades.push(seed, venue * 16384 + Math.min(16383, Math.round(belowRoof * 10)));
         tileUv.push(xy.x / extent, xy.y / extent);
     };
-    const quad = (points: number[][], tex: number[][], center: number[], color: number[], seed: number, xy: {x: number; y: number}[], desired: number[]) => {
+    const quad = (points: number[][], tex: number[][], center: number[], color: number[], seed: number, xy: {x: number; y: number}[], desired: number[], venue: number) => {
         const a = points[1].map((v: number, i: number) => v - points[0][i]);
         const b = points[2].map((v: number, i: number) => v - points[0][i]);
         let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -128,10 +149,11 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
         const first = pos.length / 3;
         for (let i = 0; i < 4; i++) {
             const depth = i < 2 ? tex[3 - i][1] - tex[i][1] : 0;
-            vertex(points[i], n, tex[i], center, color, seed, xy[i], depth);
+            vertex(points[i], n, tex[i], center, color, seed, xy[i], depth, venue);
         }
         if (reverse) index.push(first, first + 2, first + 1, first, first + 3, first + 2);
         else index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+        return first;
     };
     // Keep dense batches local so the GPU can skip city blocks outside the
     // camera frustum. Preserve the source feature index for deterministic colors.
@@ -272,8 +294,50 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
                 }
                 }
                 let ringOffset = 0;
+                const property = propertyKey(x + center[0], y + center[1]);
+                const zone = landuse?.(center[0], center[1]);
+                const span=Math.max(maxX-minX,maxY-minY)*tileMeters/extent;
+                let venue=0;
+                if (!bottom && top>=14 && span>=24 && props.lit!=="no" && props.lit!==false) {
+                    for (const v of venues) {
+                        const px=v.x*extent, py=v.y*extent;
+                        if (px<minX || px>maxX || py<minY || py>maxY || !containsPoint(rings,px,py)) continue;
+                        if (!v.hotel) { venue=3; continue; }
+                        venue=top>=32 && span>=90 && venues.some(p=>!p.hotel &&
+                            Math.hypot(p.x-v.x,p.y-v.y)*tileMeters<200) ? 2 : 1;
+                        break;
+                    }
+                }
+                // POI labels are usually inside the shop. Move each light to its nearest exterior wall.
+                const walls = shaped ? shaped.walls : rings;
+                let doors: Map<number, number[]> | undefined;
+                if (landuse && !bottom && wallFamily !== 3 && props.lit !== "no" && props.lit !== false) {
+                    for (let k = Math.max(0, Math.floor(minY * shops.length / extent));
+                        k < shops.length && k * extent <= maxY * shops.length; k++) {
+                        if (!shops[k]) continue;
+                        for (const [u,v] of shops[k]) {
+                            const px = u * extent, py = v * extent;
+                            if (px < minX || px > maxX || py < minY || py > maxY || !containsPoint(rings, px, py)) continue;
+                            let nearest = -1, offset = 0, best = (18 * extent / tileMeters) ** 2;
+                            const wall = walls[0];
+                            for (let i = 0; i < wall.length; i++) {
+                                const a = wall[i], b = wall[(i+1)%wall.length];
+                                const dx = b.x - a.x, dy = b.y - a.y, len = dx*dx + dy*dy;
+                                if (len < (3 * extent / tileMeters) ** 2) continue;
+                                const t = Math.max(.1, Math.min(.9, ((px-a.x)*dx + (py-a.y)*dy)/len));
+                                const d = (px-a.x-t*dx)**2 + (py-a.y-t*dy)**2;
+                                if (d < best) { nearest = i; offset = t; best = d; }
+                            }
+                            if (nearest < 0) continue;
+                            doors ??= new Map();
+                            const offsets = doors.get(nearest) ?? [];
+                            offsets.push(offset);
+                            doors.set(nearest, offsets);
+                        }
+                    }
+                }
                 const exteriorSign = Math.sign(signedArea(outer));
-                for (const ring of shaped ? shaped.walls : rings) {
+                for (const ring of walls) {
                     let along = 0;
                     for (let j = 0; j < ring.length; j++) {
                         const a = ring[j],
@@ -293,7 +357,7 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
                             up[2] * edge[0] - up[0] * edge[2],
                             up[0] * edge[1] - up[1] * edge[0]
                         ].map(v => v * exteriorSign);
-                        quad(
+                        const first = quad(
                             [pa, pb, qb, qa],
                             [
                                 [along, bottom],
@@ -305,8 +369,11 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
                             wallTint,
                             wallSeed,
                             [a, b, b, a],
-                            desired
+                            desired, ringOffset ? 0 : venue
                         );
+                        if (first !== undefined && !bottom && !ringOffset && wallFamily !== 3 && zone !== undefined && props.lit !== "no" && props.lit !== false) {
+                            wallFixtures(fixtures, first, a, b, extent, property, zone, along, length, Math.min(ha, hb), doors?.get(j));
+                        }
                         along += length;
                     }
                     ringOffset += ring.length;
@@ -316,5 +383,7 @@ export function buildTile(buffer: ArrayBuffer, z: number, x: number, y: number, 
         }
         flush();
     }
-    return { origin, count, shapedRoofs, chunks, water:includeWater?water.waterMask(layers.water, layers.transportation):undefined };
+    // Keep mapped lots on campuses or next to businesses, regardless of POI order.
+    const sitePoles = landuse ? siteLights(layers.transportation, y, forecourts.filter(([u,v]) => landuse(u,v) >= 5 || landuse(u,v) === 2), landuse, x, layers.aeroway) : undefined;
+    return { origin, count, shapedRoofs, chunks, sitePoles, water:includeWater?water.waterMask(layers.water, layers.transportation):undefined };
 }

@@ -69,12 +69,13 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
     }
     const visibleRecords: GroundRecord[] = [];
     let renderFrame = 0;
-    function sampledHeight(record: GroundRecord, u: number, v: number) {
-        samplePosition(record, u, v, vector);
+    function sampledHeight(record: GroundRecord, u: number, v: number, normal?: Vector3) {
+        samplePosition(record, u, v, vector, undefined, normal);
+        normal?.transformDirection(record.matrix);
         return vector.applyMatrix4(record.matrix).length() - R;
     }
     let lastRecord: GroundRecord | undefined;
-    function heightAtMercator(mx: number, my: number) {
+    function heightAtMercator(mx: number, my: number, normal?: Vector3) {
         mx -= Math.floor(mx);
         if (
             lastRecord?.lastVisible === renderFrame &&
@@ -85,7 +86,7 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
             my < lastRecord.bottom
         ) {
             const n = lastRecord.scale;
-            return sampledHeight(lastRecord, (mx - lastRecord.left) * n, (my - lastRecord.top) * n);
+            return sampledHeight(lastRecord, (mx - lastRecord.left) * n, (my - lastRecord.top) * n, normal);
         }
         let sample, fallback, u, v, fallbackU, fallbackV;
         for (let n = maxScale; n >= minScale && !sample; n /= 2) {
@@ -116,9 +117,9 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         // offscreen. Onscreen foundations and input follow the displayed mesh.
         if (sample) {
             lastRecord = sample;
-            return sampledHeight(sample, u!, v!);
+            return sampledHeight(sample, u!, v!, normal);
         }
-        return fallback ? sampledHeight(fallback, fallbackU!, fallbackV!) : undefined;
+        return fallback ? sampledHeight(fallback, fallbackU!, fallbackV!, normal) : undefined;
     }
     function bestSurfaceAt(mx: number, my: number, ray?: import("three").Ray) {
         if (!source) return;
@@ -187,8 +188,11 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
         }
         return surface;
     }
-    function surfaceHeightAt(x: number,y: number){return survey?.groundAt(x,y)??heightAtMercator(x,y);}
-    terrainHeight.atMercator=(x: number,y: number)=>surfaceHeightAt(x,y)??0;
+    function surfaceHeightAt(x: number, y: number, normal?: Vector3) {
+        normal?.set(0, 0, 0);
+        return survey?.groundAt(x, y) ?? heightAtMercator(x, y, normal);
+    }
+    terrainHeight.atMercator=(x: number,y: number,normal?: Vector3)=>surfaceHeightAt(x,y,normal)??0;
     terrainHeight.nativeAtMercator=(x: number,y: number)=>heightAtMercator(x,y)??0;
     terrainHeight.sourceAtMercator=(x: number,y: number)=>bestSurfaceAt(x - Math.floor(x), y)?.height ?? heightAtMercator(x,y) ?? 0;
     terrainHeight.revisionForTile = (x: number, y: number, level: number) => {
@@ -235,9 +239,9 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
     const pickNative = createTerrainPicker(THREE, true);
     const centerRay = new THREE.Ray(), lastOrigin = new THREE.Vector3(), lastDirection = new THREE.Vector3();
     let centerRevision=-1, surveyRevision: number | undefined, lastTarget: Vector3 | undefined;
-    function pickRendered(ray: import("three").Ray, onHit?: (value: Hit) => void){
+    function pickRendered(ray: import("three").Ray, onHit?: (value: Hit) => void, finished = false){
         let record: Hit | undefined, measuredRecord: Hit | undefined;
-        const native=pickVisible(ray,visibleRecords, onHit && ((r) => { record = r; }));
+        const native=pickVisible(ray,visibleRecords, onHit && ((r) => { record = r; }), finished);
         const measured=survey?.pick(ray, onHit && ((r) => { measuredRecord = r; }));
         function result(point: Vector3 | undefined, selected: Hit | undefined) {
             if (selected) onHit?.(selected);
@@ -281,7 +285,8 @@ function createElevation(THREE: typeof import("../three"), map: import("@xyzmaps
                 lastDirection.copy(centerRay.direction);
                 centerRevision=geometryRevision;
                 surveyRevision=survey?.groundRevision;
-                lastTarget=pickRendered(centerRay);
+                // Camera distance drives LOD. Sampling its own transition can reverse it every frame.
+                lastTarget=pickRendered(centerRay, undefined, true);
             }
             return lastTarget?.clone();
         },

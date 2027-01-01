@@ -29,11 +29,13 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         reused: 0
     };
     const cloudBounds = new THREE.Vector2(0.35, 14);
+    const airSteps = 8;
     const material = new THREE.ShaderMaterial({
         uniforms: {
             ...sky.uniforms,
             ...uniforms,
             orbitalMix,
+            cloudAirSteps: { value: airSteps },
             cloudSteps: { value: status.steps },
             cloudStepRefinement: { value: 0 },
             cloudLayerLighting: { value: false },
@@ -44,9 +46,14 @@ function createClouds(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         transparent: !hasDepth,
         depthTest: true,
         depthWrite: hasDepth,
-        defines: { ATMOSPHERE_STEPS: 8, CLOUD_OFFSCREEN: hasDepth ? 1 : 0 },
+        // Keep the scattering loop compact where dynamic bounds are supported.
+        defines: {
+            ATMOSPHERE_STEPS: renderer.capabilities.isWebGL2 ? "cloudAirSteps" : airSteps,
+            CLOUD_OFFSCREEN: hasDepth ? 1 : 0
+        },
         vertexShader,
         fragmentShader: `precision highp float;varying vec2 ndc;uniform float cloudSteps,cloudStepRefinement;uniform bool cloudLayerLighting;uniform float cloudCameraAltitude;uniform vec2 cloudBounds;uniform mat4 inverseProjection;uniform mat3 cameraRotation;
+uniform int cloudAirSteps;
 #include <logdepthbuf_pars_fragment>
 ${Atmosphere.glsl}
 #define EARTH_LOCAL_LIGHTS
@@ -78,8 +85,12 @@ vec3 cloudLightingAt(vec3 dir,vec2 moment,float sampleDistance,float opacity){
  // In close cumulus, a scattering centroid can fall in a clear gap.
  // Give the measured column more weight as the probes cross separate lobes.
  float bank=cloudPreset==9.?(1.-smoothstep(18.,50.,sampleDistance))*(1.-smoothstep(0.,.3,dot(dir,up))):0.;
- float nearDensity=lightDensity(p+lightDir*.55,sampleDistance);
- float farDensity=lightDensity(p+lightDir*(farStep*(1.-.4*bank)),sampleDistance);
+ vec2 probes;
+ for(int i=0;i<2;i++){
+  float distanceToLight=i==0?.55:farStep*(1.-.4*bank);
+  probes[i]=lightDensity(p+lightDir*distanceToLight,sampleDistance);
+ }
+ float nearDensity=probes.x,farDensity=probes.y;
  float lightDepth=nearDensity*.85+farDensity*(farStep-.55);
  lightDepth=mix(lightDepth,.40*(meanDensity+nearDensity)+.25*farDensity,bank*.78);
  nearDensity=mix(nearDensity,meanDensity,.75*bank);
@@ -88,7 +99,7 @@ vec3 cloudLightingAt(vec3 dir,vec2 moment,float sampleDistance,float opacity){
  // Upward-facing opaque crowns intercept direct sun. Reuse the two light
  // probes so shaded banks and thin ice keep their softer illumination.
  float cap=smoothstep(.08,.70,-dot(dir,up))*smoothstep(.28,.88,opacity);
- radiance+=sunlight(p)*max(0.,dot(up,sunDirection))*cap*.42*exp(-lightDepth);
+ if(cloudCameraAltitude>20.)radiance+=sunlight(p)*max(0.,dot(up,sunDirection))*cap*.42*exp(-lightDepth);
  #endif
  return radiance;
 }
@@ -164,7 +175,7 @@ void main(){
  footprintRefinement*=1.-.5*regionalWeight(start);
  #elif EARTH_REGIONAL_CLOUDS == 1
  // Cached columns already integrate the vertical profile at two points.
- footprintRefinement*=.5;
+ if(cloudCameraAltitude>20.)footprintRefinement*=.5;
  #endif
  float slantRefinement=cloudStepRefinement*max(grazingRefinement,footprintRefinement);
  float split=0.;
@@ -178,6 +189,8 @@ void main(){
  bool useColumns=EARTH_DIRECT_CLOUDS==0&&start>=35.;
  #if EARTH_FORECAST_COLUMNS == 1
  useColumns=useColumns&&regionalWeight(start)>.001;
+ #else
+ useColumns=useColumns&&cloudCameraAltitude>20.;
  #endif
  float columnStart=start,columnEnd=start,columnSpan=1.;
  vec4 leftColumn=vec4(1.,0.,0.,0.),rightColumn=leftColumn;
@@ -278,16 +291,24 @@ void main(){
  // Light the front and rear scattering regions separately when both are
  // visible. One centroid can sit in a clear gap between separate decks.
  vec2 mean=scattering/weight;
- vec3 lighting;
- if(rearWeight>.001){
-  vec2 front=(scattering-rearScattering)/(weight-rearWeight),back=rearScattering/rearWeight;
-  float frontLOD=mix(first,front.x,smoothstep(.001,.025,rearWeight));
-  lighting=mix(cloudLightingAt(dir,front,frontLOD,weight),
-               cloudLightingAt(dir,back,back.x,weight),rearWeight/weight);
- }else{
-  lighting=cloudLightingAt(dir,mean,first,weight);
+ bool splitLight=rearWeight>.001;
+ vec2 front=splitLight?(scattering-rearScattering)/(weight-rearWeight):mean;
+ float frontLOD=mix(first,front.x,smoothstep(.001,.025,rearWeight));
+ // Keep one copy of the density and scattering code in the compiled program.
+ vec3 lighting=vec3(0.);
+ #if __VERSION__ >= 300
+ int layers=splitLight?2:1;
+ for(int layer=0;layer<layers;layer++){
+ #else
+ for(int layer=0;layer<2;layer++){
+  if(layer==1&&!splitLight)break;
+ #endif
+  vec2 moment=layer==0?front:rearScattering/rearWeight;
+  vec3 lit=cloudLightingAt(dir,moment,layer==0?frontLOD:moment.x,weight);
+  lighting=layer==0?lit:mix(lighting,lit,rearWeight/weight);
  }
  vec3 transmission;vec3 haze=atmosphere(cameraKm,dir,first,transmission);
+ haze+=cityAir(nightMap,lightsEnabled*regionalNight,dir,first);
  vec3 color=displayColor(lighting*transmission+haze);
  #if CLOUD_OFFSCREEN == 1
  color*=weight;
@@ -339,12 +360,25 @@ void main(){
     const reuse = createCloudReuse();
     let disposed = false,
         wasEnabled = false,
+        volumePrepared = false,
+        idleCompile: number | undefined,
         previousLights: ReturnType<typeof cloudLightingModule.lightSource> | undefined,
         budgetLimit: { pixels: number; steps: number; } | undefined;
+    function prepareVolume() {
+        idleCompile = undefined;
+        if (disposed || document.hidden || renderer.getContext().isContextLost()) return;
+        renderer.compile(cloudScene, map.camera);
+        volumePrepared = true;
+    }
     function update(enabled: boolean, noiseReady: boolean) {
         if (disposed) return;
+        if (idleCompile !== undefined) {
+            clearTimeout(idleCompile);
+            idleCompile = undefined;
+        }
         const altitude = map.camera.position.length() * 0.001 - 6378.137;
-        const regional = uniforms.cloudPreset.value === 0 && altitude > 20 ? 1 : 0;
+        const historical = Number(uniforms.cloudPreset.value === 0);
+        const regional = historical && altitude > 20;
         orbitalMix.value = regional ? THREE.MathUtils.smoothstep(altitude, 1200, 2600) : 0;
         // Toolbar zoom can outrun the noise download. Only the historical
         // regional deck has a coverage-only representation above the clouds.
@@ -374,6 +408,7 @@ void main(){
         if (status.contextLost) {
             reconstruction?.invalidate();
             reuse.invalidate();
+            volumePrepared = false;
             status.contextLost = false;
             status.historyFrames = 0;
         }
@@ -388,7 +423,8 @@ void main(){
             status.quality,
             hasDepth,
             budgetLimit ?? (status.quality === "low" ? mobileLimit : undefined),
-            sceneScale
+            sceneScale,
+            ("mapView" in map ? map.mapView : map)?.cameraIsMoving
         );
         Object.assign(status, budget);
         material.uniforms.cloudSteps.value = budget.steps;
@@ -401,19 +437,29 @@ void main(){
         material.uniforms.cloudLayerLighting.value = adaptive;
         material.uniforms.cloudCameraAltitude.value = altitude;
         // Let the compiler discard the column cache on the full-resolution path.
-        const direct = regional && budget.steps >= quality.high.steps ? 1 : 0;
+        const direct = historical && budget.steps >= quality.high.steps ? 1 : 0;
         const forecast = uniforms.cloudPreset.value < 0 ? 1 : 0;
-        const columns = regional || forecast;
-        if (material.defines.EARTH_FORECAST_COLUMNS !== forecast ||
-            material.defines.EARTH_REGIONAL_CLOUDS !== columns ||
+        // Keep the same program across the 20 km transition.
+        if (material.defines.EARTH_HISTORIC_CLOUDS !== historical ||
+            material.defines.EARTH_FORECAST_COLUMNS !== forecast ||
             material.defines.EARTH_DIRECT_CLOUDS !== direct) {
+            material.defines.EARTH_HISTORIC_CLOUDS = historical;
             material.defines.EARTH_FORECAST_COLUMNS = forecast;
-            material.defines.EARTH_REGIONAL_CLOUDS = columns;
+            material.defines.EARTH_REGIONAL_CLOUDS = historical || forecast;
             material.defines.EARTH_DIRECT_CLOUDS = direct;
             material.needsUpdate = true;
         }
         if (!reconstruction) return;
         if (orbitalMix.value === 1) {
+            // Without parallel compilation, wait for a gap between wind draws.
+            // Any intervening draw (including navigation) cancels the timer.
+            if (!volumePrepared && noiseReady && !budgetLimit && renderer.capabilities.isWebGL2) {
+                if (renderer.extensions.has("KHR_parallel_shader_compile")) prepareVolume();
+                else idleCompile = window.setTimeout(() => {
+                    prepareVolume();
+                    if (volumePrepared) renderer.getContext().flush();
+                }, 250);
+            }
             reconstruction.showOrbitalCoverage();
             status.historyFrames = 0;
             reuse.invalidate();
@@ -451,6 +497,7 @@ void main(){
             renderer.setScissorTest(false);
             renderer.setClearColor(0, 0);
             renderer.autoClear = true;
+            volumePrepared = true;
             reconstruction.render(renderer, cloudScene, budget.width, budget.height);
             status.draws += 2;
             status.historyFrames = reconstruction.frames;
@@ -498,6 +545,7 @@ void main(){
         dispose() {
             if (disposed) return;
             disposed = true;
+            clearTimeout(idleCompile);
             for (const mesh of composites) map.scene.remove(mesh);
             cloudScene.remove(volume);
             geometry.dispose();

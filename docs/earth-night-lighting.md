@@ -2,7 +2,7 @@
 
 ## Renderer and data
 
-The full-window example selects `nightDetail=facilities&nightImagery=radiance`. Add `lamps=1` to use OpenStreetMap fixture positions. Brightness, lamp height, color, occupancy and room interiors are estimates. The embedded background and the pinned WebGL 1 renderer keep their existing paths.
+The full-window example selects `nightDetail=facilities&nightImagery=radiance`. The viewer enables mapped OpenStreetMap lamps automatically on capable desktops. Override this with `lamps=0` or `lamps=1`. Brightness, lamp height, color, occupancy and room interiors are estimates. The embedded background and the pinned WebGL 1 renderer keep their existing paths.
 
 The renderer builds its 2048 × 1024 overview and overlapping regional windows from the same 2012 VIIRS pages it streams for local detail. It averages the square of the encoded value, then takes the square root. This preserves isolated lights across tile boundaries in the display model. It does not recover the original uncompressed radiometry.
 
@@ -12,6 +12,14 @@ The renderer builds its 2048 × 1024 overview and overlapping regional windows f
 - Large panes project the view into a shallow synthetic room. The effect fades by a pixel footprint of 0.13 pane widths or heights. Distant windows keep the original averaged emission. Mobile building shaders skip this calculation.
 
 The 113 derived static files total 1,408,108 bytes. The viewer requests only the overview and relevant windows. The measured overview is 38,402 bytes, down from 55,154 bytes for the old overview. There is no new hosting service or dependency.
+
+## Lights on approach
+
+The camera uses the depth of the ground near the middle of the view to choose nearby street and building detail. That keeps the foreground lit even when the camera points at a distant skyline. As the viewer approaches a building, individual windows and exterior fixtures take over from regional lighting.
+
+A fixture has a visible light source and a separate footprint on the surrounding surfaces. The pavement shader estimates reflectance from satellite imagery already in memory and falls back to a neutral material when imagery is missing. The projected light follows the displaced terrain triangle. Shadows in the daytime imagery can affect the result. Vehicle positions and occupied rooms are estimates.
+
+Open **Environment → On the ground → Advanced layers** to inspect individual layers. Reset restores the recommended layers without moving the camera.
 
 ## December 2026 comparison
 
@@ -232,5 +240,6 @@ node scripts/check-earth-night-zoom.cts /tmp/night-flight
 node scripts/check-earth-road-transition.cts /tmp/night-roads
 node scripts/check-earth-building-night.cts
 EARTH_NIGHT_RADIANCE=0 node scripts/check-earth-building-night.cts
+node scripts/check-earth-archives.cts
 node scripts/check-earth-pair.cts
 ```

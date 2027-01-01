@@ -1,6 +1,6 @@
 import { MapViewEventNames } from "@xyzmaps/harp-mapview/events";
 import * as THREE from "./three";
-import { WebGLRenderer } from "three";
+import { LinearSRGBColorSpace, WebGLRenderer } from "three";
 import type { MapView } from "@xyzmaps/harp-mapview";
 import { OrbitView } from "@xyzmaps/harp-mapview/orbit";
 import { clipPlanes } from "./src/math";
@@ -14,9 +14,13 @@ export { ephemeris, referenceLongitude, solarUtc } from "./src/ephemeris";
 export { cameraPose } from "./src/share-view";
 
 export function createOrbitView(canvas: HTMLCanvasElement) {
-    return new OrbitView(new WebGLRenderer({
+    const renderer = new WebGLRenderer({
         canvas, stencil: true, logarithmicDepthBuffer: true, antialias: window.devicePixelRatio < 2
-    }), clipPlanes());
+    });
+    // Earth shaders encode display RGB themselves. Match the intermediate target
+    // so entering dynamic resolution reuses the same programs.
+    renderer.outputColorSpace = LinearSRGBColorSpace;
+    return new OrbitView(renderer, clipPlanes());
 }
 
 /** Start the global surface before detailed sources are available. attachEarth

@@ -3,7 +3,6 @@ type BuildingGeometry = BufferGeometry & { attributes: Record<string, import("th
 type BuildingUniforms = {
     tileFade: IUniform<number>;
     edgeGap: IUniform<import("three").Vector4>;
-    [key: `roofUv${number}`]: IUniform<import("three").Vector4>;
 };
 type BuildingMaterial = Omit<ShaderMaterial, "uniforms" | "userData"> & {
     uniforms: BuildingUniforms & ShaderMaterial["uniforms"];
@@ -15,6 +14,8 @@ import { constrainedMobile } from "./device-budgets.ts";
 import * as aerialViewModule from "./aerial-view.ts";
 import * as cloudShadowCacheModule from "./cloud-shadow-cache.ts";
 import * as facadeNightModule from "./facade-night.ts";
+import { surfaceMaterial } from "./surface-material.ts";
+import { exteriorMaterial, mountFixtures } from "./exterior-material.ts";
 import * as localShadowsModule from "./local-shadows.ts";
 import * as lidarBuildingsModule from "./lidar-buildings.ts";
 import * as EarthAtmosphere from "./atmosphere.ts";
@@ -22,7 +23,7 @@ import * as EarthEnvironment from "./environment.ts";
 import * as tileCoordinates from "./building-coordinates.ts";
 const N = 2 ** 14;
 const edgeWidth = 0.18;
-export interface BuildingState { tile: import("@xyzmaps/harp-mapview").Tile; start: number; duration?: number; frame?: number; depth?: ShaderMaterial }
+export interface BuildingState { tile: import("@xyzmaps/harp-mapview").Tile; start: number; duration?: number; frame?: number; depth?: ShaderMaterial; exterior?: ShaderMaterial }
 interface FoundationState { uv: import("three").BufferAttribute; attribute: import("three").BufferAttribute & { array: Uint16Array }; edges: import("three").Vector4; runs: Uint32Array; baseSphere: import("three").Sphere; version: number | string | symbol; lidarOwner?: object; lidarRevision?: number; adjustments?: Map<number, number> }
 function arrival(state: Pick<BuildingState, "duration" | "start">, now: number, approaching: boolean) {
     state.duration ??= approaching ? 380 : 850;
@@ -36,6 +37,9 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
     // varying vectors. Those devices retain the per-fragment atmosphere.
     // Dense city tiles can have more vertices than the mobile drawing buffer has pixels.
     const compact = !!sky.aerial && constrainedMobile();
+    const exterior = environment.localLights && environment.uniforms.nightRadiance?.value === 1 &&
+        map.renderer?.capabilities?.maxVertexTextures > 0;
+    const fixtures = new WeakMap<BuildingMesh, ReturnType<typeof mountFixtures>>();
     const vertexAerial = !compact && map.renderer?.capabilities?.maxVertexTextures > 0 &&
         map.renderer.capabilities.maxVaryings >= 10;
     const roofSlots = getSurfacePages
@@ -44,37 +48,22 @@ function createStyle(THREE: typeof import("../three"), map: import("@xyzmaps/har
               Math.max(0, map.renderer.capabilities.maxTextures - (environment.localLights ? 6 : 5))
           )
         : 0;
-    const slots = Array.from({ length: roofSlots }, (_, i) => i);
+    const roof = surfaceMaterial(THREE, getSurfacePages, roofSlots);
+    const ground = surfaceMaterial(THREE, getSurfacePages, compact || !map.renderer?.capabilities.isWebGL2 ? 0 : Math.min(5, roofSlots));
     function bindRoof(tile: import("@xyzmaps/harp-mapview").Tile, material: BuildingMaterial, mesh: BuildingMesh) {
         if ((!roofSlots && !vertexAerial) || mesh.userData.earthRoofBound) return;
-        const u = material.uniforms;
-        const before = mesh.onBeforeRender,
-            after = mesh.onAfterRender;
         mesh.userData.earthRoofBound = true;
-        mesh.onBeforeRender = function (...args: Parameters<import("three").Object3D["onBeforeRender"]>) {
-            before.apply(this, args);
-            if (vertexAerial) {
-                // A bounding sphere also bounds the longest triangle in this
-                // batch. Keep large geometry on the exact per-fragment path.
+        if (vertexAerial) {
+            const before = mesh.onBeforeRender;
+            mesh.onBeforeRender = function (...args) {
+                before.apply(this, args);
+                // A bounding sphere also bounds the longest triangle in this batch.
                 const radius = mesh.geometry.boundingSphere?.radius;
-                u.aerialVertexAllowed.value = radius !== undefined && Number.isFinite(radius) && radius <= 1500 ? 1 : 0;
-            }
-            const pages = roofSlots && getSurfacePages ? getSurfacePages(tile.tileKey, roofSlots - 1) : undefined;
-            for (const i of slots) {
-                const page = i === 0 ? pages?.base : pages?.details[i - 1];
-                u["roofMap" + i].value = page?.texture ?? null;
-                u["roofWeight" + i].value = page?.fade ?? 0;
-                if (page) {
-                    const uv = u[`roofUv${i}`].value;
-                    uv.fromArray(page.uv);
-                }
-            }
-            material.uniformsNeedUpdate = true;
-        };
-        mesh.onAfterRender = function (...args: Parameters<import("three").Object3D["onBeforeRender"]>) {
-            for (const i of slots) u["roofMap" + i].value = null;
-            after.apply(this, args);
-        };
+                material.uniforms.aerialVertexAllowed.value = radius !== undefined && Number.isFinite(radius) && radius <= 1500 ? 1 : 0;
+                material.uniformsNeedUpdate = true;
+            };
+        }
+        roof.bind(mesh, material, tile.tileKey);
     }
     const foundations = new WeakMap<BuildingGeometry, FoundationState>();
     function updateFoundations(tile: import("@xyzmaps/harp-mapview").Tile, geometry: BuildingGeometry, version: number | string) {
@@ -198,7 +187,7 @@ uniform vec3 waterOrigin;
 #endif
 uniform vec4 edgeGap;uniform vec3 cameraKm;uniform vec3 tileOrigin;attribute float foundationHeight;
 attribute vec2 baseUv;attribute vec2 facadeData;attribute vec2 tileUv;
-varying vec3 footprintCenter;varying vec3 localMeters;varying vec3 worldNormal;varying vec3 tint;varying vec3 facadeUv;varying vec2 boundaryUv;varying float buildingSeed;
+varying vec3 footprintCenter;varying vec3 localMeters;varying vec3 worldNormal;varying vec3 tint;varying vec4 facadeUv;varying vec2 boundaryUv;varying float buildingSeed;
 #if EARTH_VERTEX_AERIAL == 1
 uniform float aerialVertexAllowed;
 varying vec3 vertexHaze;varying vec3 vertexTransmission;
@@ -217,7 +206,8 @@ void main(){
  float ground=foundationHeight*10000.-1000.;
  vec3 radial=normalize(tileOrigin+position);vec3 p=position+radial*(ground+.5);
  vec4 world=modelMatrix*vec4(p,1.);localMeters=world.xyz;
- worldNormal=normal;tint=color;facadeUv=vec3(uv,facadeData.y*6553.5);boundaryUv=tileUv/${tileCoordinates.SCALE}.+0.5;buildingSeed=facadeData.x;
+ worldNormal=normal;tint=color;float wallInfo=floor(facadeData.y*65535.+.5);
+ facadeUv=vec4(uv,mod(wallInfo,16384.)*.1,floor(wallInfo/16384.));boundaryUv=tileUv/${tileCoordinates.SCALE}.+0.5;buildingSeed=facadeData.x;
  #if EARTH_VERTEX_AERIAL == 1
  vertexHaze=vec3(0.);vertexTransmission=vec3(1.);
  if(aerialVertexAllowed>.5){
@@ -242,8 +232,8 @@ uniform vec4 lampUv;
 uniform vec3 lampEast,lampNorth;
 #endif
 uniform float tileFade;
-${slots.map(i => `uniform sampler2D roofMap${i};uniform vec4 roofUv${i};uniform float roofWeight${i};`).join("\n")}
-varying vec3 footprintCenter;varying vec3 localMeters;varying vec3 worldNormal;varying vec3 tint;varying vec3 facadeUv;varying vec2 boundaryUv;varying float buildingSeed;
+${roof.declarations}
+varying vec3 footprintCenter;varying vec3 localMeters;varying vec3 worldNormal;varying vec3 tint;varying vec4 facadeUv;varying vec2 boundaryUv;varying float buildingSeed;
 ${EarthAtmosphere.glsl}
 #ifdef EARTH_MOBILE_BUILDINGS
 ${aerialViewModule.coordinates}
@@ -303,7 +293,7 @@ void main(){
  float packedSeed=floor(buildingSeed*65535.+.5),family=mod(packedSeed,4.);
  if(roof>.5){
   vec3 mappedTint=albedo;
-  ${slots.map(i => `albedo=roofColor(albedo,roofMap${i},roofUv${i},roofWeight${i},day);`).join("\n")}
+  ${roof.slots.map(i => `albedo=roofColor(albedo,roofMap${i},roofUv${i},roofWeight${i},day);`).join("\n")}
   // A near-vertical roof face occupies very few aerial texels. Preserve the
   // mapped roofing color as the photographic footprint becomes foreshortened.
   if(facadeUv.y< -1.5)albedo=mix(albedo,mappedTint,.28+.62*(1.-clamp(dot(radial,normal),0.,1.)));
@@ -312,7 +302,7 @@ void main(){
   float bounce=lightsEnabled*nightWeight(worldKm)*nightRadiance*smoothstep(.5,3.,distance);
   if(bounce>0.){
    float signal=citySignal(worldKm);
-   emission+=vec3(1.12,.97,.83)*bounce*signal*signal*(.005+.036*albedo);
+   emission+=vec3(1.12,.97,.83)*bounce*signal*signal*(.0043+.037*albedo);
   }
   #endif
  }else if(family>2.5){
@@ -413,10 +403,51 @@ void main(){
   float darkness=nightWeight(worldKm)*lightsEnabled;
   if(darkness>0.){
    vec3 wallEye=vec3(dot(eye,cross(normal,radial)),dot(eye,radial),dot(eye,normal));
-   vec3 lamps=facadeLamps(cell,stableSeed,curtain,paneMask,area.x*area.y,resolved,radial,sunDirection,paneUv,footprint,wallEye);
+   float occupancySeed=stableSeed;
+   #ifdef EARTH_EXTERIOR_LIGHTS
+   // Merged footprints share a facade finish but have independent occupants.
+   if(regionalNight>0.)occupancySeed=facadeHash(floor(footprintCenter.xy*32768.+.5)*.00127);
+   #endif
+   // Guest rooms do not share an office floor's light switch.
+   float office=curtain*step(1.,abs(facadeUv.w-1.5));
+   vec3 lamps=facadeLamps(cell,occupancySeed,office,paneMask,area.x*area.y,resolved,radial,sunDirection,paneUv,footprint,wallEye);
    #ifdef EARTH_LOCAL_LIGHTS
-   // Compensate as individual panes shrink below a pixel.
-   lamps*=1.+nightRadiance*2.6*smoothstep(.4,2.,distance);
+   float boost=nightRadiance*5.4*smoothstep(.35,2.,distance);
+   #ifdef EARTH_EXTERIOR_LIGHTS
+   float close=regionalNight*(1.-smoothstep(3.,8.,distance));
+   float tall=smoothstep(8.,23.,facadeUv.y+facadeUv.z);
+   float home=facadeHash(vec2(78.7,39.1)*occupancySeed);
+   float room=facadeHash(vec2(24.,17.)*occupancySeed+floor(cell*vec2(.5,1.)));
+   float occupied=mix(.009,1.,smoothstep(.60,.97,.52*home+.48*room));
+   occupied=mix(occupied,.20+.8*occupied,curtain);
+   float dim=close*mix(.42,1.,smoothstep(.18,1.08,distance));
+   lamps*=mix(1.,occupied,dim*(1.-.72*tall))*(1.-.63*regionalNight*(1.-tall));
+   boost*=1.-.72*close*(1.-.68*tall);
+   boost*=1.-.49*tall*(1.-resolved);
+   #endif
+   lamps*=1.+boost;
+   #ifdef EARTH_EXTERIOR_LIGHTS
+   // A tenant can light an entrance. Reserve tower lighting for large hotel complexes.
+   if(facadeUv.w>.5 && regionalNight>0.){
+    float style=facadeHash(vec2(83.,41.)*occupancySeed);
+    vec3 colour=mix(vec3(1.,.46,.17),vec3(.38,.67,1.),smoothstep(.5,.94,style));
+    float entry=clamp(.5+(2.4-abs(facadeUv.y-5.5))/filterWidth,0.,min(1.,4.8/filterWidth));
+    float accent=entry*(facadeUv.w>2.5?.38:.16);
+    if(abs(facadeUv.w-2.)<.5){
+     // Integrate a light strip across a whole pixel, even on oblique walls.
+     float period=8.8+7.7*style, w=aa.x*bay/period;
+     float a=facadeUv.x/period-.5*w,b=a+w;
+     float rib=((floor(b)-floor(a))*.055+min(fract(b),.055)-min(fract(a),.055))/w;
+     float crown=clamp(.5+(cap+1.36-depth)/filterWidth,0.,min(1.,1.36/filterWidth));
+     float direct=smoothstep(72.,150.,facadeUv.y+depth);
+     float upper=1.-smoothstep(0.,15.,depth);
+     float wash=direct*(.042+3.48*rib)+.085*upper*upper;
+     colour=mix(colour,vec3(1.44,.39,.08),.76*direct);
+     accent+=wash+(.16+.88*style)*crown;
+    }
+    lamps+=colour*accent*regionalNight;
+   }
+   #endif
    #endif
    emission+=lamps*openWall*localLights(distance)*mix(.10,.41,smoothstep(.02,.6,citySignal(worldKm)))*darkness;
   }
@@ -455,6 +486,9 @@ void main(){
  }else
  #endif
  {haze=aerialPerspective(cameraKm,delta/max(distance,.0001),distance,transmission);}
+ #endif
+ #ifdef EARTH_LOCAL_LIGHTS
+ haze+=cityAir(nightMap,lightsEnabled*regionalNight,delta/max(distance,.0001),distance);
  #endif
  #ifdef EARTH_WATER_CAPTURE
  vec3 reflectedLight=max(vec3(0.),lit*transmission+haze);
@@ -519,6 +553,7 @@ void main(){
                     ATMOSPHERE_STEPS: 6,
                     ...(spill ? { EARTH_LAMP_SPILL: 1 } : {}),
                     ...(compact ? { EARTH_MOBILE_BUILDINGS: 1 } : {}),
+                    ...(exterior ? { EARTH_EXTERIOR_LIGHTS: 1 } : {}),
                     EARTH_VERTEX_AERIAL: vertexAerial ? 1 : 0,
                     ...(environment.localLights ? { EARTH_LOCAL_LIGHTS: 1 } : {})
                 },
@@ -526,24 +561,20 @@ void main(){
                     ...sky.uniforms,
                     ...environment.uniforms,
                     ...spill,
+                    ...roof.uniforms(),
                     tileOrigin: { value: tile.center.clone() },
                     tileFade: { value: 0 },
                     edgeGap: { value: new THREE.Vector4(0, 0, 0, 0) },
                     aerialVertexAllowed: { value: 0 }
                 } satisfies BuildingUniforms & ShaderMaterial["uniforms"]
             }) as BuildingMaterial;
-            for (const i of slots) {
-                material.uniforms["roofMap" + i] = { value: null };
-                material.uniforms[`roofUv${i}`] = { value: new THREE.Vector4() };
-                material.uniforms["roofWeight" + i] = { value: 0 };
-            }
             material.userData.earthBuilding = {
                 tile,
                 start: performance.now()
             } satisfies BuildingState;
             return material;
         },
-        update(tile: import("@xyzmaps/harp-mapview").Tile, material: BuildingMaterial, version: number | string, knownMesh: BuildingMesh, approaching: boolean, arrivals: Map<number, number>, now = performance.now()) {
+        update(tile: import("@xyzmaps/harp-mapview").Tile, material: BuildingMaterial, version: number | string, knownMesh: BuildingMesh, approaching: boolean, arrivals: Map<number, number>, now = performance.now(), zoomLevel = map.zoomLevel) {
             const state: BuildingState | undefined = material.userData.earthBuilding;
             if (!state) return;
             const mesh =
@@ -557,7 +588,7 @@ void main(){
             const progress = arrival(state, now, approaching);
             const fade =
                 progress *
-                Math.min(1, Math.max(0, (map.zoomLevel - 12.4) / 0.8));
+                Math.min(1, Math.max(0, (zoomLevel - 12.4) / 0.8));
             material.uniforms.tileFade.value = fade;
             const edges: import("three").Vector4 = material.uniforms.edgeGap.value;
             if (arrivals?.size && progress > 0) {
@@ -569,6 +600,22 @@ void main(){
                 edges.set(gap(-1, 0), gap(0, -1), gap(1, 0), gap(0, 1));
             } else edges.set(0, 0, 0, 0);
             if (geometry?.boundingSphere && map.camera) updateFade(mesh, material, fade, state);
+            if (exterior && mesh && geometry?.attributes.foundationHeight) {
+                const u = environment.uniforms;
+                const visible = fade > 0 && u.lightsEnabled.value > 0 && u.regionalNight.value > 0 &&
+                    tile.center.dot(sky.uniforms.sunDirection.value) < .026 * tile.center.length();
+                let update = fixtures.get(mesh);
+                if (!update && visible) {
+                    const data = mesh.userData as { feature?: { objInfos?: { fixtures?: Uint16Array }[] } };
+                    const records = data.feature?.objInfos?.[0]?.fixtures;
+                    if (records?.length) {
+                        state.exterior ??= exteriorMaterial(THREE, material, ground);
+                        update = mountFixtures(THREE, mesh, state.exterior, records, ground, tile.tileKey);
+                        fixtures.set(mesh, update);
+                    }
+                }
+                update?.(geometry.attributes.foundationHeight, visible);
+            }
             if (progress < 1) map.update();
         }
     };

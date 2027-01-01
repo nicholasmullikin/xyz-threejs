@@ -88,7 +88,7 @@ Radial correction, ISS distortion and roll resample an overscanned frame. The ca
 
 ## Clouds
 
-`environment.js` owns the NASA coverage/night textures and wind clock. `cloud-model.ts` defines the ten WMO genera, latitude-adjusted height profiles, regional weather selection, density, conservative horizon/latitude bounds, and quality budgets. `clouds.ts` integrates density through spherical shell intervals using Beer extinction, two light probes, a dual-lobe phase, and approximate multiple scattering. These are visual approximations, not a forecast, microphysics model, or live cloud observations.
+`environment.ts` owns the NASA coverage/night textures and wind clock. `cloud-model.ts` defines the ten WMO genera, latitude-adjusted height profiles, regional weather selection, density, conservative horizon/latitude bounds, and quality budgets. `clouds.ts` integrates density through spherical shell intervals using Beer extinction, two light probes, a dual-lobe phase, and approximate multiple scattering. These are visual approximations, not a forecast, microphysics model, or live cloud observations.
 
 The ten presets are cirrus, cirrocumulus, cirrostratus, altocumulus, altostratus, nimbostratus, stratocumulus, stratus, cumulus, and cumulonimbus. Automatic mode mixes families using the historical NASA coverage field and procedural regional masks. Convective clouds have column envelopes and height-varying caps/anvils; ice clouds use stretched noise; decks have shallow profiles. Wind varies with altitude. Unresolvable local detail fades to regional coverage at orbital distances.
 
@@ -97,8 +97,21 @@ The ten presets are cirrus, cirrocumulus, cirrostratus, altocumulus, altostratus
 | Quality            | Maximum volume samples per ray | Maximum cloud-pass pixels | Maximum scale relative to drawing buffer |
 | ------------------ | -----------------------------: | ------------------------: | ---------------------------------------: |
 | Fast               |                             24 |                   130,000 |                                      0.4 |
-| Balanced (default) |                             40 |                   260,000 |                                      0.5 |
-| Detailed           |                             64 |                   560,000 |                                     0.65 |
+| Balanced           |                             40 |                   260,000 |                                      0.5 |
+| Detailed (default) |                             64 |                   560,000 |                                     0.65 |
+
+The full viewer caps high-quality moving clouds at 420,000 pixels. A lower
+scene scale already below this cap receives no further reduction. The full
+budget returns at rest. Custom budgets and constrained devices keep their own
+limits. The default deck shares one shader across the 20 km transition.
+While only orbital coverage is visible, WebGL 2 can start linking the volume
+shader in parallel. Without parallel compilation it waits for 250 ms without
+another draw. Navigation, disabling clouds and disposal cancel pending work.
+
+After the first three seconds, the wind alone requests a frame no more often
+than once per second beyond 2,000 km of target distance, every 250 ms beyond
+100 km and every 150 ms closer in. Device limits can slow this further.
+Input, tile updates and fades continue to schedule their own draws.
 
 The volume pass skips empty density, exits at transmittance 0.015, bounds tangent traces to 360 km, and avoids sampling noise after it becomes subpixel. Cloud-only animation requests at most 20 frames/second and pauses in hidden tabs; camera interaction can render more often. Platforms without depth textures use a direct, 24-sample cloud pass without temporal reconstruction. Firefox WebGL 1 is supported; no WebGL 2 volume texture is required.
 
@@ -253,11 +266,13 @@ transition; older unreferenced generations are removed on the next import.
 
 ### Close-range survey and lighting controls
 
+In the full-window viewer, open **Environment → On the ground** to change buildings, lights or water reflections. **Advanced layers** holds the remaining controls. **Reset** restores the recommended ground settings for this device without moving the camera or changing the time or weather.
+
 The full-window demo can stream textured aerial meshes in Helsinki and Luxembourg, surveyed building geometry in the Netherlands and Switzerland, and building models from Japanese PLATEAU releases. Choose **Surveyed cities** or open a link with `survey=1`. Coverage, texture dates and model detail vary by provider. During refinement, a stencil lets up to three resident textured parents fill uncovered pixels while the finer models arrive. Both layers reuse the surveyed geometry already in memory. The Helsinki catalog points directly to the photographed surface subtree. The other 469 assets in its companion floor layer are fully transparent. When the view settles, it selectively restores higher-resolution textures from the original model. The original encoded images and GPU upgrades have separate memory limits.
 
 With `lidar=1`, covered US locations can load classified public airborne survey returns near the camera. Ground returns refine the existing terrain shader in satellite and relief views. Buildings with an estimated height can use consistent above-ground returns inside their footprint. The catalog identifies survey coverage before requesting point data.
 
-The full-window viewer combines VIIRS radiance, mapped roads and facilities, grouped facade windows and optional street lamps. See the [night lighting study](earth-night-lighting.md) for the transitions and matched camera tests. **Mapped street lights** (`lamps=1`) range-reads the local records from a 29 MB worldwide PMTiles archive after dark. The November 2026 catalog contains 6,810,006 mapped positions. Counts vary with OpenStreetMap coverage. The preview does not download the whole archive. Near mapped urban water, the surface shader reads water polygons already present in the building vector tiles. Waves use a directional slope spectrum. Sun and Moon lighting vary with the viewing angle, lunar phase and altitude. The lunar surface uses a reduced NASA LRO albedo map in the atmosphere’s existing lookup texture.
+The full-window viewer combines VIIRS radiance, mapped roads and facilities, grouped facade windows and street lamps. See the [night lighting study](earth-night-lighting.md) for the device defaults and matched camera tests. **Mapped street lights** turns on automatically for the detailed lighting mode on capable desktops. Use `lamps=0` or `lamps=1` to override the recommendation. The renderer requests local byte ranges from a 29 MB worldwide PMTiles archive after dark. The November 2026 catalog contains 6,810,006 mapped positions. Counts vary with OpenStreetMap coverage. Near mapped urban water, the surface shader reads water polygons already present in the building vector tiles. Waves use a directional slope spectrum. Sun and Moon lighting vary with the viewing angle, lunar phase and altitude. The lunar surface uses a reduced NASA LRO albedo map in the atmosphere’s existing lookup texture.
 
 Use `?view=52.5163,13.3777,35,90,65,-65&sun=15.6315&cloud=off&nightDetail=city&lamps=1` to inspect the Brandenburg Gate. City detail also enables experimental reflected street lighting on extruded walls when WebGL 2 has at least 16 texture units and the imagery budget exceeds 48 MiB. The local light field adds one 256 KiB texture while mapped lamps are enabled nearby. It combines fixture records with indirect light estimated from the existing zoom 13 road mask. The latter can illuminate walls beside a major road even when the lamp archive is empty. Its directional estimate assumes similar ground heights and omits intervening walls. Reflections in water and surveyed buildings retain their existing lighting.
 
@@ -319,5 +334,6 @@ If the viewer cannot start the flight it leaves the callback uncalled.
 The profiler tracks the main scene target at draw completion. Scale durations
 are relative to the drawing buffer and exclude time before the first completed
 draw. Without GPU timings, navigation probes a lower resolution using successive
-Earth draws. It rolls back a reduction that fails to improve median frame
+Earth draws. It requires a slow median and a lower quartile of at least 20 ms
+before reducing resolution. It rolls back a reduction that fails to improve median frame
 interval by more than 10 percent. A stationary view uses full resolution.

@@ -5,7 +5,7 @@ export default `
 #earth-controls button,#earth-controls select{color:inherit;border:1px solid var(--line);background:#ffffff06;cursor:pointer;border-radius:8px;min-height:40px}
 #earth-controls button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px}
 #earth-controls button:hover,#earth-controls select:hover{background:#ffffff12}
-#earth-controls button:focus-visible,#earth-controls select:focus-visible,#earth-controls input:focus-visible,#earth-credits summary:focus-visible{outline:2px solid #c0e6ce;outline-offset:3px}
+#earth-controls button:focus-visible,#earth-controls select:focus-visible,#earth-controls input:focus-visible,#earth-controls summary:focus-visible,#earth-credits summary:focus-visible{outline:2px solid #c0e6ce;outline-offset:3px}
 #earth-controls svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 #earth-controls [hidden]{display:none!important}
 #earth-controls .earth-bar{pointer-events:auto;position:absolute;top:16px;left:16px;display:flex;align-items:center;padding:5px;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 20px #0003}
@@ -20,7 +20,11 @@ export default `
 #earth-controls h3{margin:0 0 12px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600}
 #earth-controls .earth-destinations{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #earth-controls .earth-destination:last-child{grid-column:1/-1;min-height:64px}
-#earth-controls select:disabled{opacity:.45;cursor:default}
+#earth-controls select:disabled,#earth-controls button:disabled{opacity:.45;cursor:default}
+#earth-controls .earth-profile{color:var(--accent);margin-bottom:12px}
+#earth-controls .earth-advanced{border-top:1px solid var(--line);margin-top:16px}
+#earth-controls .earth-advanced summary{cursor:pointer;padding:12px 0;color:var(--accent)}
+#earth-controls .earth-advanced h3{margin-top:16px}
 #earth-controls .earth-destination{min-height:70px;display:flex;align-items:flex-start;flex-direction:column;gap:3px;text-align:left;padding:12px}
 #earth-controls small{font-size:11px;color:var(--muted);font-weight:400}
 #earth-controls label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}

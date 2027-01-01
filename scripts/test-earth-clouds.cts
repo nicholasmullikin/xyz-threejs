@@ -57,3 +57,20 @@ test("cloud work remains bounded as display resolution and pixel ratio grow", ()
   assert.equal(renderBudget(1100, 750, "high", false).lowResolution, false)
   assert.equal(renderBudget(1100, 750, "high", false).steps, 24)
 })
+
+test("motion caps large volumes once and leaves small or custom budgets alone", () => {
+  const moving = renderBudget(2493, 1367, "high", true, undefined, 1, true)
+  const settled = renderBudget(2493, 1367, "high")
+  assert.ok(moving.width * moving.height <= 420000)
+  assert.ok(settled.width * settled.height > 550000)
+  assert.equal(moving.steps, settled.steps)
+  for (const scale of [0.8, 0.65, 0.5]) {
+    assert.deepEqual(renderBudget(2493, 1367, "high", true, undefined, scale, true),
+      renderBudget(2493, 1367, "high", true, undefined, scale))
+  }
+  assert.deepEqual(renderBudget(640, 480, "high", true, undefined, 1, true),
+    renderBudget(640, 480, "high"))
+  const limit = { pixels: 500000, steps: 32 }
+  assert.deepEqual(renderBudget(2493, 1367, "high", true, limit, 1, true),
+    renderBudget(2493, 1367, "high", true, limit))
+})

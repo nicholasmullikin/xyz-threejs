@@ -4,6 +4,42 @@ const { sourceRequire, load } = require("./lib/earth-source.cts")
 const THREE = sourceRequire("three")
 const { createCoverage, selectPages, selectBase } = load("imagery-coverage")
 
+test("borrowed satellite pages follow tile changes and release textures after each draw", () => {
+  const { surfaceMaterial, pavement } = load("surface-material")
+  const key = { level: 14, column: 3881, row: 6242 }
+  const page = { texture: new THREE.Texture(), fade: .4, uv: [2, 2, 0, -1] }
+  let visible = true
+  const surface = surfaceMaterial(THREE, (address: unknown, limit: number) => {
+    assert.equal(address, key)
+    assert.equal(limit, 4)
+    return { base: null, details: visible ? [page] : [] }
+  }, 5)
+  const uniforms = surface.uniforms(), material = new THREE.ShaderMaterial({ uniforms })
+  const points = new THREE.Points(new THREE.BufferGeometry(), material)
+  let draws = 0
+  points.onBeforeRender = () => draws++
+  surface.bind(points, material, key)
+  points.onBeforeRender()
+  assert.equal(uniforms.roofMap0.value, null)
+  assert.equal(uniforms.roofMap1.value, page.texture)
+  assert.deepEqual(uniforms.roofUv1.value.toArray(), page.uv)
+  assert.equal(uniforms.roofWeight1.value, .4)
+  points.onAfterRender()
+  assert.equal(uniforms.roofMap1.value, null)
+  visible = false
+  points.onBeforeRender()
+  assert.equal(draws, 2)
+  assert.equal(uniforms.roofWeight1.value, 0)
+  assert.equal(uniforms.roofMap1.value, null)
+  points.onAfterRender()
+  const disabled = surfaceMaterial(THREE, undefined, 5)
+  assert.equal(pavement(disabled), "")
+  assert.deepEqual(disabled.uniforms(), {})
+  material.dispose()
+  points.geometry.dispose()
+  page.texture.dispose()
+})
+
 function plane(z: number, depth: number, slope = 0) {
   const positions = []
   for (const y of [17, 0, -17]) {

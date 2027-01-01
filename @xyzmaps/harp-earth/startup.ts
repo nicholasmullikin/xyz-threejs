@@ -1,3 +1,4 @@
+import { LinearSRGBColorSpace } from "three";
 import { sphereProjection } from "@xyzmaps/harp-geoutils";
 import { MapView } from "@xyzmaps/harp-mapview";
 import { deviceBudgets, constrainedMobile, earthPixelRatio } from "./src/device-budgets";
@@ -9,7 +10,7 @@ export * from "./orbit";
 export function createEarthMap(canvas: HTMLCanvasElement, backdrop = false, orbit?: OrbitView): MapView {
     const budget = deviceBudgets(navigator);
     const compact = constrainedMobile();
-    return new MapView({
+    const map = new MapView({
         canvas,
         orbit,
         pixelRatio: orbit?.pixelRatio ?? (compact ? earthPixelRatio(window.devicePixelRatio, compact) : undefined),
@@ -31,4 +32,6 @@ export function createEarthMap(canvas: HTMLCanvasElement, backdrop = false, orbi
         tileCacheSize: budget.terrainMiB,
         maxVisibleDataSourceTiles: budget.visibleTiles
     });
+    if (!orbit) map.renderer.outputColorSpace = LinearSRGBColorSpace;
+    return map;
 }

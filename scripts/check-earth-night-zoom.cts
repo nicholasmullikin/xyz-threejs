@@ -188,6 +188,22 @@ async function main() {
       const dense = await brightness(3)
       console.log("Harbor brightness at 1x and 3x", normal, dense)
       assert.ok(normal > 10 && Math.abs(dense / normal - 1) < .12, "Night exposure changed with display density")
+
+      // Hold a 2.5 km vertical footprint while moving the camera away from the harbor.
+      const levels = []
+      for (const distance of [3500, 7000, 12500, 25000]) {
+        const span = await page.evaluate(({ distance, target }) => {
+          const map = window.probe.map
+          map.setFovCalculation({ type: "lens", fov: 360 / Math.PI * Math.atan(1250 / distance) })
+          map.lookAt({ target, distance, tilt: 0, heading: 0 })
+          return 600 * map.targetDistance / map.focalLength
+        }, { distance, target })
+        assert.ok(Math.abs(span - 2500) < 25, "Lens test lost its ground footprint")
+        levels.push(await brightness(1))
+      }
+      console.log("Fixed footprint luminance", levels)
+      assert.ok(Math.min(...levels) > 5 && Math.max(...levels) / Math.min(...levels) < 1.55,
+        "Zooming with the same ground footprint changed exposure")
     }
     assert.deepEqual(errors, [])
     console.log(rows.length, "frames", rows[0], rows.at(-1))

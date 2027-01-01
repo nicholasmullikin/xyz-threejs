@@ -404,6 +404,25 @@ test("cold terrain requests establish broad coverage before detail and retain a 
   assert.fail("all leaves should eventually refine")
 })
 
+test("the sampled face follows displaced vertices independently of smooth lighting normals", () => {
+  const { samplePosition } = terrainRequire("./terrain-sample.ts")
+  const surface = {
+    width: 2,
+    positions: [0,0,0, 2,0,2, 0,2,0, 2,2,2],
+    normals: [0,0,1, 0,0,1, 0,0,1, 0,0,1],
+    normalScale: 1,
+    morph: { factor: .5, delta: [0,0,2,2] }
+  }
+  const face = new THREE.Vector3(), normal = new Float64Array(3)
+  for (const uv of [.2, .8]) {
+    const hit = samplePosition(surface, uv, uv, {}, normal, face)
+    assert.ok(Math.abs(hit.z - 3*uv) < 1e-6)
+    assert.deepEqual(Array.from(normal), [0,0,1])
+    assert.equal(face.x / face.z, -1)
+    assert.equal(face.y / face.z, -.5)
+  }
+})
+
 test("cropped terrain retains the parent's triangulation below the native grid spacing", () => {
   const { cropParentSurface, parentPatchLayout } =
     terrainRequire("../raster/terrain-parent.ts")

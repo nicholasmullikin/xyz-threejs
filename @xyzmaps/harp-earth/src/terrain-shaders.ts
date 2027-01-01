@@ -54,10 +54,6 @@ const fragment = `precision highp float;
  uniform vec4 regionalTint;
  uniform float overlayMode;uniform float contoursEnabled;uniform float hillshadeStrength;uniform sampler2D parentMap;uniform vec4 parentUv;uniform float parentBase;uniform vec4 edgeMask;uniform float parentCoversTile;uniform sampler2D fromMap;uniform sampler2D toMap;uniform sampler2D earthMap;uniform vec4 fromUv;uniform vec4 toUv;uniform float fromBase;uniform float toBase;uniform float blend;
  varying vec2 tileUv;vec3 worldKm;varying vec3 localMeters;varying vec3 worldNormal;varying float surfaceAltitude;
- #ifdef EARTH_STYLIZED_ROADS
- uniform vec4 roadUv;
- ${nightEmissionModule.roads}
- #endif
  uniform mat4 inverseProjection;
  ${EarthAtmosphere.glsl}
  #ifdef EARTH_AERIAL_ATLAS
@@ -69,6 +65,10 @@ const fragment = `precision highp float;
  ${atmosphereCacheModule.sampleGLSL}
  #endif
  ${EarthEnvironment.glsl}
+ #ifdef EARTH_STYLIZED_ROADS
+ uniform vec4 roadUv;
+ ${nightEmissionModule.roads}
+ #endif
  #if defined(EARTH_MAPPED_WATER) && defined(EARTH_AERIAL_ATLAS)
  ${waterLightingModule.glsl}
  ${waterReflectionsModule.planarSampling}
@@ -384,6 +384,16 @@ ${localShadowsModule.glsl}
  #ifdef EARTH_STYLIZED_ROADS
  addRoadLights(lit,tileUv*roadUv.xy+roadUv.zw,signal,night,max(0.,length(cameraKm)-planetRadius),regionalNight,distance,albedo,budget,pixelMetres);
  #endif
+ #if defined(EARTH_LOCAL_LIGHTS) && !defined(EARTH_ORBITAL)
+ if(budget.x>=0. && distance<7.2 && pixelMetres<23.){
+  // The daytime photo is a rough diffuse receiver. Green cover returns less light.
+  float chroma=(photographicColor.g-.69*photographicColor.r-.31*photographicColor.b)/(.026+brightness);
+  float reflectance=.70+min(.59,.94*brightness)-.27*smoothstep(.055,.378,chroma);
+  vec3 tint=clamp((photographicColor+.08)/(.08+brightness),.68,1.32);
+  float nearby=(1.-smoothstep(2.2,7.2,distance))*(1.-smoothstep(2.,23.,pixelMetres));
+  lit*=mix(vec3(1.),reflectance*mix(vec3(1.),tint,.31),.9*nearby*night);
+ }
+ #endif
  #if defined(EARTH_MAPPED_WATER) && defined(EARTH_AERIAL_ATLAS)
  lit=waterLight(lit,photographicColor,radial,direct,day,night);
  #endif
@@ -399,6 +409,9 @@ ${localShadowsModule.glsl}
  if(aerialViewEnabled>.5 && distance<192.)haze=cachedAerial(delta/max(distance,.00001),distance,transmission);else
  #endif
  haze=aerialPerspective(cameraKm,delta/max(distance,.00001),distance,transmission);
+ #endif
+ #ifdef EARTH_LOCAL_LIGHTS
+ haze+=cityAir(nightMap,lightsEnabled*regionalNight,delta/max(distance,.0001),distance);
  #endif
  gl_FragColor=vec4(displayColor(lit*transmission+haze),1.);
  #endif

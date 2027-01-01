@@ -92,6 +92,14 @@ async function settleImagery(page: import("playwright").Page) {
   )
 }
 
+async function waitForWind(page: import("playwright").Page) {
+  // At orbital distances the idle renderer requests just one wind frame per second.
+  const start = await page.evaluate(() => window.probe.map.earth.environment.uniforms.cloudTime.value)
+  await page.waitForFunction(
+    (previous: number) => window.probe.map.earth.environment.uniforms.cloudTime.value > previous,
+    start, { timeout: 3000 },
+  )
+}
 async function openControls(page: import("playwright").Page, name: string) {
   const button = page.getByRole("button", { name, exact: true })
   if ((await button.getAttribute("aria-expanded")) !== "true")
@@ -115,6 +123,7 @@ const earthBrowser = {
   configurePhotoTest,
   browserErrors,
   settleImagery,
+  waitForWind,
 }
 export type EarthBrowser = typeof earthBrowser
 module.exports = earthBrowser

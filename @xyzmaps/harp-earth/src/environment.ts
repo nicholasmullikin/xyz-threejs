@@ -44,13 +44,13 @@ function scheduleCloudWind(map: import("@xyzmaps/harp-mapview").MapView | import
             const gpu = view.earth?.performance?.gpuFrameMs();
             if (gpu !== undefined && Number.isFinite(gpu)) averageGpu = averageGpu ? averageGpu * 0.8 + gpu * 0.2 : gpu;
         }
-        // Bound sustained GPU occupancy to roughly 20% on slower devices,
-        // without throttling input-driven frames or capable hardware.
+        // At orbital range even the fastest wind moves a fraction of a pixel
+        // per second. Nearby clouds can move visibly between volume refreshes.
+        const windMs = map.targetDistance >= 2000000 ? 1000 : map.targetDistance >= 100000 ? 250 : 150;
         const interval =
             view.cameraIsMoving || now - started < 3000
                 ? 50
-                // Without timer queries the wind alone can saturate a mobile GPU.
-                : compact && !averageGpu ? 1000 : Math.min(250, Math.max(50, averageGpu * 5));
+                : compact && !averageGpu ? 1000 : Math.min(1000, Math.max(windMs, averageGpu * 5));
         // Browser timers may fire a fraction of a millisecond early; do not
         // accidentally skip an entire 50 ms tick on a fast GPU.
         if (now - lastRequest + 2 < interval) return;
@@ -316,7 +316,7 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
                 deltaSeconds === undefined
                     ? document.hidden
                         ? 0
-                        : Math.min(250, now - last)
+                        : Math.min(1000, now - last)
                     : Math.max(0, deltaSeconds) * 1000;
             last = now;
             uniforms.cloudTime.value = elapsed / 1000;

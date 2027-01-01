@@ -21,6 +21,17 @@ test("the embedded viewer can opt out of automatic compression", () => {
   assert.doesNotMatch(earthDemoUrl({ search: "?texture_cache=bad" }), /texture_cache/)
 })
 
+test("mapped lamps honor explicit overrides without forcing a device default into the URL", () => {
+  const params = (search: string) =>
+    new URL(earthDemoUrl({ fullWindow: true, search }), "https://example.org").searchParams
+  for (const value of ["0", "1"]) {
+    const query = params("?lamps=" + value)
+    assert.equal(query.get("lamps"), value)
+    assert.equal(query.get("nightImagery"), "radiance")
+  }
+  for (const search of ["", "?lamps=off", "?lamps=2"]) assert.equal(params(search).has("lamps"), false)
+})
+
 test("only the explicit forecast option requests live weather", () => {
   assert.match(earthDemoUrl({ search: "?cloud=forecast" }), /[?&]cloud=forecast/)
   assert.doesNotMatch(earthDemoUrl({ search: "?cloud=forecast2" }), /cloud=/)

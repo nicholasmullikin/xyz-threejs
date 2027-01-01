@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { TileRepairs } from "./tile-repairs";
 import { attachRoofTags } from "./roof-tags.ts";
 import { withDeadline } from "./network";
+import { buildingWindow } from "./buildings";
+import { cityView } from "./night-view";
 type RoofCatalog = ReturnType<typeof import("./roof-catalog.ts").createRoofCatalog>;
 export interface BuildingStats {
     measuredBuildings: number;
@@ -278,15 +280,22 @@ class BuildingTile extends Tile {
     }
 
     waterMask?: Uint8Array;
+    sitePoles?: Uint16Array;
     get decodedTile(): DecodedTile | undefined {
         return super.decodedTile;
     }
     set decodedTile(value: DecodedTile | undefined) {
-        if (value) this.waterMask = (value.tileInfo as { water?: Uint8Array } | undefined)?.water;
+        if (value) {
+            const info = value.tileInfo as { water?: Uint8Array; sitePoles?: Uint16Array } | undefined;
+            this.waterMask = info?.water;
+            this.sitePoles = info?.sitePoles;
+        }
         super.decodedTile = value;
     }
 }
 export class BuildingsDataSource extends TileDataSource {
+    private focusFrame = -1;
+    private focus?: ReturnType<typeof buildingWindow>;
     stationaryTileSelectionRevision = 0;
     approachFilter?: (key: TileKey) => boolean;
     readonly enableObjectFrustumCulling = true;
@@ -348,6 +357,10 @@ export class BuildingsDataSource extends TileDataSource {
                 if (tile?.tileLoader) tile.tileLoader.priority = Math.max(1, tile.tileLoader.priority);
             }
     }
+    isVisible(zoom: number) {
+        // The orbit pivot can fall below the display threshold before the street does.
+        return super.isVisible(zoom < this.minDisplayLevel ? cityView(this.mapView)?.zoom ?? zoom : zoom);
+    }
     shouldSubdivide(_zoom: number, key: TileKey) {
         return key.level < 14;
     }
@@ -355,17 +368,14 @@ export class BuildingsDataSource extends TileDataSource {
         if (key.level !== 14 || !this.enabled) return false;
         // Bound the native tile set to a city neighborhood. Harp handles frustum
         // selection, load cancellation, cache accounting, and geometry disposal.
-        const target = this.mapView.target,
-            n = 2 ** 14;
-        const x = ((target.longitude + 180) / 360) * n,
-            y =
-                ((1 -
-                    Math.log(Math.tan(Math.PI / 4 + (target.latitude * Math.PI) / 360)) / Math.PI) /
-                    2) *
-                n;
-        const dx = Math.abs(key.column + 0.5 - x),
-            wrapped = Math.min(dx, n - dx);
-        if (wrapped > 2 || Math.abs(key.row + 0.5 - y) > 2) return false;
+        const map = this.mapView;
+        if (!this.focus || this.focusFrame !== map.frameNumber) {
+            this.focus = buildingWindow(map);
+            this.focusFrame = map.frameNumber;
+        }
+        const { x, left, right, top, bottom } = this.focus;
+        const u = key.column + .5 + 16384 * Math.round((x - key.column - .5) / 16384);
+        if (u < left || u >= right || key.row + .5 < top || key.row + .5 >= bottom) return false;
         // Narrow new work only. Never drop a resident block or interrupt an existing transfer.
         return !this.approachFilter || this.approachFilter(key) ||
             !!this.mapView.visibleTileSet.peekCachedTile(this, key, 0);

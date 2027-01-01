@@ -1,4 +1,30 @@
 import type { GeoCoordinates } from "@xyzmaps/harp-geoutils";
+import type { MapView } from "@xyzmaps/harp-mapview";
+
+// On a local ground plane inverse depth is linear in screen y. Once the
+// horizon enters the frame, the midpoint of the visible ground is at twice
+// the depth of the bottom edge, even when the centre ray barely hits Earth.
+export function cityView(map: MapView) {
+    const { camera, worldTarget, targetDistance, tilt } = map;
+    if (!tilt || camera.position.length() - 6378137 > 48000) return;
+    const height = Math.max(1, camera.position.length() - worldTarget.length());
+    const span = targetDistance * Math.sin(tilt * Math.PI / 180) / camera.projectionMatrix.elements[5];
+    if (span <= height) return;
+    const near = targetDistance * height / (height + span);
+    const depth = 2 * near;
+    // Aim up to one z14 tile beyond the bottom edge. Ease away from the old
+    // centre and give back the rear margin when the patch fits in fewer tiles.
+    const tile = 40075016.68558 * Math.cos(map.target.latitude * Math.PI / 180) / 16384;
+    const shift = Math.max(depth - targetDistance, Math.min(targetDistance - depth, near, tile - near));
+    const point = camera.position.clone().lerp(worldTarget, (depth + shift) / targetDistance);
+    return {
+        center: map.projection.unprojectPoint(point),
+        depth,
+        zoom: map.zoomLevel + Math.log2(targetDistance / depth),
+        halfTiles: 2 - Math.max(0, shift / tile)
+    };
+}
+
 // Extend the 240 km road fade only for views below both 160 m per pixel
 // and 160 km of vertical span. A higher display resolution alone cannot trigger it.
 export function roadDetailHeight(altitudeKm: number, distanceM: number, focalPx: number, projectionY: number) {
@@ -9,7 +35,7 @@ export function roadDetailHeight(altitudeKm: number, distanceM: number, focalPx:
 
 // Bound the detailed light atlas by the visible ground. Rows above the limb
 // contribute their far endpoint so the footprint also covers rays just below it.
-function atlasForGround(samples: GeoCoordinates[], longitude: number) {
+function atlasForGround(samples: GeoCoordinates[], longitude: number, limit = 36) {
     let left = Infinity,
         right = -Infinity,
         top = Infinity,
@@ -31,7 +57,7 @@ function atlasForGround(samples: GeoCoordinates[], longitude: number) {
             y = Math.max(0, Math.floor(top * n - 0.15));
         const width = Math.floor(right * n + 0.15) - x + 1;
         const height = Math.min(n - 1, Math.floor(bottom * n + 0.15)) - y + 1;
-        if (width * height <= 36 && width <= 8 && height <= 8) return { z, x, y, width, height };
+        if (width * height <= limit && width <= 8 && height <= 8) return { z, x, y, width, height };
     }
 }
 function nightView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-mapview").MapView) {
@@ -39,8 +65,8 @@ function nightView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-
         point = new THREE.Vector3();
     const matrix = new THREE.Matrix4(),
         projection = new THREE.Matrix4();
-    let previous: { z: number; x: number; y: number; width: number; height: number; } | undefined, elevation: number;
-    return () => {
+    let previous: { z: number; x: number; y: number; width: number; height: number; } | undefined, elevation: number, span: number;
+    return (extent = 1) => {
         const camera = map.camera,
             target = map.target;
         const h = target.altitude || 0;
@@ -48,12 +74,13 @@ function nightView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-
             previous &&
             matrix.equals(camera.matrixWorld) &&
             projection.equals(camera.projectionMatrix) &&
-            h === elevation
+            h === elevation && extent === span
         )
             return previous;
         matrix.copy(camera.matrixWorld);
         projection.copy(camera.projectionMatrix);
         elevation = h;
+        span = extent;
         const samples = [target],
             origin = camera.position,
             radius =
@@ -71,9 +98,10 @@ function nightView(THREE: typeof import("../three"), map: import("@xyzmaps/harp-
                 const hit =
                     discriminant >= 0 && b < 0 ? c / (-b + Math.sqrt(discriminant)) : Infinity;
                 point.copy(origin).addScaledVector(direction, Math.max(0, Math.min(range, hit)));
+                if (extent !== 1) point.lerp(map.worldTarget, 1 - extent);
                 samples.push(map.projection.unprojectPoint(point));
             }
-        previous = atlasForGround(samples, target.longitude);
+        previous = atlasForGround(samples, target.longitude, extent === 1 ? 36 : 16);
         return previous;
     };
 }

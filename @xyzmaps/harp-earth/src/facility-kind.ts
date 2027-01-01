@@ -1,5 +1,11 @@
 // OpenMapTiles classifications shared by the live worker and the ISS study.
 type Tags = Record<string,string|boolean|number>
+// Untagged strips need some evidence of airport infrastructure before adding lamps.
+export function airfieldLight(tags: Tags, features: number) {
+    if (tags.lit === false || tags.lit === "no" || tags.surface === "unpaved" ||
+        tags.brunnel === "tunnel" || Number(tags.layer) < 0 || Number(tags.level) < 0) return false;
+    return tags.lit === true || tags.lit === "yes" || tags.class === "gate" || features > 1;
+}
 const poi: Record<string,string> = {
     car:"dealer", mall:"mall", department_store:"store", supermarket:"store", parking:"lot",
     casino:"casino", cinema:"cinema", theatre:"cinema", nightclub:"cinema", theme_park:"fairground",

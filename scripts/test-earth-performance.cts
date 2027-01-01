@@ -239,6 +239,42 @@ test("navigation without GPU timers keeps a lower resolution only when frame del
 })
 
 
+test("short runs of missed presentation slots do not blur an otherwise fast view", () => {
+  const { createFrameCadence } = load("frame-cadence") as typeof import("../@xyzmaps/harp-earth/src/frame-cadence.ts")
+  const cadence = createFrameCadence()
+  let now = 0, level = 0
+  for (let i = 0; i < 64; i++) {
+    const ms = i % 3 ? 28 : 16
+    level = cadence.observe(now += ms, ms, level, 3)
+    assert.equal(level, 0)
+  }
+  for (let i = 0; i < 16; i++) level = cadence.observe(now += 28, 28, level, 3)
+  assert.equal(level, 1, "a sustained slowdown still scales down")
+})
+
+test("navigation recovers native resolution when the next target fits the GPU budget", t => {
+  const { createNavigationQuality } = load("performance")
+  const original = Object.getOwnPropertyDescriptor(globalThis, "document")
+  Object.defineProperty(globalThis, "document", {configurable: true, value: {hidden:false}})
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "document", original)
+    else Reflect.deleteProperty(globalThis, "document")
+  })
+  let ms = 28
+  const profiler = {gpuSample: 0, gpuFrameMs: () => ms}
+  const map = {pixelRatio: 1, cameraIsMoving: true, dynamicPixelRatio: undefined}
+  const quality = createNavigationQuality(map, profiler)
+  const draw = () => quality.observe(150 * ++profiler.gpuSample)
+  for (let i = 0; i < 3; i++) draw()
+  assert.equal(map.dynamicPixelRatio, 0.8)
+  ms = 12
+  for (let i = 0; i < 20; i++) draw()
+  assert.equal(map.dynamicPixelRatio, 0.8, "12 ms at 80% projects to 18.75 ms")
+  ms = 10
+  for (let i = 0; i < 12; i++) draw()
+  assert.equal(map.dynamicPixelRatio, undefined)
+})
+
 test("software raster budgeting keeps unknown and hardware renderers at native resolution", () => {
   const { softwareRasterizer, softwarePixelRatio } = require("./lib/earth-source.cts").load("device-budgets")
   const make = (unmasked: string | undefined, masked = "WebKit WebGL") => ({
@@ -253,6 +289,29 @@ test("software raster budgeting keeps unknown and hardware renderers at native r
   assert.equal(softwareRasterizer(make(undefined)), false)
   assert.equal(softwarePixelRatio(320, 280, 1), 1)
   assert.ok(Math.abs(3840 * 2160 * softwarePixelRatio(3840, 2160, 2) ** 2 - 150000) < 1e-6)
+})
+
+test("ground layers respect memory, pointer, GPU and network limits independently of location", () => {
+  const { groundDefaults } = load("device-budgets")
+  const renderer = {
+    capabilities: { isWebGL2: true, maxTextures: 16 },
+    getContext: () => ({ isContextLost: () => false, getParameter: () => "GPU", getExtension: () => null }),
+  }
+  const desktop = { deviceMemory: 8 }
+  const waves = { reflection: "waves", lamps: false }
+  const shared = { reflection: "shared", lamps: false }
+  assert.deepEqual(groundDefaults(desktop, renderer, false), { reflection: "coastal", lamps: true })
+  assert.deepEqual(groundDefaults({ deviceMemory: 4 }, renderer, false), waves)
+  assert.deepEqual(groundDefaults(desktop, renderer, true), waves)
+  assert.deepEqual(groundDefaults({ connection: { saveData: true } }, renderer, false), shared)
+  assert.deepEqual(groundDefaults({ connection: { effectiveType: "3g" } }, renderer, false),
+    { reflection: "coastal", lamps: false })
+  const software = { ...renderer.getContext(), getParameter: () => "SwiftShader" }
+  assert.deepEqual(groundDefaults(desktop, { ...renderer, getContext: () => software }, false), shared)
+  renderer.capabilities.maxTextures = 8
+  assert.deepEqual(groundDefaults(desktop, renderer, false), shared)
+  renderer.capabilities = { isWebGL2: false, maxTextures: 16 }
+  assert.deepEqual(groundDefaults(desktop, renderer, false), waves)
 })
 
 test("automatic page compression skips slow links and software renderers", () => {

@@ -23,7 +23,7 @@ const quality: Record<string, {steps: number; pixels: number; scale: number}> = 
     high: { steps: 64, pixels: 560000, scale: 0.65 }
 };
 const defaultQuality = "high";
-function renderBudget(width: number, height: number, name = defaultQuality, depthTexture = true, limit?: {pixels: number; steps: number}, sceneScale = 1) {
+function renderBudget(width: number, height: number, name = defaultQuality, depthTexture = true, limit?: {pixels: number; steps: number}, sceneScale = 1, moving = false) {
     const q = quality[name] || quality[defaultQuality];
     const steps = Math.min(q.steps, limit?.steps || q.steps);
     if (!depthTexture) return {
@@ -33,10 +33,12 @@ function renderBudget(width: number, height: number, name = defaultQuality, dept
         lowResolution: false
     };
     // Apply navigation scaling after the cap, or 4K targets never get cheaper in motion.
-    const scale = sceneScale * Math.min(
-        q.scale,
-        Math.sqrt(Math.min(q.pixels, limit?.pixels || q.pixels) / Math.max(1, width * height))
-    );
+    const area = Math.max(1, width * height);
+    let scale = sceneScale * Math.min(q.scale, Math.sqrt(Math.min(q.pixels, limit?.pixels ?? q.pixels) / area));
+    // Cap large moving volumes once, preserving the ray samples and any
+    // lower resolution already chosen for the entire scene.
+    if (moving && name === "high" && !limit)
+        scale = Math.min(scale, Math.sqrt(420000 / area));
     return {
         width: Math.max(1, Math.floor(width * scale)),
         height: Math.max(1, Math.floor(height * scale)),
@@ -416,6 +418,7 @@ float forecastCloudDensity(vec3 p,float h,float distanceToEye,vec3 fraction,vec4
 float cloudDensity(vec3 p,float distanceToEye){
  float h=(length(p)-planetRadius)/cloudClimate(p);
  if(h<.35||h>14.)return 0.;
+ #if !defined(EARTH_HISTORIC_CLOUDS) || EARTH_HISTORIC_CLOUDS == 0
  if(cloudPreset>.5)return cloudGenus(p,h,cloudPreset,.83,distanceToEye);
  if(cloudPreset<-.5){
   vec3 fraction=samplePanorama(cloudMap,earthUv(p)).rgb;
@@ -429,6 +432,7 @@ float cloudDensity(vec3 p,float distanceToEye){
   vec3 ground=normalize(p)*planetRadius+cloudWind(0.);
   return forecastCloudDensity(p,h,distanceToEye,fraction,cloudNoise3(ground*.0013));
  }
+ #endif
  return columnDensity(sampleRegionalColumn(p,distanceToEye),h);
 }
 `;

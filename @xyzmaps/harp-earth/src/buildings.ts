@@ -2,6 +2,7 @@ import type { BuildingMesh, BuildingState } from "./building-material";
 import type { Vector3 } from "three";
 import * as buildingCoordinatesModule from "./building-coordinates.ts";
 import { arrival } from "./building-material.ts";
+import { cityView } from "./night-view.ts";
 function coords(lat: number, lon: number) {
     const n = 2 ** 14;
     return [
@@ -14,6 +15,13 @@ function coords(lat: number, lon: number) {
             2) *
             n
     ];
+}
+export function buildingWindow(map: import("@xyzmaps/harp-mapview").MapView) {
+    const city = cityView(map);
+    const center = city?.center ?? map.target;
+    const [x, y] = coords(center.latitude, center.longitude);
+    const half = city?.halfTiles ?? 2;
+    return { x, left: x - half, right: x + half, top: y - half, bottom: y + half };
 }
 function create(
     THREE: typeof import("../three"),
@@ -61,18 +69,17 @@ function create(
         },
         update(entries: readonly import("@xyzmaps/harp-mapview").DataSourceTileList[], mode: string, approaching: boolean, constrained: boolean) {
             const wasEnabled = source.enabled;
-            source.enabled =
-                enabled &&
-                mode === "a" &&
-                map.zoomLevel > 12.4 &&
-                map.camera.position.length() - 6378137 < 35000;
+            const active = enabled && mode === "a" && map.camera.position.length() - 6378137 < 35000;
+            const city = active ? cityView(map) : undefined;
+            const target = city?.center ?? map.target, zoomLevel = city?.zoom ?? map.zoomLevel;
+            source.enabled = active && zoomLevel > 12.4;
             if (wasEnabled !== source.enabled) map.update();
             source.stats.active = source.enabled;
             const entry = entries.find((e) => e.dataSource === source);
             visibleTiles = entry?.renderedTiles;
             const now = performance.now();
-            const withdrawing = map.zoomLevel < previousZoom && entry?.visibleTiles.length;
-            previousZoom = map.zoomLevel;
+            const withdrawing = zoomLevel < previousZoom && entry?.visibleTiles.length;
+            previousZoom = zoomLevel;
             // A single dense central block can be hundreds of kB. Let it finish
             // before nearby requests divide a slow connection on arrival.
             if (!source.enabled || !constrained) lastApproach = -Infinity;
@@ -90,7 +97,7 @@ function create(
             // Keep the two closest in-flight footprints across a short zoom reversal.
             if (focus || (enabled && mode === "a" && !globalThis.navigator?.connection?.saveData &&
                 (withdrawing || returning.size))) {
-                const [x, y] = coords(map.target.latitude, map.target.longitude);
+                const [x, y] = coords(target.latitude, target.longitude);
                 const column = Math.floor(x), row = Math.floor(y);
                 const across = Math.abs(x - column - .5) >= Math.abs(y - row - .5);
                 const near = (key: import("@xyzmaps/harp-geoutils").TileKey) => {
@@ -111,8 +118,8 @@ function create(
             } else returning.clear();
             // The near edge reaches level 14 first. Prioritize the center only
             // once the normal selection is already requesting building data.
-            if (entry?.visibleTiles.length && source.enabled && !focus && approaching && map.zoomLevel < 14.5) {
-                approachCenter ??= coords(map.target.latitude, map.target.longitude);
+            if (entry?.visibleTiles.length && source.enabled && !focus && approaching && zoomLevel < 14.5) {
+                approachCenter ??= coords(target.latitude, target.longitude);
                 source.warmCenter(Math.floor(approachCenter[0] - 0.5), Math.floor(approachCenter[1] - 0.5));
             } else {
                 approachCenter = undefined;
@@ -172,7 +179,8 @@ function create(
                                 mesh,
                                 approaching,
                                 arrivals,
-                                now
+                                now,
+                                zoomLevel
                             );
                             source.stats.measuredBuildings +=
                                 mesh.geometry.userData?.measuredBuildings || 0;

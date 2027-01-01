@@ -51,11 +51,12 @@ export class BuildingDecoder implements ITileDecoder {
             _index: 0,
             _styleSetIndex: 0
         };
-        const tileInfo = decoded.water
+        const tileInfo = decoded.water || decoded.sitePoles
             ? {
                   tileKey: key,
-                  numBytes: decoded.water.byteLength,
+                  numBytes: (decoded.water?.byteLength ?? 0) + (decoded.sitePoles?.byteLength ?? 0),
                   setupTime: 0,
+                  sitePoles: decoded.sitePoles,
                   water: decoded.water
               }
             : undefined;
@@ -69,7 +70,8 @@ export class BuildingDecoder implements ITileDecoder {
                 objInfos: [
                     {
                         count: i === 0 ? decoded.count : 0,
-                        shapedRoofs: i === 0 ? decoded.shapedRoofs : 0
+                        shapedRoofs: i === 0 ? decoded.shapedRoofs : 0,
+                        fixtures: chunk.fixtures
                     }
                 ],
                 index: {

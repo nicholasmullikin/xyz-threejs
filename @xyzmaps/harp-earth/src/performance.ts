@@ -318,7 +318,11 @@ function createNavigationQuality(map: import("@xyzmaps/harp-mapview").MapView, p
             lastTiming = now;
             lastSample = profiler.gpuSample;
             slow = ms > 21 ? slow + 1 : 0;
-            fast = ms < 9 ? fast + 1 : 0;
+            // Estimate the next target's cost from its pixel area. Stay
+            // inside a 60 Hz frame even if every pass scales with area.
+            const nextScale = scales[Math.max(0, level - 1)];
+            const projectedMs = ms * (nextScale / scales[level]) ** 2;
+            fast = projectedMs < 16 ? fast + 1 : 0;
             let next = level;
             // Three slow timings can span seconds on a low-power GPU. Include
             // completed draws from immediately before the gesture.

@@ -3,7 +3,7 @@ const {
   sampleCloudDescent,
   measureCloudPan,
 }: import("./lib/earth-cloud-regional.cts").CloudRegional = require("./lib/earth-cloud-regional.cts")
-const { openControls } = require("./lib/earth-browser.cts")
+const { openControls, waitForWind } = require("./lib/earth-browser.cts")
 // Cloud genera, shell crossings, reconstruction, quality bounds, WebGL 1 fallback.
 const { chromium, firefox }: typeof import("playwright") = require("playwright"),
   fs: typeof import("node:fs/promises") = require("node:fs/promises"),
@@ -405,16 +405,7 @@ async function main() {
         window.probe.map.earth.environment.clouds.material.visible = true
         window.probe.map.update()
       })
-      const before = await page.evaluate(
-        () => window.probe.map.earth.environment.uniforms.cloudTime.value,
-      )
-      await page.waitForTimeout(400)
-      assert.ok(
-        (await page.evaluate(
-          () => window.probe.map.earth.environment.uniforms.cloudTime.value,
-        )) > before,
-        "wind advances",
-      )
+      await waitForWind(page)
       const capabilities = await page.evaluate(() => {
         const gl = window.probe.map.renderer.getContext(),
           ext = gl.getExtension("WEBGL_debug_renderer_info")

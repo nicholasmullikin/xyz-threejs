@@ -242,6 +242,22 @@ test("water masks upload only changed rectangles and fade on zoom-out without up
   }
 })
 
+test("overlapping site pools conserve highlight detail and preserve the scene alpha channel", () => {
+  const THREE = require("./lib/earth-source.cts").sourceRequire("three")
+  const { streetLightMesh } = load("street-light-mesh")
+  const map = { mapAnchors: new THREE.Group() }
+  const batch = streetLightMesh(THREE, map, {}, 1, {}, "site")
+  try {
+    const m = map.mapAnchors.children[0].material
+    assert.equal(m.blending,THREE.CustomBlending)
+    assert.equal(m.blendSrc,THREE.OneFactor)
+    assert.equal(m.blendDst,THREE.OneMinusSrcColorFactor)
+    assert.equal(m.blendSrcAlpha,THREE.ZeroFactor)
+    assert.equal(m.blendDstAlpha,THREE.OneFactor)
+  } finally {
+    batch.dispose()
+  }
+})
 test("mapped lights retain the mesh and resample only invalidated terrain", () => {
   const THREE = require("./lib/earth-source.cts").sourceRequire("three")
   const { streetLightMesh } = load("street-light-mesh")
@@ -254,10 +270,15 @@ test("mapped lights retain the mesh and resample only invalidated terrain", () =
     },
   }
   let count = 0
+  let shading = false
   const handle = streetLightMesh(
     THREE,
     map,
-    { atMercator: () => ++count && 15 },
+    { atMercator: (_x: number, _y: number, normal?: import("three").Vector3) => {
+      count++
+      if (shading && normal) normal.set(1, -.25, .10).normalize()
+      return 15
+    } },
     8,
     {},
   )
@@ -284,6 +305,13 @@ test("mapped lights retain the mesh and resample only invalidated terrain", () =
     versions.set(1, 3)
     handle.update(points, center, versions)
     assert.equal(count, 12)
+    shading = true
+    versions.set(0, 4)
+    handle.update(points, center, versions)
+    assert.equal(count, 14, "two changed lights need one triangle lookup each")
+    const slopes = mesh.geometry.getAttribute("slopeSeed")
+    assert.ok(Math.abs(slopes.getX(0) - .25) < .00001)
+    assert.ok(Math.abs(slopes.getY(0) + .1) < .00001)
     assert.equal(anchors.children[0], mesh)
     assert.equal(mesh.geometry.getAttribute("base"), attr)
     assert.equal(mesh.geometry.instanceCount, 3)

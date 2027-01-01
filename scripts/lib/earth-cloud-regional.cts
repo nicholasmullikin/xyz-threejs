@@ -45,6 +45,8 @@ function sampleRegionalCloudGradients({ noiseGLSL, densityGLSL, forecast }: { no
         #endif
       }`,
   })
+  // The pinned WebGL 1 renderer needs these for the panorama sampler.
+  if (!renderer.capabilities.isWebGL2) Object.assign(material.extensions, { derivatives: true, shaderTextureLOD: true })
   const width = 480
   const height = 128
   const target = new THREE.WebGLRenderTarget(width, height)
@@ -148,6 +150,7 @@ function sampleCloudDescent({ noiseGLSL, densityGLSL }: { noiseGLSL: string; den
         gl_FragColor=vec4(1.-exp(-tau),shell,0.,1.);
       }`,
   })
+  if (!renderer.capabilities.isWebGL2) Object.assign(material.extensions, { derivatives: true, shaderTextureLOD: true })
   const size = 128
   const target = new THREE.WebGLRenderTarget(size, size)
   const geometry = new THREE.PlaneGeometry(2, 2)

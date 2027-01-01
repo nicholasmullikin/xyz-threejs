@@ -37,6 +37,7 @@ async function main() {
       assert.equal(await page.evaluate(() => window.probe.map.earth.roads.stats.enabled), false)
       assert.equal(requests.length, 0, `${name}: worker loaded by default`)
       await page.getByRole("button", { name: "Environment", exact: true }).click()
+      if (name === "chromium") await page.getByText("Advanced layers", { exact: true }).click()
       const toggle = page.getByRole("button", { name: "Stylized night roads", exact: true })
       assert.equal(await toggle.getAttribute("aria-pressed"), "false")
       if (await toggle.isDisabled()) { console.log(`${name}: capability fallback disabled the control`); continue }

@@ -1,7 +1,7 @@
 const { test } = (require("node:test") as typeof import("node:test")), assert: typeof import("node:assert/strict") = require("node:assert/strict"), path = (require("node:path") as typeof import("node:path")), { pathToFileURL } = (require("node:url") as typeof import("node:url"))
 const { source, sourceRequire, load } = require("./lib/earth-source.cts")
 async function raster() { return import(pathToFileURL(path.join(source, "road-raster.ts")).href) }
-async function fixture() {
+async function fixture(road="primary") {
   const { default: Pbf } = await import(sourceRequire.resolve("pbf")), p = new Pbf()
   p.writeMessage(3, (_: null, layer: import("pbf").default) => {
     layer.writeStringField(1, "transportation"); layer.writeVarintField(15, 2); layer.writeVarintField(5, 4096)
@@ -12,7 +12,7 @@ async function fixture() {
         feature.writePackedVarint(4, [9, zz(64), zz(row), 10, zz(3968), zz(0)])
       }, null)
     for (const key of ["class", "brunnel", "lit"]) layer.writeStringField(3, key)
-    for (const value of ["primary", "path", "tunnel", "no"]) layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeStringField(1, value), null)
+    for (const value of [road, "path", "tunnel", "no"]) layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeStringField(1, value), null)
   }, null)
   return p.finish().buffer
 }
@@ -146,6 +146,161 @@ test("regional lights respect tile ownership and all exterior building rings", a
   assert.deepEqual(sample.counts.slice(1),[4,0])
   for(let i=0;i<sample.points.length;i+=4)assert.ok(sample.points[i]>=0 && sample.points[i]<1)
   assert.deepEqual(regionalLights(layers,{z:13,x:1400,y:3200}),sample)
+  const close = (n: number) => regionalLights({building:layer([{
+    extent:4096,type:3,properties:{},loadGeometry:()=>[
+      ...Array.from({length:n},()=>ring(400,300,34)),ring(550,400,34).reverse(),ring(4100,300,60)
+    ]
+  }])},{z:13,x:1400,y:3200},undefined,true)
+  const small = close(1)
+  assert.equal(small.counts[1],2)
+  for(let i=0;i<small.points.length;i+=4){
+    const x=small.points[i]*4096,y=small.points[i+1]*4096
+    assert.ok(x>=400 && x<=434 && y>=300 && y<=334)
+    assert.ok(x===400 || x===434 || y===300 || y===334)
+    assert.equal(small.points[i+3],1)
+  }
+  assert.deepEqual(small,close(1))
+  assert.equal(close(6000).counts[1], 1536)
+})
+
+test("traffic samples follow the road direction, preserve tile ownership and share the light budget", () => {
+  const { regionalLights } = load("regional-light-points")
+  const positions = (xs: number[], tags: Record<string, string|number> = {}, count=1, traffic=true) => {
+    const road = { extent:4096, type:2, properties:{class:"primary",...tags},
+      loadGeometry:()=>[xs.map(x=>({x,y:1024}))] }
+    const {points, appearance, counts} = regionalLights({transportation:{length:count, feature:()=>road}},
+      {z:13,x:1400,y:3200}, undefined, traffic)
+    assert.deepEqual(counts, [0,0,points.length/4])
+    assert.ok(points.length / 4 <= 1536)
+    const cars = []
+    for (let i=0; i<points.length; i+=4) if (points[i+3] === 3) {
+      assert.ok(points[i] >= 0 && points[i] < 1)
+      assert.ok(Math.abs(points[i+2]-1.2) < 1e-5)
+      cars.push([points[i], Math.round(Math.cos(appearance[3*i/4]))])
+    }
+    return cars.sort((a,b)=>a[0]-b[0])
+  }
+  const whole = [0,4096], cars = positions(whole)
+  assert.ok(cars.length > 10)
+  assert.deepEqual(positions([4224,1024,0,-128]), cars)
+  assert.ok(positions(whole,{oneway:1}).every(([,d])=>d===1))
+  assert.deepEqual(positions(whole,{oneway:"yes"}),positions(whole,{oneway:1}))
+  assert.ok(positions(whole,{oneway:-1}).every(([,d])=>d===-1))
+  assert.deepEqual(positions(whole,{brunnel:"tunnel"}),[])
+  assert.deepEqual(positions(whole,{lit:"no"}),[])
+  assert.deepEqual(positions(whole,{},1,false),[])
+  const dense = positions(whole,{},100)
+  assert.ok(dense.length > 0 && dense.length <= 512)
+})
+
+test("outdoor parking lights share a pole across adjacent aisles and skip underground or closed rows", () => {
+  const { siteLights } = load("exterior-fixtures")
+  const aisle = (tags: Record<string, string|number> = {}, row=1024) =>
+    ({extent:4096,type:2,properties:{service:"parking_aisle",...tags},loadGeometry:()=>[[{x:-100,y:row},{x:4200,y:row}]]})
+  const sample = (...features: ReturnType<typeof aisle>[]) =>
+    siteLights({length:features.length, feature:(i:number)=>features[i]},6547)
+  const row = sample(aisle())
+  assert.ok(row instanceof Uint16Array && row.length > 4)
+  for (let i=2; i<row.length; i+=3) assert.equal(row[i],0)
+  assert.deepEqual(sample(aisle(), aisle({},1025)),row)
+  const bank = sample(...Array.from({length:10},(_,i)=>aisle({},1024+i*67)))
+  assert.ok(bank instanceof Uint16Array)
+  const codes = Array.from(bank).filter((_,i)=>i%3===2)
+  assert.ok(codes.includes(2167) && codes.includes(0))
+  assert.ok(codes.every(code=>code===2167||code===0))
+  assert.equal(sample(aisle({parking:"underground"}),aisle({parking:"multi-storey"})),undefined)
+  assert.equal(sample(aisle({service:"alley"}),aisle({brunnel:"tunnel"}),aisle({lit:"no"}),
+    aisle({access:"no"}),aisle({layer:-1})),undefined)
+})
+
+test("intersection lights survive tile simplification and exclude bends and separated grades", () => {
+  const { siteLights } = load("exterior-fixtures")
+  const street = (xy:number[][],extra={}) => ({type:2,extent:4096,properties:{class:"primary",...extra},
+    loadGeometry:()=>[xy.map(([x,y])=>({x,y}))]})
+  const main = street([[0,1024],[2048,1024],[4096,1024]])
+  const side = [[2048,1024],[2048,4096]]
+  const lights=(...lines:ReturnType<typeof street>[])=>siteLights({extent:4096,length:lines.length,feature:(i:number)=>lines[i]},6547)
+  assert.equal(lights(main),undefined)
+  assert.equal(lights(main,street(side,{brunnel:"bridge"})),undefined)
+  assert.deepEqual(lights(main,street(side)).slice(0,3),new Uint16Array([32768,16384,1]))
+  assert.deepEqual(lights(street(side),main),lights(main,street(side)))
+  const straight = street([[0,1024],[4096,1024]])
+  const through = [[2048,-5],[2048,4096]]
+  assert.deepEqual(lights(straight,street(side)),lights(main,street(side)))
+  const cross = lights(straight,street(through)),tee = lights(main,street(side))
+  assert.equal(cross.length, tee.length+6)
+  assert.deepEqual(cross.slice(9),tee.slice(3))
+  assert.ok(cross[5]>=1804 && cross[8]>=1804)
+  assert.equal(Math.abs(cross[5]-cross[8]),180)
+  assert.equal(cross[3]+cross[6],65535)
+  assert.equal(cross[4]+cross[7],32767)
+  assert.equal(lights(street([[0,1024],[4096,1024]],{class:"tertiary"}),street(through,{class:"tertiary"})).length,tee.length)
+  assert.deepEqual(lights(street(through.slice().reverse()),straight),cross)
+  const divided = street([[2064,0],[2064,4096]])
+  assert.deepEqual(lights(divided,straight,street(through)),lights(straight,street(through)))
+  for (const tags of [{brunnel:"bridge"},{brunnel:"tunnel"},{layer:1},{lit:"no"},{surface:"unpaved"}])
+    assert.equal(lights(straight,street(through,tags)),undefined)
+  assert.equal(lights(straight,street([[2048,1025],[2048,4096]])),undefined)
+  assert.equal(lights(straight,street([[0,1024],[2048,2048]])),undefined)
+  assert.equal(lights(straight,street([[4096,0],[4096,4096]])),undefined)
+  assert.equal(lights(street([[0,0],[2048,1024],[2048,1024],[4096,3072]])),undefined)
+  const queue = (oneway:number) => {
+    const lines = [street([[0,1024],[2048,1024],[4096,1024]],{oneway}),street([[2048,1024],[2048,1912]])]
+    return siteLights({extent:4096,length:2,feature:(i:number)=>lines[i]},6548).slice(3)
+  }
+  for (const direction of [1,-1]) {
+    const cars = queue(direction)
+    assert.ok(cars.length > 0)
+    for (let i=0; i<cars.length; i+=3) {
+      assert.ok((32768-cars[i])*direction > 0)
+      assert.equal(cars[i+1],16384)
+      assert.equal(cars[i+2],direction===1?183:363)
+    }
+  }
+})
+
+test("wide roads inherit nearby urban lights only when the curb has no classification", () => {
+  const {siteLights} = load("exterior-fixtures")
+  const poles=(side:number,center=0,kind="primary",lit?:string) => siteLights({length:1,extent:4096,feature:()=>({
+    type:2,extent:4096,properties:{class:kind,lit},loadGeometry:()=>[[{x:800,y:2048},{x:3800,y:2048}]]
+  })},6547,[],(_:number,v:number)=>v>.516 ? side : center,2808)
+  const active=poles(1)
+  assert.ok(active.length>30)
+  for(let i=2;i<active.length;i+=3)assert.equal(active[i]%4,0)
+  const collectors=poles(1,0,"tertiary")
+  assert.equal(collectors.length,active.length)
+  for(let i=2;i<collectors.length;i+=3)assert.equal(collectors[i]%4,2)
+  assert.equal(poles(4),undefined)
+  assert.equal(poles(0),undefined)
+  assert.equal(poles(1,4),undefined)
+  assert.equal(poles(1,0,"minor"),undefined)
+  assert.equal(poles(1,0,"primary","no"),undefined)
+})
+
+test("inferred roadside fixtures stay on the same curb after line splitting or reversal", () => {
+  const {siteLights} = load("exterior-fixtures")
+  const sample = (xs:number[],zone=1,tags={}) => siteLights({length:1,extent:4096,feature:()=>({
+    type:2,extent:4096,properties:{class:"minor",...tags},loadGeometry:()=>[xs.map(x=>({x,y:1600}))],
+  })},6547,[],()=>zone,2808)
+  function sorted(lamps: Uint16Array) {
+    const samples = []
+    for(let i=0;i<lamps.length;i+=3) samples.push(Array.from(lamps.slice(i,i+3)))
+    return samples.sort(([x],[y])=>x-y)
+  }
+  const xs=[-20,4110]
+  const lights=sorted(sample(xs))
+  assert.ok(lights.length>10 && lights.every(([,y,id])=>id>=364 && id%4===1 && y!==1600*16))
+  assert.deepEqual(sorted(sample([-20,122,980,1202,2500,4110])),lights)
+  assert.deepEqual(sorted(sample([4110,-20])),lights)
+  for(const [,y,id] of lights) {
+    // North points up in the world. The road in this tile runs east-west.
+    assert.equal(Math.floor((id-364)/4),y>1600*16?0:180)
+  }
+  assert.ok(sorted(sample(xs,2,{class:"secondary"})).every(([, ,id])=>id>=364 && id%4===3))
+  assert.equal(sample(xs,0),undefined)
+  assert.equal(sample(xs,4),undefined)
+  assert.ok(sample(xs,4,{lit:"yes"}))
+  for(const tags of [{lit:"no"},{brunnel:"bridge"},{access:"no"},{indoor:"yes"}])assert.equal(sample(xs,1,tags),undefined)
 })
 
 test("road light variation survives line reversal, segmentation and tile clipping", async () => {
@@ -165,6 +320,38 @@ test("road light variation survives line reversal, segmentation and tile clippin
   const bridge=points(1400,[0,4096],"bridge")
   const bridgeGaps=bridge.slice(1).map((x,i)=>x-bridge[i])
   assert.ok(Math.max(...bridgeGaps)<1.3*Math.min(...bridgeGaps))
+})
+
+test("bridge groups stay put across zoom, clipped rows, and the date line", () => {
+  const { regionalLights } = load("regional-light-points")
+  function groups(z: number, x: number, y: number, line: number[][]) {
+    const f = {extent:4096,type:2,properties:{class:"primary",brunnel:"bridge"},
+      loadGeometry:()=>[line.map(([x,y])=>({x,y}))]}
+    const {points} = regionalLights({transportation:{length:1,feature:()=>f}},{z,x,y})
+    const xy: number[][] = []
+    for(let i=0;i<points.length;i+=4) xy.push([points[i],points[i+1]])
+    return xy.sort((a,b)=>a[0]-b[0])
+  }
+  for (const row of [1514,200]) {
+    // The same oblique span crosses two child tiles. Reverse and split both fragments.
+    for (const vertical of [false,true]) {
+      const orient = (p:number[]) => vertical ? p.reverse() : p
+      const coarse = groups(12,1239,row,[[0,1024],[4096,3072]].map(orient))
+      const fine = [0,1].flatMap(i=>{
+        const line = [[4096,4096],[2048,3072],[0,2048]].map(([x,y])=>orient([x,y-i*2048]))
+        return groups(13,2478+i,2*row+i,line).map(([x,y])=>[(i+x)/2,(i+y)/2])
+      })
+      assert.ok(coarse.length>5)
+      assert.equal(fine.length,coarse.length)
+      coarse.forEach(([x,y],i)=>assert.ok(Math.hypot(x-fine[i][0],y-fine[i][1])<1e-6))
+    }
+    const span = (x:number)=>groups(12,x,row,[[-128,2048],[4224,2048]]).map(p=>p[0])
+    const left = span(4095), right = span(0)
+    assert.deepEqual(left,span(-1))
+    const metres = 40075016.7/4096/Math.cosh(Math.PI*(1-2*(row+.5)/4096))
+    const gap = (1+right[0]-left[left.length-1])*metres
+    assert.ok(gap>75 && gap<95)
+  }
 })
 
 test("regional land use preserves holes and interior industrial parcels",async()=>{
@@ -231,7 +418,7 @@ test("city roads keep the local mask aligned across the date line within the tex
   ;(global as Record<string, unknown>).fetch=async()=>({ok:true,json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}),arrayBuffer:async()=>new ArrayBuffer(1)})
   const map={target:{latitude:0,longitude:179.999},targetDistance:2000,camera:{position:new THREE.Vector3(-6378637,0,0)},
     renderer:{capabilities:{maxTextures:16,isWebGL2:true,maxTextureSize:2048}},update(){}}
-  const uniforms: { sunDirection: {value: import("three").Vector3}; roadAtlas: { value: import("three").DataTexture | null }; fallbackRoadUv: {value: import("three").Vector4}; nearRoadScale: {value: import("three").Vector3}; nearRoadUv: {value: import("three").Vector4} }={sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null as import("three").DataTexture | null},fallbackRoadUv:{value:new THREE.Vector4()}, nearRoadScale: {} as {value: import("three").Vector3}, nearRoadUv: {} as {value: import("three").Vector4}}
+  const uniforms: { roadGrid?: {value: import("three").Vector4}; sunDirection: {value: import("three").Vector3}; roadAtlas: { value: import("three").DataTexture | null }; fallbackRoadUv: {value: import("three").Vector4}; nearRoadScale: {value: import("three").Vector3}; nearRoadUv: {value: import("three").Vector4} }={sunDirection:{value:new THREE.Vector3(1,0,0)},roadAtlas:{value:null as import("three").DataTexture | null},fallbackRoadUv:{value:new THREE.Vector4()}, nearRoadScale: {} as {value: import("three").Vector3}, nearRoadUv: {} as {value: import("three").Vector4}}
   roads=createRoads(THREE,map,{uniforms},{uniforms:{lightsEnabled:{value:1},regionalNight:{value:0}}},()=>0)
   roads.setEnabled(true)
   roads.update("a", undefined)
@@ -242,6 +429,9 @@ test("city roads keep the local mask aligned across the date line within the tex
   assert.equal(image.data![0],33)
   assert.equal(image.data![5*256*1280+256],77)
   assert.equal(image.data![5*256*1280+512],99)
+  const grid=uniforms.roadGrid!.value
+  assert.equal((.4*grid.x+grid.z)%8192,0)
+  assert.equal((.5*grid.y+grid.w)%8192,0)
   assert.deepEqual(uniforms.nearRoadScale.value.toArray(),[.6,3/7,4/7])
   const uv=uniforms.nearRoadUv.value
   assert.ok(Math.abs(.4*uv.x+uv.z-2/3)<1e-6)
@@ -251,6 +441,55 @@ test("city roads keep the local mask aligned across the date line within the tex
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(uniforms.roadAtlas.value!.image.height,1536)
   assert.equal(uniforms.nearRoadScale.value.x,0)
+})
+
+test("a dive prioritizes street lights over an overlapping coarse mask without restarting each frame", async t=>{
+  const THREE=sourceRequire("three"), {createRoads}=load("roads")
+  const plan={z:10,x:511,y:511,width:2,height:2}
+  t.mock.method(load("night-view").default,"nightView",()=>()=>plan)
+  t.mock.method(load("regional-light-mesh").default,"regionalLightMesh",()=>({select(){},accept(){},update(){},clear(){}}))
+  const previous={Worker:global.Worker,document:global.document,fetch:global.fetch}
+  let roads: ReturnType<typeof import("../@xyzmaps/harp-earth/src/roads").createRoads>
+  t.after(()=>{ try { roads?.dispose() } finally { Object.assign(global,previous) } })
+  ;(global as Record<string, unknown>).document={hidden:false,baseURI:"https://example.test/harp/earth.html"}
+  ;(global as Record<string, unknown>).Worker=class{
+    declare onmessage:(e:unknown)=>void
+    postMessage({id}: {id:number}){
+      queueMicrotask(()=>this.onmessage({data:{id,mask:new Uint8Array(65536),counts:[0,0,7],features:1}}))
+    }
+    terminate(){}
+  }
+  const pending: AbortSignal[]=[]
+  ;(global as Record<string, unknown>).fetch=async(url:string,{signal}:{signal:AbortSignal})=>{
+    if(url.includes("tiles.test/10/")){
+      pending.push(signal)
+      return new Promise((_,reject)=>signal.addEventListener("abort",()=>reject(new Error("cancelled")),{once:true}))
+    }
+    return {ok:true,json:async()=>({tiles:["https://tiles.test/{z}/{x}/{y}"]}),arrayBuffer:async()=>new ArrayBuffer(1)}
+  }
+  const map={target:{latitude:0,longitude:0},targetDistance:72000,camera:{position:new THREE.Vector3(6450137,0,0)},
+    renderer:{capabilities:{maxTextures:16,isWebGL2:true,maxTextureSize:2048}},update(){}}
+  roads=createRoads(THREE,map,{uniforms:{sunDirection:{value:new THREE.Vector3(-1,0,0)}}},
+    {uniforms:{lightsEnabled:{value:1},regionalNight:{value:0},nightRadiance:{value:1}}},()=>0,true)
+  roads.setEnabled(true)
+  roads.update("a",undefined)
+  await new Promise(resolve=>setImmediate(resolve))
+  const count=pending.length
+  assert.ok(count>0)
+  plan.width=3
+  roads.update("a",undefined)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(pending.length,count)
+  assert.ok(pending.every(signal=>!signal.aborted))
+  map.targetDistance=2200
+  map.camera.position.x=6380337
+  Object.assign(plan,{z:13,x:4095,y:4095,width:2})
+  roads.update("a",undefined)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.ok(pending.every(signal=>signal.aborted))
+  assert.equal(roads.stats.roadLights,28)
+  assert.equal(roads.stats.uploads,1)
+  assert.equal(roads.stats.failures,0)
 })
 
 test("roads reject incomplete TileJSON templates and retry metadata", async (t: import("node:test").TestContext) => {
@@ -294,7 +533,7 @@ test("roads reject incomplete TileJSON templates and retry metadata", async (t: 
 test("dense regional batches preserve the candidate weight of each light class", () => {
   const { regionalLights } = load("regional-light-points")
   const tile = { z: 13, x: 1400, y: 3200 }
-  const make = (length: number) => regionalLights({
+  const make = (length: number, sample?: (x:number,y:number)=>number) => regionalLights({
     transportation: {
       length,
       feature: (i: number) => ({
@@ -303,12 +542,16 @@ test("dense regional batches preserve the candidate weight of each light class",
         loadGeometry: () => [[{x: 0, y: 512}, {x: 4096, y: 512}]]
       })
     }
-  }, tile)
+  }, tile, sample)
   const pair = make(2), dense = make(200)
   assert.equal(dense.points.length / 4, 1536)
   const totals = [0, 0, 0]
   for (let i = 0; i < 1536; i++) totals[dense.points[4*i+3]] += dense.appearance[3*i+2]
   assert.deepEqual(totals.map(Math.round), pair.counts.map((n: number) => n * 100))
+  const weighted = make(200, () => .5)
+  assert.deepEqual(weighted.points, dense.points)
+  assert.deepEqual(weighted.counts, dense.counts)
+  assert.ok(Math.abs(weighted.appearance[2]/dense.appearance[2] - 1.275) < 1e-6)
 })
 
 test("lamp palette varies smoothly across tile edges and wraps the date line", () => {
@@ -317,6 +560,50 @@ test("lamp palette varies smoothly across tile edges and wraps the date line", (
   assert.equal(districtTint(0,y), districtTint(1,y))
   assert.ok(Math.abs(districtTint(.25-1e-9,y)-districtTint(.25+1e-9,y)) < .001)
   assert.notEqual(districtTint(.25,y), districtTint(.26,y))
+})
+
+test("parking batches track terrain revisions and release their geometry after fade-out", (t: import("node:test").TestContext) => {
+  const THREE = sourceRequire("three"), { regionalLightMesh } = load("regional-light-mesh").default
+  let now=0, revision=0, samples=0
+  t.mock.method(performance,"now",()=>now)
+  const anchors = new THREE.Group()
+  const batch = regionalLightMesh(THREE, {
+    mapAnchors:anchors, canvas:{height:720}, update(){},
+    projection:{projectPoint:({altitude=0},v:import("three").Vector3)=>v.set(6378137+altitude,0,0)}
+  },{uniforms:{buildingLightBlend:{value:1}}},{
+    revisionForTile:()=>revision, dirtyCells:()=>revision===8 ? 1 : 0xffff,
+    atMercator:()=>{samples++;return revision}
+  })
+  const tiles=new Map([[0,{tileKey:{level:14,column:8192,row:8192},objects:[],geoBox:{center:{}},
+    sitePoles:new Uint16Array([4600,4600,1,36400,36400,2])}]])
+  const tick=(active=true)=>{now+=100;batch.update(1,tiles,active)}
+  for(let i=0;i<6;i++)tick()
+  assert.equal(anchors.children.length,1)
+  const mesh=anchors.children[0], geometry=mesh.geometry
+  const release=t.mock.method(geometry,"dispose")
+  assert.equal(geometry.instanceCount,2)
+  assert.equal(samples,6)
+  revision=7
+  tick()
+  assert.equal(samples,12)
+  assert.equal(geometry.getAttribute("base").getX(0),7)
+  revision=8
+  tick()
+  assert.equal(samples,15)
+  assert.equal(geometry.getAttribute("base").getX(0),8)
+  assert.equal(geometry.getAttribute("base").getX(1),7)
+  revision=9
+  tick()
+  assert.equal(samples,21)
+  assert.equal(geometry.getAttribute("base").getX(1),9)
+  tick(false)
+  assert.ok(mesh.material.uniforms.fade.value>0 && mesh.material.uniforms.fade.value<1)
+  for(let i=0;i<6;i++)tick(false)
+  assert.equal(anchors.children.length,0)
+  assert.equal(release.mock.callCount(),1)
+  tick()
+  batch.clear()
+  assert.equal(anchors.children.length,0)
 })
 
 test("moving the fine light patch restores coarse points only as their replacements fade", (t: import("node:test").TestContext) => {
@@ -390,12 +677,82 @@ test("neighborhood weights preserve the lamp exclusion mask and keep unlit stree
   assert.equal(rasterRoads(bytes).activity, undefined)
 })
 
+test("service frontage affects only the radiance field and respects tunnel and unlit exclusions", async () => {
+  const { rasterRoads }=await raster()
+  const bytes=await fixture("service")
+  const data=rasterRoads(bytes,undefined,{radiance:true,address:{x:1,y:2,z:13},points:[]})
+  assert.ok(data.activity[32*256+128]>0)
+  assert.ok(!data.activity.subarray(63*256).some(Boolean))
+  assert.ok(!data.mask.some(Boolean))
+  assert.equal(rasterRoads(bytes).activity,undefined)
+})
+
+test("frontage highlights a shared road node but leaves an unconnected crossing alone", async () => {
+  const { rasterRoads }=await raster()
+  const { default: Pbf }=await import(sourceRequire.resolve("pbf"))
+  function surface(joined:boolean) {
+    const p=new Pbf()
+    p.writeMessage(3, (_: null, l: import("pbf").default)=>{
+      l.writeStringField(1,"transportation");l.writeVarintField(15,2);l.writeVarintField(5,4096)
+      l.writeStringField(3,"class")
+      l.writeMessage(4,(_:null,v:import("pbf").default)=>v.writeStringField(1,"minor"),null)
+      for(const [x,y,dx,dy] of [[8,2056,2048,0],[2056,8,0,2048]])l.writeMessage(2,(_:null,f:import("pbf").default)=>{
+        f.writeVarintField(3,2);f.writePackedVarint(2,[0,0])
+        f.writePackedVarint(4,joined?[9,x*2,y*2,18,dx*2,dy*2,dx*2,dy*2]:[9,x*2,y*2,10,dx*4,dy*4])
+      },null)
+    },null)
+    return rasterRoads(p.finish(),undefined,{radiance:true,address:{x:4096,y:4096,z:13},points:[]}).activity
+  }
+  assert.ok(surface(true)[128*256+128]>surface(false)[128*256+128])
+})
+
 test("a lit greenhouse follows the mapped roof inside its bounding box", async () => {
   const { facilityMask } = await import(pathToFileURL(path.join(source,"facility-lighting.ts")).href)
   const points = [["greenhouse",1024,1024,80,80,[-80,-80,80,-80,-80,80,-80,-80]]]
   const roof = facilityMask({}, {x:4096,y:4096,z:13}, points, new Date("2026-02-01")).emission
   assert.ok(roof[(123*256+123)*3]>0)
   assert.equal(roof[(133*256+133)*3],0)
+})
+
+test("airfield markers follow the mapped lines, independent of clipping or direction", () => {
+  const {siteLights} = load("exterior-fixtures")
+  const lights = (xs: number[], kind="runway", lit: boolean|string=true) => {
+    const layer={length:1,feature:()=>({
+      type:kind==="gate"?1:2,extent:4096,properties:{class:kind,lit},
+      loadGeometry:()=>[xs.map(x=>({x,y:2048}))]
+    })}
+    const points: Uint16Array | undefined = siteLights(undefined,6547,[],undefined,2808,layer)
+    const fixtures=[]
+    for(let i=0;points && i<points.length;i+=3)fixtures.push(Array.from(points.slice(i,i+3)))
+    return fixtures.sort((p,q)=>p[0]-q[0] || p[1]-q[1])
+  }
+  const pair=lights([0,4096])
+  assert.ok(pair.length>60 && pair.length%2===0)
+  assert.deepEqual(pair,lights([4250,2700,1011,-120]))
+  for(let i=0;i<pair.length;i+=2) {
+    assert.equal(pair[i][0],pair[i+1][0])
+    assert.ok(pair[i][1]<32768 && pair[i+1][1]>32768)
+    assert.equal(pair[i][2],2164)
+  }
+  assert.ok(lights([0,4096],"taxiway").some(p=>p[1]===32768 && p[2]===2165))
+  assert.deepEqual(lights([256],"gate"),[[4096,32768,2166]])
+  assert.deepEqual(lights([0,4096],"taxiway","no"),[])
+  assert.deepEqual(lights([0,4096],"runway",false),[])
+})
+
+test("mapped water cuts both the coarse activity and the facility light field", async () => {
+  const {facilityMask}=await import(pathToFileURL(path.join(source,"facility-lighting.ts")).href)
+  const polygon={type:3,extent:256,properties:{class:"apron"},loadGeometry:()=>[[
+    {x:40,y:60},{x:180,y:60},{x:180,y:180},{x:40,y:180},{x:40,y:60}
+  ]]}
+  const layer={length:1,feature:()=>polygon}
+  for(const z of [11,12,13]){
+    const {activity,emission}=facilityMask({aeroway:layer,water:layer},{x:4096,y:4096,z},[],
+      new Date("2026-02-02"),new Uint8Array(65536).fill(100),new Uint8Array(65536).fill(220))
+    assert.equal(activity[100*256+100],0)
+    assert.ok(activity[12*256+25]>0)
+    assert.equal(emission.some(Boolean),false)
+  }
 })
 
 test("uniform activity has stable variation within each two-texel lamp group", async () => {
@@ -415,6 +772,10 @@ test("named roads share coverage across adjacent texels in the selected color ch
     loadGeometry:()=>[[{x:10,y:20},{x:80,y:20}]]}
   const {emission} = facilityMask({transportation_name:{length:1,feature:()=>feature}},
     {x:4096,y:4096,z:13}, [], new Date("2026-02-01"))
+  const measured = (z:number) => facilityMask({transportation_name:{length:1,feature:()=>feature}},
+    {x:4096,y:4096,z}, [], new Date("2026-02-01"),new Uint8Array(256*256)).emission
+  assert.equal(measured(13).some(Boolean),false)
+  assert.equal(measured(12).some(Boolean),true)
   for(const y of [19,20]) {
     const at=(y*256+40)*3
     assert.ok(emission[at]+emission[at+1]>0)
@@ -422,8 +783,26 @@ test("named roads share coverage across adjacent texels in the selected color ch
   }
 })
 
+test("a missing facility index backs off across road tiles and recovers", async t => {
+  const { facilityPage } = await import(pathToFileURL(path.join(source, "facility-lighting.ts")).href + "?backoff")
+  const lamp = ["venue", 10, 20, 5, 4]
+  let now = 0, requests = 0
+  t.mock.method(performance, "now", () => now)
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (++requests === 1) return new Response(null, { status: 404 })
+    return Response.json(url.endsWith("index.json") ? ["128-128"] : [lamp])
+  })
+  const tile = { z: 13, x: 4096, y: 4096 }
+  assert.deepEqual((await facilityPage(tile)).points, [])
+  now = 59000
+  assert.deepEqual((await facilityPage({ ...tile, x: 4097 }, true)).points, [])
+  assert.equal(requests, 1)
+  now = 60000
+  assert.deepEqual((await facilityPage(tile)).points, [lamp])
+})
+
 test("facility pages reject nonnumeric positions and invalid roof vertices", async t => {
-  const { places } = await import(pathToFileURL(path.join(source, "facility-lighting.ts")).href + "?validation")
+  const { facilityPage } = await import(pathToFileURL(path.join(source, "facility-lighting.ts")).href + "?validation")
   const lamp = ["venue", 10, 20, 5, 4]
   const roof = ["greenhouse", 4, 4, 2, 2, [0, 0, 1, 0, 1, 1, 0, 0]]
   t.mock.method(globalThis, "fetch", async (url: string) => Response.json(
@@ -431,5 +810,53 @@ test("facility pages reject nonnumeric positions and invalid roof vertices", asy
       lamp, roof, ["venue", "10", 20, 5, 4], ["greenhouse", 4, 4, 2, 2, [0, 0, 1, null, 1, 1, 0, 0]]
     ]
   ))
-  assert.deepEqual(await places({ z: 13, x: 4096, y: 4096 }), [lamp, roof])
+  assert.deepEqual((await facilityPage({ z: 13, x: 4096, y: 4096 })).points, [lamp, roof])
+})
+
+test("OSM activity stays aligned across road levels and page boundaries", async () => {
+  const { activitySampler } = await import(pathToFileURL(path.join(source, "facility-lighting.ts")).href)
+  const west = new Uint8Array(514**2).fill(128), east = west.slice()
+  for (let i=0; i<514; i++) {
+    west[i*514+512] = east[i*514] = 64
+    west[i*514+513] = east[i*514+1] = 224
+  }
+  const coarse = activitySampler({x:1,y:0,z:10},west)
+  const fine = activitySampler({x:15,y:0,z:13},west)
+  const next = activitySampler({x:2,y:0,z:10},east)
+  assert.equal(coarse(1,0), next(0,0))
+  assert.equal(coarse(1,0), .125)
+  assert.equal(coarse(1-1/512,.0625), fine(1-1/64,.5))
+  assert.equal(fine(1-1/64,.5), -.5)
+})
+
+test("OSM activity leaves the source road mask intact, including a neutral page", async () => {
+  const { rasterRoads } = await raster()
+  const buffer = await fixture()
+  const options = {address:{x:1,y:1,z:10},points:[],radiance:true}
+  const plain = rasterRoads(buffer, undefined, options)
+  const field = new Uint8Array(514**2).fill(128)
+  assert.deepEqual(rasterRoads(buffer, undefined, {...options,field}).activity, plain.activity)
+  const bright = rasterRoads(buffer, undefined, {...options,field:field.fill(220)})
+  const dim = rasterRoads(buffer, undefined, {...options,field:field.fill(40)})
+  assert.deepEqual(bright.mask, dim.mask)
+  const i = 32*256+128
+  assert.ok(bright.activity[i] > plain.activity[i] && plain.activity[i] > dim.activity[i])
+})
+
+test("an unavailable activity image preserves ordinary facility points", async t => {
+  const { facilityPage } = await import(pathToFileURL(path.join(source, "facility-lighting.ts")).href + "?fallback")
+  const lamp = ["venue", 10, 20, 5, 4]
+  let images = 0
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (url.endsWith(".png")) {
+      images++
+      return new Response(null, {status:404})
+    }
+    return Response.json(url.endsWith("index.json") ? ["128-128","activity-256-256"] : [lamp])
+  })
+  const tile = {z:13,x:4096,y:4096}
+  await facilityPage(tile)
+  assert.equal(images,0)
+  assert.deepEqual((await facilityPage(tile,true)).points,[lamp])
+  assert.equal(images,1)
 })

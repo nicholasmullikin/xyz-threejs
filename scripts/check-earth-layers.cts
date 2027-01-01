@@ -1,4 +1,4 @@
-const { openControls } = require("./lib/earth-browser.cts")
+const { openControls, waitForWind } = require("./lib/earth-browser.cts")
 const {
   previewURL,
   mapboxToken,
@@ -185,15 +185,7 @@ async function main() {
     const cloudy = await shot("orbit-day-clouds")
     const cloudDiff = await diff(clear, cloudy)
     assert.ok(cloudDiff.changed > 5000, "cloud layer changes rendered pixels")
-    const wind = await page.evaluate(
-      () => window.probe.map.earth.environment.uniforms.cloudTime.value,
-    )
-    await page.waitForTimeout(500)
-    assert.ok(
-      (await page.evaluate(
-        () => window.probe.map.earth.environment.uniforms.cloudTime.value,
-      )) > wind,
-    )
+    await waitForWind(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await openControls(page, "Explore")
     await page.getByLabel("Visit a city").selectOption("Boston")

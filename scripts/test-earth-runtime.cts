@@ -115,7 +115,10 @@ test("indexed elevations use the finest local mesh and invalidate affected build
   const coarse = tile(0, 0, 0, 10),
     local = tile(2, 0, 1, 75),
     far = tile(2, 2, 2, 120)
+  const surfaceNormal = new THREE.Vector3(9, 2, 4)
   update(coarse)
+  assert.equal(e.terrainHeight.atMercator(.2, .41, surfaceNormal), 10)
+  assert.equal(surfaceNormal.lengthSq(), 0)
   const first = rev(1, 6),
     beforeExit = rev(10, 10),
     adjacent = rev(4, 6),
@@ -391,6 +394,9 @@ test("explicit elevation separates the displayed mesh from the accepted source",
     position: geometry.attributes.position,
     matrix: matrix.clone().setPosition(survey.center),
   }
+  const camera = new THREE.PerspectiveCamera()
+  camera.position.copy(up).multiplyScalar(R + 300)
+  camera.lookAt(0, 0, 0)
   for (const factor of [1, 0.7, 0.5, 0.6, 0.25, 0]) {
     morph.factor = factor
     draw(survey)
@@ -399,6 +405,8 @@ test("explicit elevation separates the displayed mesh from the accepted source",
     assert.deepEqual(height("source"), promoted)
     assert.ok(Math.abs(displayed.height - (pick(ray, [record]).length() - R)) < 0.001)
     assert.ok(Math.abs(displayed.height - 80 * (1 - factor)) < 0.001)
+    // A fixed eye must not chase the interpolated surface and reverse tile refinement.
+    assert.ok(Math.abs(query.getCameraTarget(camera).length() - R - 80) < 0.001)
   }
   const crop = add(level + 1, column * 2 + 1, row * 2 + 1, 80, 3, {
     terrainSourceLevel: level, terrainSourceRevision: promoted.sourceRevision,

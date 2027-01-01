@@ -8,7 +8,7 @@ const {
 } = require("./lib/earth-source.cts")
 const { coords } = load("buildings")
 const tileCoordinates = (load("building-coordinates") as typeof import("../@xyzmaps/harp-earth/src/building-coordinates.ts"))
-async function fixture(features: { id?: number; hidden?: boolean; colour?: string | boolean; rings: number[][][] }[], height = 20, bottom = 5) {
+async function fixture(features: { id?: number; hidden?: boolean; unlit?: boolean; colour?: string | boolean; rings: number[][][] }[], height = 20, bottom = 5) {
   const { default: Pbf } = await import(requireMap.resolve("pbf"))
   const p = new Pbf()
   p.writeMessage(
@@ -30,6 +30,7 @@ async function fixture(features: { id?: number; hidden?: boolean; colour?: strin
               1,
               ...(f.hidden ? [2, 2] : []),
               ...(f.colour ? [3, 3] : []),
+              ...(f.unlit ? [4, 4] : []),
             ])
             let x = 0,
               y = 0
@@ -57,6 +58,7 @@ async function fixture(features: { id?: number; hidden?: boolean; colour?: strin
         "render_min_height",
         "hide_3d",
         "colour",
+        "lit",
       ])
         layer.writeStringField(3, key)
       layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeDoubleField(3, height), null)
@@ -64,10 +66,11 @@ async function fixture(features: { id?: number; hidden?: boolean; colour?: strin
       layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeBooleanField(7, true), null)
       layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeStringField(1,
         typeof features[0]?.colour === "string" ? features[0].colour : "#3972ab"), null)
+      layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeBooleanField(7, false), null)
     },
     null,
   )
-  return p.finish().buffer
+  return p.finish().slice().buffer
 }
 async function decode(buffer: ArrayBuffer) {
   const { buildTile } = await import(
@@ -77,6 +80,104 @@ async function decode(buffer: ArrayBuffer) {
   )
   return buildTile(buffer, 14, 4824, 6157)
 }
+test("outdoor lots follow campuses and businesses, excluding chargers and closed or underground sites", async () => {
+  const { default: Pbf } = await import(requireMap.resolve("pbf"))
+  const tile = new Pbf()
+  tile.writeMessage(3, (_: null, layer: import("pbf").default) => {
+    layer.writeStringField(1, "poi")
+    layer.writeVarintField(15, 2)
+    layer.writeVarintField(5, 4096)
+    for (const key of ["class","lit","parking","indoor","access","subclass"]) layer.writeStringField(3,key)
+    for (const v of ["parking","fast_food","fuel","no","underground","yes","charging_station"])
+      layer.writeMessage(4, (_: null, value: import("pbf").default) => value.writeStringField(1,v), null)
+    for (const [x, ...tags] of [
+      [512,0,0], [530,0,1], [1024,0,0], [1536,0,2], [1780,0,2,5,6], [2048,0,2,1,3],
+      [2560,0,0,2,4], [2564,0,1], [3072,0,2,3,5], [3584,0,2,4,3]
+    ]) layer.writeMessage(2, (_: null, feature: import("pbf").default) => {
+      feature.writeVarintField(3,1)
+      feature.writePackedVarint(2,tags)
+      feature.writePackedVarint(4,[9,2*x,2048])
+    },null)
+  },null)
+  // A campus covers the otherwise isolated parking POI at (1024,1024).
+  tile.writeMessage(3, (_: null, layer: import("pbf").default) => {
+    layer.writeStringField(1,"landuse")
+    layer.writeVarintField(15,2)
+    layer.writeVarintField(5,4096)
+    layer.writeStringField(3,"class")
+    layer.writeMessage(4, (_: null, v: import("pbf").default) => v.writeStringField(1,"school"),null)
+    layer.writeMessage(2, (_: null, feature: import("pbf").default) => {
+      feature.writeVarintField(3,3)
+      feature.writePackedVarint(2,[0,0])
+      feature.writePackedVarint(4,[9,1792,1792,26,512,0,0,512,511,0,15])
+    },null)
+  },null)
+  assert.deepEqual((await decode(tile.finish().buffer)).sitePoles,new Uint16Array([8192,16384,2,16384,16384,2,24576,16384,2]))
+})
+test("shop signs use the exterior wall, reject courtyards and share occupied slots", async () => {
+  const { default: Pbf } = await import(requireMap.resolve("pbf"))
+  const rings = [
+    [[480,920],[736,920],[736,1128],[480,1128]],
+    [[500,952],[500,1096],[675,1096],[675,952]],
+  ]
+  async function signs(xs: number[], unlit = false) {
+    const pois = new Pbf()
+    pois.writeMessage(3, (_: null, layer: import("pbf").default) => {
+      layer.writeStringField(1, "poi")
+      layer.writeVarintField(15, 2)
+      layer.writeVarintField(5, 4096)
+      layer.writeStringField(3, "class")
+      layer.writeMessage(4, (_: null, value: import("pbf").default) => value.writeStringField(1,"cafe"), null)
+      for (const x of xs) layer.writeMessage(2, (_: null, f: import("pbf").default) => {
+        f.writeVarintField(3, 1)
+        f.writePackedVarint(2, [0,0])
+        f.writePackedVarint(4, [9,2*x,2048])
+      }, null)
+    }, null)
+    const building = await fixture([{ rings, unlit }], 7, 0)
+    const data = Buffer.concat([new Uint8Array(building), pois.finish()])
+    const { chunks } = await decode(new Uint8Array(data).buffer)
+    const lights: Uint16Array = chunks[0].fixtures || new Uint16Array()
+    if(unlit) assert.equal(lights.length, 0)
+    return lights.filter((value,i) => i%4===2 && value%256===255).length
+  }
+  const count = await signs([490,730])
+  assert.ok(count > 0)
+  assert.equal(await signs([490,490,730,730]),count)
+  assert.equal(await signs([507,476]),0)
+  assert.equal(await signs([490,730],true),0)
+})
+
+test("venue lights stay on the matching footprint and leave courtyard walls and height data intact", async()=>{
+  const { default: Pbf } = await import(requireMap.resolve("pbf"))
+  const tile = new Pbf()
+  tile.writeMessage(3, (_: null, layer: import("pbf").default) => {
+    layer.writeStringField(1, "poi")
+    layer.writeVarintField(15, 2)
+    layer.writeVarintField(5, 4096)
+    layer.writeStringField(3,"subclass")
+    for(const v of ["hotel","nightclub"])
+      layer.writeMessage(4, (_: null, value: import("pbf").default) => value.writeStringField(1,v), null)
+    for(const [x,kind] of [[300,0],[322,1],[1700,0]]) layer.writeMessage(2, (_: null, f: import("pbf").default) => {
+      f.writeVarintField(3,1)
+      f.writePackedVarint(2,[0,kind])
+      f.writePackedVarint(4,[9,2*x,1200])
+    },null)
+  },null)
+  const ring=(x:number,r:number)=>[[x-r,600-r],[x+r,600-r],[x+r,600+r],[x-r,600+r]]
+  const buffer=await fixture([{rings:[ring(500,300),ring(500,100).reverse(),ring(1700,300),ring(1700,100).reverse()]}],42,0)
+  const data=Buffer.concat([new Uint8Array(buffer),tile.finish()])
+  const {chunks}=await decode(new Uint8Array(data).buffer)
+  const {facadeData,uv}=chunks[0]
+  let count=0
+  for(let i=0;i<uv.length;i+=2){
+    const info=facadeData[i+1]
+    if(uv[i+1]<0)continue
+    assert.equal(info%16384,uv[i+1]===0?420:0)
+    assert.equal(info>>14,count++<16?2:0)
+  }
+  assert.equal(count,64)
+})
 test("building colors preserve named and abbreviated OSM colors", async () => {
   const ring = [[500, 500], [3500, 500], [3500, 3500], [500, 3500]]
   for (const [colour, expected] of [
@@ -202,6 +303,36 @@ test("building tile selection wraps longitude and clamps Mercator poles", () => 
   }
 })
 
+test("an aircraft view keeps the nearby streets in the building and road windows", () => {
+  const { Vector3 } = requireMap("three")
+  const { buildingWindow } = load("buildings"), { cityView } = load("night-view")
+  const { mercator } = load("roads")
+  const rad = Math.PI / 180
+  const world = (lat: number, lon: number, height: number) =>
+    new Vector3(Math.cos(lat*rad)*Math.cos(lon*rad), Math.cos(lat*rad)*Math.sin(lon*rad), Math.sin(lat*rad))
+      .multiplyScalar(6378137 + height)
+  const camera = { position: world(33.962309, -118.301349, 563), projectionMatrix: {elements: {5: 707.443/360}} }
+  const worldTarget = world(33.889929, -118.247535, 29.5)
+  const projection = {unprojectPoint: (p: import("three").Vector3) => ({
+    latitude: Math.asin(p.z / p.length()) / rad, longitude: Math.atan2(p.y, p.x) / rad
+  })}
+  const map = {camera, projection, worldTarget, target: projection.unprojectPoint(worldTarget),
+    tilt: 86.817, targetDistance: camera.position.distanceTo(worldTarget), zoomLevel: 13.51}
+  const city = cityView(map), box = buildingWindow(map)
+  assert.ok(map.targetDistance > 9400 && city.depth > 1800 && city.depth < 2000)
+  assert.ok(city.zoom > 15 && box.right - box.left <= 4 && box.bottom - box.top <= 4)
+  const road = mercator(city.center.latitude, city.center.longitude, 13)
+  // Intersections across the near, middle and far parts of the LAX reference.
+  for (const [lat, lon] of [[33.95279,-118.29173],[33.94552,-118.30027],[33.94554,-118.27973],[33.91643,-118.30041]]) {
+    const [x, y] = coords(lat, lon).map(Math.floor)
+    assert.ok(x+.5 >= box.left && x+.5 < box.right && y+.5 >= box.top && y+.5 < box.bottom)
+    const p = mercator(lat, lon, 13)
+    assert.ok(Math.abs(p.x-road.x) <= 1 && Math.abs(p.y-road.y) <= 1)
+  }
+  assert.equal(cityView({...map, tilt: 0}), undefined)
+  assert.equal(cityView({...map, camera: {...camera, projectionMatrix: {elements: {5: 30}}}}), undefined)
+})
+
 test("disconnected footprints share their source finish but batch by location", async () => {
   const west = [[200, 100], [400, 100], [400, 300], [200, 300]]
   const east = west.map(([x, y]) => [x + 3500, y])
@@ -216,6 +347,61 @@ test("disconnected footprints share their source finish but batch by location", 
   assert.ok(left.baseUv[0] < 0 && right.baseUv[0] > 0)
   assert.deepEqual(left.facadeData, right.facadeData)
   assert.deepEqual(left.color, right.color)
+})
+
+test("exterior lamps follow individual ground-floor walls and their terrain revisions", async () => {
+  const THREE = requireMap("three")
+  const { createStyle } = load("building-material")
+  const rings = Array.from({length: 24}, (_, i) => {
+    const x = 100 + i * 100
+    return [[x, 100], [x+48, 100], [x+48, 140], [x, 140]]
+  })
+  const bytes = await fixture([{ rings }], 6, 0)
+  const { chunks: [chunk] } = await decode(bytes)
+  const records: Uint16Array = chunk.fixtures
+  assert.ok(records?.length > 4)
+  assert.deepEqual(records, (await decode(bytes)).chunks[0].fixtures)
+  assert.equal((await decode(await fixture([{ rings }], 6, 3))).chunks[0].fixtures, undefined)
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute("position", new THREE.BufferAttribute(chunk.position, 3))
+  geometry.setAttribute("normal", new THREE.BufferAttribute(chunk.normal, 3, true))
+  geometry.setAttribute("baseUv", new THREE.BufferAttribute(chunk.baseUv, 2))
+  geometry.computeBoundingSphere()
+  const tile = { center: new THREE.Vector3(6378137, 0, 0), tileKey: {column: 4824, row: 6157, level: 14} }
+  const sunDirection = {value: new THREE.Vector3(1,0,0)}
+  const lightsEnabled = {value: 1}
+  const env = {localLights: true, uniforms: {lightsEnabled, nightRadiance: {value: 1}, regionalNight: {value: 1}}}
+  let height = 42
+  const style = createStyle(THREE, {zoomLevel: 15, renderer: {capabilities: {maxVertexTextures: 4}}, update() {}},
+    { uniforms: {sunDirection} }, env, () => height)
+  const mesh = new THREE.Mesh(geometry, style.create(tile))
+  mesh.userData.feature = {objInfos: [{fixtures: records}]}
+  const update = () => style.update(tile, mesh.material, height, mesh, false, undefined, performance.now()+900)
+  update()
+  assert.equal(mesh.children.length, 0)
+  sunDirection.value.x = -1
+  update()
+  const lamps = mesh.children[0]
+  const offsets = lamps.geometry.attributes.foundationHeight
+  assert.equal(offsets.count, records.length / 4)
+  assert.equal(lamps.material.uniforms.tileFade, mesh.material.uniforms.tileFade)
+  for (let i = 0; i < records.length; i += 4) {
+    const index = records[i]
+    assert.ok(3*(index+1) < chunk.position.length)
+    assert.equal(chunk.uv[index*2+1], 0)
+    assert.equal(chunk.uv[index*2+3], 0)
+    assert.equal(offsets.array[i/4], geometry.attributes.foundationHeight.array[index])
+  }
+  const initial = offsets.array[0]
+  lightsEnabled.value = 0
+  height += 10
+  update()
+  assert.equal(lamps.visible, false)
+  lightsEnabled.value = 1
+  update()
+  assert.equal(mesh.children.length, 1)
+  assert.equal(lamps.visible, true)
+  assert.ok(offsets.array[0] > initial)
 })
 
 test("large building tiles split into WebGL1-compatible indexed chunks", async () => {

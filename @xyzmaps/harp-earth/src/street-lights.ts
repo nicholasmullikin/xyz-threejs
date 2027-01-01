@@ -1,4 +1,5 @@
 import { lampCoverage } from "./lamp-coverage.ts";
+import { cityView } from "./night-view.ts";
 import type { Sky, Environment } from "./render-types";
 import * as streetLightMeshModule from "./street-light-mesh.ts";
 import * as facadeSpillModule from "./facade-spill.ts";
@@ -71,22 +72,40 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         revision = 0,
         disposed = false,
         retry = 0;
-    function stop() {
+    function releaseRecords() {
+        read = undefined;
+        records.clear();
+        stats.records = stats.bytes = 0;
+    }
+    function stop(zoomedOut = false) {
         clearTimeout(timer);
         clearTimeout(drawTimer);
         drawTimer = undefined;
         timer = undefined;
         abort?.abort();
         abort = undefined;
-        records.clear();
+        // A quick zoom reversal can reuse the last neighborhood. A new plan
+        // cancels this timer and drops records outside its own footprint.
+        if (zoomedOut && !small && records.size) timer = setTimeout(releaseRecords, 3000);
+        else releaseRecords();
         coverage?.clear();
         loadedAt = undefined;
         spill?.clear();
         mesh?.dispose();
         mesh = undefined;
-        read = undefined;
         lastDraw = lastPlan = "";
-        stats.fixtures = stats.records = stats.bytes = 0;
+        stats.fixtures = 0;
+        retry = 0;
+    }
+    function retryLater() {
+        if (!stats.enabled || disposed) return;
+        abort?.abort();
+        // PMTiles caches rejected header promises. Retry with a fresh reader.
+        read = undefined;
+        stats.failures++;
+        retry = performance.now() + 30000;
+        lastPlan = "";
+        timer = setTimeout(() => map.update(), 30010);
     }
     function plan(keys: number[], key: string) {
         clearTimeout(timer);
@@ -114,12 +133,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
                     })
                 );
             } catch {
-                if (!task.signal.aborted) {
-                    stats.failures++;
-                    retry = performance.now() + 30000;
-                    lastPlan = "";
-                    timer = setTimeout(() => map.update(), 30010);
-                }
+                if (!task.signal.aborted) retryLater();
             }
         }, 180);
     }
@@ -128,14 +142,11 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         if (!stats.enabled) return;
         const pos = map.camera.position;
         const day = up.copy(pos).normalize().dot(sky.uniforms.sunDirection.value);
-        if (
-            mode !== "a" ||
-            document.hidden ||
-            !env.uniforms.lightsEnabled.value ||
-            day > 0.025 ||
-            map.targetDistance > 4100
-        ) {
-            if (lastPlan || mesh) stop();
+        const night = mode === "a" && !document.hidden && env.uniforms.lightsEnabled.value > 0 && day <= 0.025;
+        const city = night ? cityView(map) : undefined;
+        const depth = city?.depth ?? map.targetDistance;
+        if (!night || depth > 4100) {
+            if (lastPlan || mesh || retry || (!night && records.size)) stop(night);
             return;
         }
         if (!API) {
@@ -147,9 +158,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
                         API = m;
                         if (!disposed) map.update();
                     })
-                    .catch(() => {
-                        retry = performance.now() + 30000;
-                    })
+                    .catch(retryLater)
                     .finally(() => {
                         pending = undefined;
                     });
@@ -185,7 +194,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
         if (key !== lastPlan && performance.now() >= retry) plan(keys, key);
         uniforms.fade.value =
             (1 - THREE.MathUtils.smoothstep(day, -0.15, 0.025)) *
-            (1 - THREE.MathUtils.smoothstep(map.targetDistance, 2600, 4100));
+            (1 - THREE.MathUtils.smoothstep(depth, 2600, 4100));
         uniforms.viewportHeight.value = map.renderer.getDrawingBufferSize(size).y;
         const ground = keys.map(id =>
             height.revisionForTile(id % GRID, Math.floor(id / GRID), ZOOM)
@@ -198,7 +207,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             Math.floor(my * GRID * 48),
             Math.round(map.heading / 4),
             Math.round(map.tilt / 2),
-            Math.round(map.targetDistance / 50),
+            Math.round(depth / 50),
             matrix[0],
             matrix[5],
             ground
@@ -210,7 +219,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             uniforms.fade.value *= blend;
             coverage.update(mx, my, meters, up, uniforms.fade.value);
         }
-        const spillFade = uniforms.fade.value * (1 - THREE.MathUtils.smoothstep(map.targetDistance, 1250, 1800));
+        const spillFade = uniforms.fade.value * (1 - THREE.MathUtils.smoothstep(depth, 1250, 1800));
         spill?.update(mx, my, meters, up, spillFade);
         if (lastDraw === draw) return;
         if (performance.now() < nextGroundRefresh) {
@@ -233,8 +242,7 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             sin: Math.sin(angle),
             cos: Math.cos(angle),
             height: map.targetDistance * Math.cos(angle),
-            // Keep the center of selection on the orbit pivot until the lamp shader starts fading.
-            focus: Math.min(1000, map.targetDistance) * Math.sin(angle),
+            focus: Math.min(1000, depth) * Math.sin(angle),
             px: matrix[0],
             py: matrix[5]
         });
@@ -251,8 +259,11 @@ function streetLights(THREE: typeof import("../three"), map: import("@xyzmaps/ha
             coverage.update(mx, my, meters, up, uniforms.fade.value);
             if (selected.length && !stats.fixtures) map.update();
         }
-        if (spill && (selected.length || streetMask) && map.targetDistance < 1850) {
-            spill.fill(selected, map.target, meters, streetMask);
+        if (spill && (selected.length || streetMask) && depth < 1850) {
+            const focus = city ? map.projection.unprojectPoint(
+                pos.clone().lerp(map.worldTarget, Math.min(1000, depth) / map.targetDistance)
+            ) : map.target;
+            spill.fill(selected, focus, meters, streetMask);
             spill.update(mx, my, meters, up, spillFade);
         } else spill?.clear();
         if (selected.length || mesh) {

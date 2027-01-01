@@ -15,6 +15,7 @@ function createControls({
     canopy,
     survey,
     lamps,
+    recommended,
     water,
     shadows,
     setOceanRelief,
@@ -484,7 +485,8 @@ function createControls({
         environment.setCloudQuality
     );
     quality.value = environment.cloudStats.quality;
-    const cloudParam=new URLSearchParams(location.search).get("cloud");
+    const params = new URLSearchParams(location.search);
+    const cloudParam = params.get("cloud");
     if(cloudParam==="off")setCloudEnabled(false);
     else if (cloudParam === "forecast" || environment.cloudPresets.some((p) => String(p.id) === cloudParam)) {
         cloudTypes.value=cloudParam!;
@@ -492,19 +494,46 @@ function createControls({
         setCloudEnabled(true);
     }
     const layers = section(settings, "On the ground");
-    toggle(layers, "Surveyed cities", "Measured city models where available", survey.setEnabled)(new URLSearchParams(location.search).get("survey")==="1");
-    toggle(layers, "Mapped architecture", "Roof forms, roof colors and facade materials recorded by OpenStreetMap contributors", buildings.setRoofShapes)(new URLSearchParams(location.search).get("roofs")==="1");
-    toggle(layers, "Sun shadows", "Nearby terrain and buildings cast shadows in daylight", shadows.setEnabled)(new URLSearchParams(location.search).get("shadows")==="1");
-    toggle(layers, "Tree canopy", "Measured canopy height and modeled trees at close range", canopy.setEnabled, canopy.stats.supported)(canopy.stats.supported && new URLSearchParams(location.search).get("canopy")==="1");
-    toggle(layers,"Water reflections","Sky and moonlight on mapped rivers, lakes and coastal water",water.setEnabled,water.stats.supported)(water.stats.supported && new URLSearchParams(location.search).get("water")!=="0");
-    toggle(layers, "Ocean floor", "Surveyed relief in regional and orbital views", setOceanRelief)(false);
-    toggle(layers, "Lights", "City lights after sunset", environment.setLights);
-    toggle(layers, "Buildings", "3D buildings at street scale", buildings.setEnabled);
-    toggle(layers,"Mapped street lights","OpenStreetMap lamp locations with simulated light after sunset",lamps.setEnabled,lamps.stats.supported)(new URLSearchParams(location.search).get("lamps")==="1");
-    toggle(layers, roads.stats.prototype ? "Regional city lights" : "Stylized night roads",
-        "Illustrative lights on mapped streets and buildings", roads.setEnabled, roads.stats.supported)(roads.stats.prototype);
-    if (roads.stats.facilityMode) toggle(layers, "Facility lighting",
-        "Estimated lights at shops, airports, campuses and venues", roads.setFacilities, roads.stats.supported);
+    const changes = new Map<string, () => void>();
+    const profile = element("div", layers, "earth-row earth-profile");
+    const selection = element("span", profile);
+    selection.setAttribute("role", "status");
+    const reset = button(profile, "Reset", () => {
+        for (const restore of changes.values()) restore();
+    });
+    reset.setAttribute("aria-label", "Reset to recommended layers");
+    function layer(parent: HTMLElement, name: string, description: string, setter: (on: boolean) => void,
+        defaultOn: boolean, key?: string, available = true) {
+        const target = available && defaultOn;
+        const set = toggle(parent, name, description, on => {
+            setter(on);
+            if (on === target) changes.delete(name);
+            else changes.set(name, () => set(target));
+            reset.disabled = changes.size === 0;
+            selection.textContent = reset.disabled ? "Recommended for this device" : "Custom layers";
+        }, available);
+        const requested = key && params.get(key);
+        set(available && (requested === "1" || (requested !== "0" && target)));
+    }
+    layer(layers, "Buildings", "3D buildings at street scale", buildings.setEnabled, true);
+    layer(layers, "Lights", "City lights after sunset", environment.setLights, true);
+    layer(layers, "Water reflections", "Sky and moonlight on mapped water", water.setEnabled, true, "water", water.stats.supported);
+
+    const advanced = element("details", layers, "earth-advanced");
+    element("summary", advanced, "", "Advanced layers");
+    element("h3", advanced, "", "Night lighting");
+    layer(advanced, roads.stats.prototype ? "Regional city lights" : "Stylized night roads",
+        "Light along mapped streets and buildings", roads.setEnabled, roads.stats.prototype, undefined, roads.stats.supported);
+    if (roads.stats.facilityMode) layer(advanced, "Facility lighting",
+        "Shops, airports, campuses and venues", roads.setFacilities, true, undefined, roads.stats.supported);
+    layer(advanced, "Mapped street lights", "Individual lamps near the ground where mapped", lamps.setEnabled,
+        recommended.lamps, "lamps", lamps.stats.supported);
+    element("h3", advanced, "", "Local detail");
+    layer(advanced, "Surveyed cities", "Measured city models where available", survey.setEnabled, false, "survey");
+    layer(advanced, "Mapped architecture", "Roof shapes and façade materials from OpenStreetMap", buildings.setRoofShapes, false, "roofs");
+    layer(advanced, "Sun shadows", "Nearby terrain and buildings cast shadows in daylight", shadows.setEnabled, false, "shadows");
+    layer(advanced, "Tree canopy", "Measured canopy height and modeled trees", canopy.setEnabled, false, "canopy", canopy.stats.supported);
+    layer(advanced, "Ocean floor", "Surveyed relief in wide views", setOceanRelief, false);
     element("div", settings, "earth-help", "Cloud shapes and daylight are simulated.");
     const comparison = comparisonModule.createComparison({
         map,

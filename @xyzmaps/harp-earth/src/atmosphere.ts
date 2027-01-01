@@ -187,31 +187,44 @@ vec3 citySurfaceEmission(vec3 albedo,float signal,float heightKm,float pixelMetr
 #ifdef EARTH_LOCAL_LIGHTS
 // RGB carries the diffuse light. Alpha shares the city-scale blend with the road atlas.
 vec4 districtEmission(float signal,float footprint,float depthKm,float viewCosine,float tanHalfFov){
- float distant=smoothstep(.65,8.5,depthKm);
+ // For a long lens, base exposure on the distance giving the same span at 40 degrees.
+ // Blend back to physical distance once the frame covers the whole city.
+ float spanKm=2.*depthKm*tanHalfFov;
+ float framedKm=min(depthKm,spanKm*1.375);
+ float exposureKm=mix(framedKm,depthKm,smoothstep(20.,62.,framedKm));
+ float distant=smoothstep(.55,6.5,exposureKm);
  // Lift faint measured streets without turning unlit ground into an emitter.
- float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.015+.166*distant);
+ float flux=signal*(signal+.13*(1.-smoothstep(.12,.5,signal)))*(.029+.095*distant+.057*smoothstep(8.,29.,exposureKm));
  // Keep the diffuse glow warm white. Only resolved lights carry local color.
  vec3 tone=mix(vec3(1.35,.89,.53),vec3(1.58,.80,.32),smoothstep(38.,165.,footprint));
  // Compensate for unresolved lights without overexposing grazing foreground pixels.
  float scale=min(footprint,2.*depthKm);
  float broad=smoothstep(60.,640.,scale);
  // Retain some city exposure while the vector atlas loads or changes level.
- float city=smoothstep(2.5,11.,depthKm)*(1.-smoothstep(30.,90.,depthKm));
+ float city=smoothstep(2.5,11.,exposureKm)*(1.-smoothstep(30.,90.,exposureKm));
  tone=mix(tone,vec3(1.1,.97,.86),city*smoothstep(.14,.49,signal));
  tone=mix(tone,vec3(1.32,.94,.56),broad*(.32+.68*smoothstep(.12,.62,signal)));
  // Orbital mipmaps average square-root intensities, dimming sparse cities most.
  float sparse=smoothstep(3000.,16700.,scale)*(1.-smoothstep(.16,.47,signal));
- float gain=1.+.78*city+.54*broad+1.05*smoothstep(2200.,8000.,scale)+3.1*sparse;
+ float gain=1.+.44*city+.54*broad+1.05*smoothstep(2200.,8000.,scale)+3.1*sparse;
  // Oblique views compress many more lights into each pixel than nadir views.
  float oblique=1.-smoothstep(.25,.90,viewCosine);
  float aerial=smoothstep(.5,3.,depthKm)*(1.-distant);
- float orbital=smoothstep(35.,310.,depthKm)*(1.-smoothstep(1100.,4500.,depthKm));
+ float orbital=smoothstep(35.,230.,depthKm)*(1.-smoothstep(1100.,4500.,depthKm));
  // A long lens resolves lights that merge into a single pixel in a wide orbital view.
- float spanKm=2.*depthKm*tanHalfFov;
- float resolved=smoothstep(125.,350.,depthKm)*smoothstep(.55,.9,viewCosine)*
-                (1.-smoothstep(96.,265.,max(scale,spanKm)));
+ float resolved=smoothstep(.55,.9,viewCosine)*
+                (1.-smoothstep(85.,320.,max(scale,spanKm)));
  tone=mix(tone,vec3(1.17,.965,.74),.88*orbital*(1.-resolved));
- gain*=1.+2.8*aerial*oblique+orbital*mix(4.,24.,oblique)*(1.-resolved)*smoothstep(.012,.075,signal);
+ gain*=1.+4.1*aerial*oblique+orbital*mix(4.,24.,oblique)*(1.-resolved)*smoothstep(.012,.075,signal);
+ // Keep the diffuse satellite signal from clipping before adding mapped lights.
+ gain*=1.-.30*city*smoothstep(.56,.80,signal);
+ gain*=1.+resolved*smoothstep(64.,185.,depthKm)*orbital*mix(-.15,.16,smoothstep(.18,.46,signal));
+ // Preserve dark gaps between the brightest clusters in regional views.
+ float contrast=smoothstep(55.,140.,spanKm)*(1.-smoothstep(580.,2400.,spanKm));
+ gain*=1.+contrast*(1.35*smoothstep(.14,.63,signal)-.325);
+ // Both the sky fallback and the terrain see the same haze near the horizon.
+ float veil=smoothstep(5.5,14.,depthKm)*(1.-smoothstep(3.,15.,length(cameraKm)-planetRadius));
+ tone=mix(tone,dot(tone,vec3(.24,.67,.09))*vec3(.90,1.,1.08),.51*veil);
  return vec4(tone*flux*gain,city);
 }
 #endif
@@ -410,6 +423,9 @@ function create(THREE: typeof import("../three"), map: import("@xyzmaps/harp-map
   }
   color+=lit*trans;
  }
+ #ifdef EARTH_LOCAL_LIGHTS
+ color+=cityAir(fallbackLights,fallbackLightStrength*fallbackRegionalNight,dir,end);
+ #endif
  #endif
  float starPixel=max(1.e-6,max(length(dFdx(dir)),length(dFdy(dir))));
  if(!hitsSurface){

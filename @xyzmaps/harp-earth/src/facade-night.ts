@@ -23,6 +23,12 @@ vec3 facadeRoom(vec2 cell,float seed,float office,vec2 paneUv,vec2 footprint){
     float shade=smoothstep(room-.04-footprint.y,room+.04+footprint.y,paneUv.y)*smoothstep(.4,.78,wing);
     return vec3(wing,room,shade);
 }
+// Mean power stays near one as the filter resolves or merges suites.
+vec3 suiteLight(vec2 address){
+    float h=facadeHash(address);
+    float tint=smoothstep(.23,.77,fract(21.3*h));
+    return (.06+4.7*h*h*h*h)*mix(vec3(1.13,.99,.74),vec3(.87,1.01,1.26),tint);
+}
 vec3 facadeLamps(vec2 cell,float seed,float office,float pane,float paneArea,float resolved,vec3 up,vec3 sun,vec2 paneUv,vec2 footprint,vec3 wallEye){
     // The eastward component distinguishes dusk from dawn at the same solar elevation.
     vec2 east=vec2(-up.y,up.x)/max(.0001,length(up.xy));
@@ -34,18 +40,22 @@ vec3 facadeLamps(vec2 cell,float seed,float office,float pane,float paneArea,flo
     float tail=1.-threshold;
     float mean=mix(.72*tail-.069,1.32*tail*tail-.005,office);
     vec3 distant=mix(vec3(1.,.67,.39),vec3(.85,.81,.80),office)*(mean*paneArea);
-    // A suite can still span several pixels when every pane is unresolved.
-    vec2 rooms=vec2(mix(2.,4.,office),1.+step(.56,seed));
-    vec2 width=footprint*mix(vec2(.53,.58),vec2(.88,.77),office)/rooms;
-    float weight=(1.-resolved)*(1.-smoothstep(.16,.53,max(width.x,width.y)));
-    if(weight>0.){
-        vec2 suite=cell/rooms;
-        suite.x+=floor(suite.y)*.618;
-        vec2 f=fract(suite);
-        vec2 edge=4.*f*(1.-f);
-        float group=facadeHash(floor(suite)+vec2(83.,53.)*seed);
-        distant*=1.+weight*edge.x*edge.y*(group*group*1.35-.45);
+    // Integrate the last resolvable groups of rooms before using the wall mean.
+    #ifndef EARTH_MOBILE_BUILDINGS
+    float glazed=step(.5,paneArea);
+    vec2 rooms=vec2(mix(2.,4.,glazed),1.42+.85*seed);
+    vec2 width=footprint*mix(vec2(.53,.58),vec2(.88,.77),glazed)/rooms;
+    float weight=1.-smoothstep(.65,1.45,max(width.x,width.y));
+    if(resolved<1. && weight>0.){
+        width=clamp(width,vec2(.004),vec2(1.));
+        vec2 p=cell/rooms-.5*width;
+        vec2 k=floor(p)+vec2(83.,53.)*seed;
+        vec2 f=clamp((fract(p)+width-1.)/width,0.,1.);
+        vec3 a=mix(suiteLight(k),suiteLight(k+vec2(1.,0.)),f.x);
+        vec3 b=mix(suiteLight(k+vec2(0.,1.)),suiteLight(k+vec2(1.)),f.x);
+        distant*=mix(vec3(1.),mix(a,b,f.y),weight);
     }
+    #endif
     // At grazing angles adjacent offices merge before the floors do.
     float floors=office*(1.-resolved)*(1.-smoothstep(.24,.80,footprint.y));
     if(resolved+floors<=0.)return distant;

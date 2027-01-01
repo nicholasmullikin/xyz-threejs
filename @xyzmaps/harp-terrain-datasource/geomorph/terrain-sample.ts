@@ -116,7 +116,13 @@ function getNativeTerrainSurface(geometry: BufferGeometry): TerrainSurface {
         native: true
     };
 }
-function samplePosition<T extends { x: number; y: number; z: number }>(surface: TerrainSurface, u: number, v: number, out: T, normal?: Float64Array | number[]) {
+// The optional face vector follows the displaced triangle. At a retained
+// vertex or an unstitched native edge there is no unique displayed face.
+function samplePosition<T extends { x: number; y: number; z: number }>(
+    surface: TerrainSurface, u: number, v: number, out: T, normal?: Float64Array | number[],
+    face?: Pick<Vector3, "x" | "y" | "z">
+) {
+    if (face) face.x = face.y = face.z = 0;
     const n = surface.width - 1,
         p = surface.positions,
         topology = surface.topology;
@@ -236,6 +242,15 @@ function samplePosition<T extends { x: number; y: number; z: number }>(surface: 
             out[axes[axis]] = va * wa + vb * wb + vc * wc;
         }
         return out;
+    }
+    if (face) {
+        const i = a*3, j = b*3, k = c*3;
+        const bx = p[j]-p[i], by = p[j+1]-p[i+1], cx = p[k]-p[i], cy = p[k+1]-p[i+1];
+        const bz = p[j+2]-p[i+2] + (morph ? morph.factor*(morph.delta[b]-morph.delta[a]) : 0);
+        const cz = p[k+2]-p[i+2] + (morph ? morph.factor*(morph.delta[c]-morph.delta[a]) : 0);
+        face.x = by*cz-bz*cy;
+        face.y = bz*cx-bx*cz;
+        face.z = bx*cy-by*cx;
     }
     a *= 3;
     b *= 3;

@@ -38,6 +38,7 @@ export interface EarthControlsContext {
     canopy: ReturnType<typeof Canopy.createCanopy>;
     survey: ReturnType<typeof Survey.createSurvey>;
     lamps: ReturnType<typeof StreetLights.streetLights>;
+    recommended: { lamps: boolean };
     water: ReturnType<typeof MappedWater.mappedWater>;
     shadows: ReturnType<typeof LocalShadows.createShadows>;
     environment: ReturnType<typeof Environment.create>;
@@ -106,7 +107,9 @@ export function create(
         cityDetail
     );
     const roads = Roads.createRoads(THREE, map, sky, environment,
-        cityDetail ? elevation.terrainHeight : undefined, facilities, lamps.coverage);
+        cityDetail ? elevation.terrainHeight : undefined, facilities, lamps.coverage,
+        budget.rasterMiB > 48 && map.renderer.capabilities.isWebGL2
+            ? (key, limit): ReturnType<typeof imagery.getSurfacePages> => imagery.getSurfacePages(key, limit) : undefined);
     const cloudProbe = ["clouds","planar","coastal"].includes(waterModel ?? "") && map.renderer.capabilities.maxTextures >= 16
         ? WaterReflections.cloudProbe(THREE,map,sky,environment) : undefined;
     const planarProbe = ["planar","coastal"].includes(waterModel ?? "") && cloudProbe
@@ -205,6 +208,8 @@ export function create(
         canopy,
         water,
         lamps,
+        // Only the resolved fixture path can replace the underlying road glow.
+        recommended: { lamps: planet.ground.lamps && !!lamps.coverage },
         shadows,
         survey,
         roads,
